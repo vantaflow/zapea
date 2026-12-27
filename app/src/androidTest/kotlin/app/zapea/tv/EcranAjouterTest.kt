@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.essai.m3uFabriquee
@@ -122,7 +123,8 @@ class EcranAjouterTest : EssaiEcrans() {
         listOf({ throw ActivityNotFoundException() }, { null }).forEach { reponse ->
             selecteur = reponse
             rouvrirEcrans()
-            if (regle.onAllNodesPresent("compris")) regle.cliquer("compris") else regle.cliquer("ajouter")
+            val premiere = regle.onAllNodesPresent("compris")
+            regle.attendre(if (premiere) "compris" else "ajouter").performClick()
             regle.cliquer("type-FICHIER")
             regle.cliquer("fichier")
             verifierMessage(R.string.sans_fichier)

@@ -94,7 +94,7 @@ suspend fun observer(
     sousTitres: (String) -> Unit = {},
     assez: (reussi: Boolean) -> Boolean,
 ): Constat {
-    lecteur.ouvrir(adresse, surface, sousTitres)
+    lecteur.ouvrir(adresse, surface, { lus -> sousTitres(lus.mapNotNull { it.texte }.joinToString("\n")) })
     try {
         var reste = LIMITE_MS
         while (reste > 0) {

@@ -1,6 +1,7 @@
 package app.zapea.tv.donnees
 
 import android.database.SQLException
+import app.zapea.coeur.lecture.FormatImage
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.CompteXtream
 import app.zapea.coeur.listes.Genre
@@ -247,6 +248,13 @@ class Donnees(
             val texte = ligne?.guide?.let { coffre.lire()?.dechiffrer(GUIDE, it) }
             ligne?.let { Guide(texte?.lines().orEmpty(), it.fuseau) }
         }
+
+    suspend fun formatImage(chaine: Long): FormatImage = FormatImage.depuis(requetes.genres(chaine))
+
+    suspend fun reglerFormat(
+        chaine: Long,
+        format: FormatImage,
+    ) = requetes.reglerFormat(chaine, format.genre)
 
     suspend fun marquerFavori(
         chaine: Long,

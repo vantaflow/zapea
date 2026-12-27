@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
+import app.zapea.coeur.lecture.Rythme
+import app.zapea.coeur.listes.EtatCompte
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.donnees.Donnees
@@ -40,6 +42,9 @@ class Services(
     val telephone: Telephone,
     val logos: Logos,
     val enLigne: StateFlow<Boolean>,
+    /** État du compte d'une liste chez son fournisseur, ou nul s'il ne le dit pas. */
+    val compte: suspend (Long) -> EtatCompte?,
+    val rythme: Rythme,
     val lecteur: (Context) -> Lecteur,
 )
 

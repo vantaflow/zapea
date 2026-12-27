@@ -21,9 +21,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performTextInput
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import app.zapea.coeur.lecture.Rythme
 import app.zapea.tv.ecrans.AppZapea
 import app.zapea.tv.ecrans.Services
 import app.zapea.tv.lecture.Lecteur
+import app.zapea.tv.listes.Comptes
 import app.zapea.tv.listes.Logos
 import app.zapea.tv.listes.MisesAJour
 import app.zapea.tv.saisie.PageTelephone
@@ -51,6 +53,9 @@ abstract class EssaiEcrans : EssaiListes() {
     protected val reseau = MutableStateFlow(true)
     protected val lecteur = FauxLecteur()
 
+    /** Mêmes règles que l'application, en plus rapide. */
+    protected open val rythme = Rythme(listOf(100, 200, 300), refusMs = 200)
+
     /** Nul : [lecteur] répond à la place d'une vraie vidéo. */
     protected open fun vraiLecteur(contexte: Context): Lecteur? = null
 
@@ -66,7 +71,17 @@ abstract class EssaiEcrans : EssaiListes() {
         misesAJour = MisesAJour(donnees, importateur, portee) { maintenant }
         val logos = Logos(donnees)
         services =
-            Services(donnees, importateur, misesAJour, telephone(), logos, reseau) { vraiLecteur(it) ?: lecteur }
+            Services(
+                donnees = donnees,
+                importateur = importateur,
+                misesAJour = misesAJour,
+                telephone = telephone(),
+                logos = logos,
+                enLigne = reseau,
+                compte = Comptes(donnees, journal::noter)::etat,
+                rythme = rythme,
+                lecteur = { vraiLecteur(it) ?: lecteur },
+            )
         regle.setContent { key(ouverture) { Factices { AppZapea(services, "TEMOIN") } } }
     }
 

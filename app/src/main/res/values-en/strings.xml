@@ -157,4 +157,26 @@
     <string name="essai_format_image">%1$s %2$dx%3$d</string>
     <string name="essai_delai">picture in %1$d ms</string>
     <string name="essai_zapping_bilan">Opened within 3 s: %1$d of %2$d</string>
+    <string name="lecture_essai">Connection lost, retry %1$d of %2$d…</string>
+    <string name="lecture_essai_refus">Access refused, retrying…</string>
+    <string name="arret_refus">Your provider refuses access to this channel</string>
+    <string name="arret_peut_etre">Your provider refuses access. Too many channels may be open on this account.</string>
+    <string name="arret_complet">Too many channels are open on this account. Close one on another device.</string>
+    <string name="arret_expire">Your subscription is no longer active</string>
+    <string name="arret_protege">This protected content cannot be played here</string>
+    <string name="arret_absente">This channel is no longer in the list</string>
+    <string name="autre_chaine">Other channel</string>
+    <string name="son_et_image">Sound and picture</string>
+    <string name="son">Sound</string>
+    <string name="sous_titres">Subtitles</string>
+    <string name="image">Picture</string>
+    <string name="son_unique">No other language on this channel</string>
+    <string name="sous_titres_absents">No subtitles on this channel</string>
+    <string name="aucun">None</string>
+    <string name="format_ajuste">Fit</string>
+    <string name="format_rempli">Fill</string>
+    <string name="format_zoom">Zoom</string>
+    <string name="piste_numero">Track %1$d</string>
+    <string name="piste_non_lue">%1$s: not playable on this device</string>
+    <string name="choix_actif">✓ %1$s</string>
 </resources>

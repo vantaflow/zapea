@@ -2,6 +2,7 @@ package app.zapea.tv
 
 import android.app.Application
 import android.net.ConnectivityManager
+import app.zapea.coeur.lecture.Rythme
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.EnveloppeKeystore
 import app.zapea.tv.donnees.Journal
@@ -9,6 +10,7 @@ import app.zapea.tv.donnees.ouvrirBase
 import app.zapea.tv.ecrans.Services
 import app.zapea.tv.lecture.LecteurMedia3
 import app.zapea.tv.lecture.suivreReseau
+import app.zapea.tv.listes.Comptes
 import app.zapea.tv.listes.Importateur
 import app.zapea.tv.listes.Logos
 import app.zapea.tv.listes.MisesAJour
@@ -44,6 +46,8 @@ class Zapea : Application() {
             telephone = Telephone(assets),
             logos = Logos(donnees),
             enLigne = suivreReseau(reseau),
+            compte = Comptes(donnees, journal::noter)::etat,
+            rythme = Rythme(),
             lecteur = { LecteurMedia3(it) },
         )
     }

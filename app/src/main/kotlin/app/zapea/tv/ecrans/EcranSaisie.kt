@@ -118,37 +118,37 @@ fun EcranSaisie(
                 etat = Etat.Repos
                 selection.viser(TESTER)
             }
-            return@Page
-        }
-        if (route.type == TypeListe.FICHIER) {
-            ChoixFichier(fichier != null, selection) {
-                fichier = it
-                etat = if (it == null) Etat.SansFichier else Etat.Repos
+        } else {
+            if (route.type == TypeListe.FICHIER) {
+                ChoixFichier(fichier != null, selection) {
+                    fichier = it
+                    etat = if (it == null) Etat.SansFichier else Etat.Repos
+                }
             }
-        }
-        champs.forEach { reglage ->
-            val defaut = if (reglage.nom == NOM) nomPropose else ""
-            Champ(reglage, valeurs[reglage.nom] ?: defaut, selection) { valeurs[reglage.nom] = it }
-        }
-        Message(etat)
-        if (etat is Etat.SansFichier) {
-            Bouton(stringResource(R.string.avec_telephone), selection.de("vers-telephone"), action = versTelephone)
-            Bouton(stringResource(R.string.type_m3u), selection.de("vers-adresse")) { changerType(TypeListe.M3U) }
-        }
-        Bouton(stringResource(R.string.tester), selection.de(TESTER)) {
-            lancer { acces, contenu -> services.importateur.tester(acces, contenu, avancement).enEtat() }
-        }
-        Bouton(stringResource(R.string.enregistrer), selection.de(ENREGISTRER)) {
-            lancer { acces, contenu ->
-                if (nouvelle) {
-                    val nom = valeurs[NOM]?.ifBlank { null } ?: nomPropose
-                    val bilan = services.importateur.ajouter(nom, acces, contenu, avancement)
-                    if (bilan is Bilan.Reussi) fini()
-                    bilan.enEtat()
-                } else {
-                    val garde = services.misesAJour.ressaisir(route.liste, acces, contenu)
-                    if (garde) fini()
-                    if (garde) Etat.Repos else Etat.Echec(CauseEchec.ENREGISTREMENT)
+            champs.forEach { reglage ->
+                val defaut = if (reglage.nom == NOM) nomPropose else ""
+                Champ(reglage, valeurs[reglage.nom] ?: defaut, selection) { valeurs[reglage.nom] = it }
+            }
+            Message(etat)
+            if (etat is Etat.SansFichier) {
+                Bouton(stringResource(R.string.avec_telephone), selection.de("vers-telephone"), action = versTelephone)
+                Bouton(stringResource(R.string.type_m3u), selection.de("vers-adresse")) { changerType(TypeListe.M3U) }
+            }
+            Bouton(stringResource(R.string.tester), selection.de(TESTER)) {
+                lancer { acces, contenu -> services.importateur.tester(acces, contenu, avancement).enEtat() }
+            }
+            Bouton(stringResource(R.string.enregistrer), selection.de(ENREGISTRER)) {
+                lancer { acces, contenu ->
+                    if (nouvelle) {
+                        val nom = valeurs[NOM]?.ifBlank { null } ?: nomPropose
+                        val bilan = services.importateur.ajouter(nom, acces, contenu, avancement)
+                        if (bilan is Bilan.Reussi) fini()
+                        bilan.enEtat()
+                    } else {
+                        val garde = services.misesAJour.ressaisir(route.liste, acces, contenu)
+                        if (garde) fini()
+                        if (garde) Etat.Repos else Etat.Echec(CauseEchec.ENREGISTREMENT)
+                    }
                 }
             }
         }

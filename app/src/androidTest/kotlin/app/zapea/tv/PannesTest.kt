@@ -1,0 +1,131 @@
+package app.zapea.tv
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.zapea.coeur.secrets.Acces
+import app.zapea.tv.essai.ReponseEssai
+import app.zapea.tv.lecture.Lecteur
+import app.zapea.tv.lecture.LecteurMedia3
+import app.zapea.tv.listes.Bilan
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.Collections
+
+/** Le vrai lecteur, devant un fournisseur qui tombe en panne de toutes les façons. */
+@RunWith(AndroidJUnit4::class)
+class PannesTest : EssaiEcrans() {
+    private val demandes = Collections.synchronizedList(mutableListOf<String>())
+    private val base get() = "http://localhost:${http.port}"
+
+    override fun vraiLecteur(contexte: Context): Lecteur = LecteurMedia3(contexte, journal::noter)
+
+    private fun repondre(
+        chemin: String,
+        reponse: () -> ReponseEssai,
+    ) {
+        reponses[chemin] = {
+            demandes += chemin
+            reponse()
+        }
+    }
+
+    private fun commencer(acces: Acces) {
+        runBlocking {
+            assertTrue(importateur.ajouter("Ma liste", acces) is Bilan.Reussi)
+            donnees.regler("droits_acceptes", "oui")
+        }
+        rouvrirEcrans()
+        regle.attendre("chaine-choisi").performClick()
+    }
+
+    /** Ouvre une chaîne et vérifie la cause affichée, puis le nombre exact de demandes. */
+    private fun verifier(
+        adresse: String,
+        cause: Int,
+        fois: Int,
+    ) {
+        reponses["/liste"] = { texte("#EXTM3U\n#EXTINF:-1,Une\n$adresse\n") }
+        commencer(Acces.M3u("$base/liste"))
+        regle.attendre("reessayer").assertIsFocused()
+        regle.attendre("message-lecture").assertTextContains(regle.activity.getString(cause))
+        assertEquals("$demandes", fois, demandes.size)
+    }
+
+    @Test
+    fun uneErreurDuServeurATroisNouveauxEssais() {
+        repondre("/v.ts") { ReponseEssai("503 Panne") }
+        verifier("$base/v.ts", R.string.lecture_muette, 4)
+    }
+
+    @Test
+    fun uneChaineAbsenteATroisNouveauxEssais() {
+        repondre("/v.ts") { ReponseEssai("404 Absente") }
+        verifier("$base/v.ts", R.string.lecture_muette, 4)
+    }
+
+    @Test
+    fun unFluxFermeProprementEstRepris() {
+        val octets = contexte.assets.open("essais/aac.ts").use { it.readBytes() }
+        val debut = octets.copyOf(188 * 400)
+        repondre("/v.ts") { ReponseEssai(corps = debut.inputStream()) }
+        verifier("$base/v.ts", R.string.lecture_muette, 4)
+    }
+
+    @Test
+    fun unRefusAUnSeulNouvelEssai() {
+        repondre("/v.ts") { ReponseEssai("403 Refus") }
+        verifier("$base/v.ts", R.string.arret_peut_etre, 2)
+    }
+
+    @Test
+    fun unFormatIllisibleNEstPasRessaye() {
+        val octets = ByteArray(100_000) { (it * 31 % 251).toByte() }
+        repondre("/v.ts") { ReponseEssai(corps = octets.inputStream()) }
+        verifier("$base/v.ts", R.string.lecture_format, 1)
+    }
+
+    @Test
+    fun unGenreDAdresseInconnuNOuvreAucuneConnexion() = verifier("udp://239.0.0.1:1234", R.string.lecture_format, 0)
+
+    private fun xtream(
+        etat: String,
+        cause: Int,
+    ) {
+        val code = "FauxCode${System.nanoTime()}"
+        // Le premier appel, à l'ajout de la liste, doit réussir.
+        var refus = false
+        reponses["/player_api.php"] = {
+            when {
+                "live_streams" in it -> texte("[{\"stream_id\":7,\"name\":\"Une\"}]")
+                "categories" in it -> texte("[]")
+                else -> texte("{\"user_info\":{${if (refus) etat else "\"auth\":1"}}}")
+            }
+        }
+        repondre("/live/moi/$code/7.ts") {
+            refus = true
+            ReponseEssai("403 Refus")
+        }
+        commencer(Acces.Xtream("localhost:${http.port}", "moi", code))
+        regle.attendre("reessayer")
+        regle.attendre("message-lecture").assertTextContains(regle.activity.getString(cause))
+        assertEquals(2, demandes.size)
+        verifierAucuneTrace(contexte, code)
+    }
+
+    @Test
+    fun leCompteDitQuIlEstComplet() =
+        xtream("\"auth\":1,\"active_cons\":\"1\",\"max_connections\":\"1\"", R.string.arret_complet)
+
+    @Test
+    fun leCompteDitQuIlEstExpire() = xtream("\"auth\":1,\"status\":\"Expired\"", R.string.arret_expire)
+
+    @Test
+    fun leCompteActifEstSimplementRefuse() =
+        xtream("\"auth\":1,\"active_cons\":0,\"max_connections\":2", R.string.arret_refus)
+}

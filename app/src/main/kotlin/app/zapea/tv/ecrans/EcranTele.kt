@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -42,15 +41,19 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
-import app.zapea.coeur.essai.Panne
+import app.zapea.coeur.lecture.FormatImage
 import app.zapea.coeur.lecture.Numero
 import app.zapea.tv.R
 import app.zapea.tv.lecture.EtatLecture
@@ -63,8 +66,10 @@ import kotlinx.coroutines.launch
 private const val BANDEAU_MS = 5_000L
 private const val SAISIE_MS = 2_000L
 private const val AVIS_MS = 3_000L
+private val VALIDER =
+    setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
-private enum class Mode { LISTE, VIDEO, COMMANDES, PAVE, CHOIX }
+private enum class Mode { LISTE, VIDEO, COMMANDES, PAVE, CHOIX, SON_ET_IMAGE }
 
 private val GardePlace =
     listSaver<Place?, Any?>(
@@ -83,7 +88,12 @@ fun EcranTele(
     val contexte = LocalContext.current
     val portee = rememberCoroutineScope()
     val surface = remember { SurfaceView(contexte) }
-    val zappeur = remember { Zappeur(services.donnees, services.lecteur(contexte), surface, portee) }
+    val zappeur =
+        remember {
+            val lecteur = services.lecteur(contexte)
+            val enLigne = services.enLigne
+            Zappeur(services.donnees, lecteur, surface, portee, enLigne, services.compte, services.rythme)
+        }
     val chaines = remember { EtatChaines(services.donnees) }
     var souvenir by rememberSaveable(stateSaver = GardePlace) { mutableStateOf(null) }
     var mode by remember { mutableStateOf(Mode.LISTE) }
@@ -94,7 +104,9 @@ fun EcranTele(
     var pret by remember { mutableStateOf(false) }
     val vision by zappeur.etat.collectAsState()
     val listes = listes(services)
+    val sousTitres by zappeur.sousTitres.collectAsState()
     val enLigne by services.enLigne.collectAsState()
+    val enPanne = vision?.etat is EtatLecture.Echec
 
     DisposableEffect(Unit) { onDispose { zappeur.fermer() } }
     CouperEnArrierePlan(zappeur) { mode == Mode.LISTE }
@@ -141,6 +153,7 @@ fun EcranTele(
         delay(SAISIE_MS)
         chercher()
     }
+    LaunchedEffect(enPanne) { if (enPanne && mode == Mode.SON_ET_IMAGE) mode = Mode.VIDEO }
     LaunchedEffect(avis) {
         delay(AVIS_MS)
         avis = null
@@ -159,7 +172,7 @@ fun EcranTele(
                 val touche = evenement.nativeKeyEvent.keyCode
                 val appui = evenement.type == KeyEventType.KeyDown
                 val chiffre = chiffre(touche)
-                val validee = numero != null && mode != Mode.PAVE && touche == KeyEvent.KEYCODE_DPAD_CENTER
+                val validee = numero != null && mode != Mode.PAVE && touche in VALIDER
                 if (chiffre != null && appui) numero = (numero ?: Numero()).ajouter(chiffre)
                 if (validee && !appui) chercher()
                 chiffre != null || validee
@@ -167,24 +180,39 @@ fun EcranTele(
         contentAlignment = Alignment.Center,
     ) {
         val image = vision?.etat as? EtatLecture.Image
-        val cadre = if (image != null && image.ratio > 0) Modifier.aspectRatio(image.ratio) else Modifier.fillMaxSize()
-        AndroidView(factory = { surface }, modifier = cadre)
-        if (image == null) Voile(vision, enLigne)
-        if (!pret) return@Box
-        val commandes =
-            Commandes(zappeur::zapper, zappeur::derniereVue, { mode = Mode.PAVE }, montrerListe)
-        when (mode) {
-            Mode.LISTE -> Liste(chaines, services, listes.orEmpty().isNotEmpty(), enLigne, regarder, ouvrir)
-            Mode.VIDEO -> PleinEcran(vision, commandes) { mode = Mode.COMMANDES }
-            Mode.COMMANDES -> BandeauCommandes(vision, commandes, gestes) { mode = Mode.VIDEO }
-            Mode.PAVE -> {
-                val selection = rememberSelection("chiffre-1")
-                Pave(numero ?: Numero(), selection, { numero = it }, chercher)
-            }
-            Mode.CHOIX -> {
-                val selection = rememberSelection("choix-0")
-                val premier = doublons.firstOrNull()?.chaine?.numero ?: 0
-                Choix(premier, doublons, listes.orEmpty(), selection, regarder)
+        val format = vision?.format ?: FormatImage.AJUSTE
+        AndroidView(factory = { surface }, modifier = Modifier.dansLeCadre(format, image?.ratio ?: 0f))
+        if (image == null) Voile(vision) else SousTitres(sousTitres, image.ratio)
+        // Pas d'économiseur d'écran par-dessus une vidéo ; il peut revenir sur la liste ou un message d'arrêt.
+        if (mode != Mode.LISTE && !enPanne) Box(Modifier.keepScreenOn())
+        if (pret) {
+            val commandes =
+                Commandes(
+                    zapper = zappeur::zapper,
+                    derniereVue = zappeur::derniereVue,
+                    numero = { mode = Mode.PAVE },
+                    sonEtImage = { mode = Mode.SON_ET_IMAGE },
+                    liste = montrerListe,
+                )
+            when (mode) {
+                Mode.LISTE -> Liste(chaines, services, listes.orEmpty().isNotEmpty(), enLigne, regarder, ouvrir)
+                Mode.VIDEO ->
+                    if (enPanne) {
+                        EcranPanne(commandes, zappeur::reessayer)
+                    } else {
+                        PleinEcran(vision, commandes) { mode = Mode.COMMANDES }
+                    }
+                Mode.SON_ET_IMAGE -> vision?.let { SonEtImage(it, zappeur::choisir, zappeur::changerFormat) }
+                Mode.COMMANDES -> BandeauCommandes(vision, commandes, gestes) { mode = Mode.VIDEO }
+                Mode.PAVE -> {
+                    val selection = rememberSelection("chiffre-1")
+                    Pave(numero ?: Numero(), selection, { numero = it }, chercher)
+                }
+                Mode.CHOIX -> {
+                    val selection = rememberSelection("choix-0")
+                    val premier = doublons.firstOrNull()?.chaine?.numero ?: 0
+                    Choix(premier, doublons, listes.orEmpty(), selection, regarder)
+                }
             }
         }
         val tape = numero
@@ -219,34 +247,20 @@ private fun BoxScope.Avis(
 
 /** Cache l'image de la chaîne précédente jusqu'à l'arrivée de la nouvelle. */
 @Composable
-private fun Voile(
-    vision: Vision?,
-    enLigne: Boolean,
-) {
+private fun Voile(vision: Vision?) {
     Box(Modifier.fillMaxSize().background(Fond), contentAlignment = Alignment.Center) {
-        if (vision == null) return@Box
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Texte(vision.regard.chaine.titre(), taille = 32)
-            val texte =
-                when (val etat = vision.etat) {
-                    is EtatLecture.Echec -> texteEchec(etat, enLigne)
-                    else -> R.string.lecture_attente
-                }
-            Texte(stringResource(texte), Modifier.testTag("message-lecture"), taille = 22)
+        if (vision != null) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Texte(vision.regard.chaine.titre(), taille = 32)
+                val annonce = Modifier.testTag("message-lecture").semantics { liveRegion = LiveRegionMode.Polite }
+                Texte(messageLecture(vision.etat), annonce, taille = 22)
+            }
         }
     }
 }
-
-private fun texteEchec(
-    echec: EtatLecture.Echec,
-    enLigne: Boolean,
-): Int =
-    when (echec.panne) {
-        null -> R.string.echec_a_ressaisir
-        Panne.FORMAT -> R.string.lecture_format
-        Panne.CERTIFICAT -> R.string.echec_certificat
-        else -> if (enLigne) R.string.lecture_muette else R.string.lecture_hors_ligne
-    }
 
 @Composable
 private fun Liste(
@@ -305,7 +319,7 @@ private fun BoxScope.PleinEcran(
             .onKeyEvent { evenement ->
                 val touche = evenement.nativeKeyEvent.keyCode
                 val appui = evenement.type == KeyEventType.KeyDown
-                if (touche == KeyEvent.KEYCODE_DPAD_CENTER || touche == KeyEvent.KEYCODE_ENTER) {
+                if (touche in VALIDER) {
                     if (!appui) montrerCommandes()
                     true
                 } else {
@@ -330,10 +344,15 @@ private fun BoxScope.PleinEcran(
 
 private fun Commandes.pour(touche: Int): (() -> Unit)? =
     when (touche) {
-        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> ({ zapper(true) })
-        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> ({ zapper(false) })
         KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_LAST_CHANNEL -> derniereVue
         KeyEvent.KEYCODE_DPAD_LEFT -> liste
+        else -> zapping(touche)
+    }
+
+internal fun Commandes.zapping(touche: Int): (() -> Unit)? =
+    when (touche) {
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> ({ zapper(true) })
+        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> ({ zapper(false) })
         else -> null
     }
 
@@ -372,7 +391,8 @@ private fun CouperEnArrierePlan(
             LifecycleEventObserver { _, evenement ->
                 if (evenement == Lifecycle.Event.ON_STOP) {
                     coupe = true
-                    if (enListe()) zappeur.fermer() else zappeur.suspendre()
+                    zappeur.suspendre()
+                    if (enListe()) zappeur.fermer()
                 } else if (evenement == Lifecycle.Event.ON_START && coupe) {
                     coupe = false
                     zappeur.continuer()

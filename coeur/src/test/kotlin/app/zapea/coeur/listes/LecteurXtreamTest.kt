@@ -91,6 +91,18 @@ class LecteurXtreamTest {
     }
 
     @Test
+    fun `l'etat du compte est lu, ou inconnu`() {
+        fun etat(champs: String) = lireEtatCompte(flux("{\"user_info\":{$champs}}"))
+        assertEquals(EtatCompte.COMPLET, etat("\"auth\":1,\"active_cons\":\"1\",\"max_connections\":\"1\""))
+        assertEquals(EtatCompte.ACTIF, etat("\"auth\":1,\"active_cons\":0,\"max_connections\":1"))
+        assertEquals(EtatCompte.ACTIF, etat("\"auth\":1,\"active_cons\":3,\"max_connections\":0"))
+        assertEquals(EtatCompte.ACTIF, etat("\"auth\":1,\"max_connections\":null"))
+        assertEquals(EtatCompte.INACTIF, etat("\"auth\":0"))
+        assertEquals(EtatCompte.INACTIF, etat("\"status\":\"Expired\",\"active_cons\":1,\"max_connections\":1"))
+        listOf("<html>", "[]", "{}", "{\"user_info\":[]}").forEach { assertNull(it, lireEtatCompte(flux(it))) }
+    }
+
+    @Test
     fun `l'adresse de lecture encode les identifiants comme un chemin`() {
         val compte = CompteXtream(Acces.Xtream("tele.invalid:80/sous/", "a b&é", "c/d+"))
         assertEquals("http://tele.invalid:80/sous/live/a%20b%26%C3%A9/c%2Fd%2B/12.ts", compte.direct("x:12"))

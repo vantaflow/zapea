@@ -31,7 +31,9 @@ import app.zapea.tv.ecrans.Bouton
 import app.zapea.tv.ecrans.Fond
 import app.zapea.tv.ecrans.Texte
 import app.zapea.tv.lecture.LecteurMedia3
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private const val CHAINES = 8
 private const val OUVERTURES = 10
@@ -115,7 +117,8 @@ private fun Suite(
     val lecteur = remember { LecteurMedia3(contexte) }
     BackHandler(onBack = quitter)
     DisposableEffect(Unit) { onDispose { lecteur.fermer() } }
-    LaunchedEffect(cle) { essayer(lecteur, surface) }
+    // Le moteur vidéo n'accepte que le fil principal.
+    LaunchedEffect(cle) { withContext(Dispatchers.Main) { essayer(lecteur, surface) } }
     Box(Modifier.fillMaxSize().background(Fond)) {
         AndroidView(factory = { surface }, modifier = Modifier.fillMaxSize())
         Column(

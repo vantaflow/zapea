@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 const val COTE_LOGO = 96
 private const val COTE_MAX = 4_096
@@ -81,6 +82,6 @@ internal fun reduire(octets: ByteArray): Bitmap? {
     val image = BitmapFactory.decodeByteArray(octets, 0, octets.size, reglage) ?: return null
     val echelle = COTE_LOGO.toFloat() / maxOf(image.width, image.height)
     if (echelle >= 1) return image
-    val largeur = maxOf(1, (image.width * echelle).toInt())
-    return Bitmap.createScaledBitmap(image, largeur, maxOf(1, (image.height * echelle).toInt()), true)
+    val largeur = maxOf(1, (image.width * echelle).roundToInt())
+    return Bitmap.createScaledBitmap(image, largeur, maxOf(1, (image.height * echelle).roundToInt()), true)
 }

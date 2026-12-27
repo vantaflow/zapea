@@ -11,13 +11,14 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.zapea.coeur.essai.Constat
+import app.zapea.coeur.essai.Panne
 import app.zapea.coeur.listes.InfosListe
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -96,9 +97,9 @@ class EcranChainesTest : EssaiEcrans() {
         regle.onAllNodesWithTag("chaine").onFirst().performClick()
         attendreOuverte("a:B")
         regle.attendre("video").performClick()
-        regle.attendre("suivante").performClick()
+        regle.cliquer("suivante")
         attendreOuverte("a:A")
-        regle.attendre("liste").performClick()
+        regle.cliquer("liste")
         regle.attendre("chaines").assertIsFocused()
     }
 
@@ -165,7 +166,7 @@ class EcranChainesTest : EssaiEcrans() {
         regle.attendre("chaine-choisi").performClick()
         attendreOuverte("a:A")
         regle.attendre("video").performClick()
-        regle.attendre("numero").performClick()
+        regle.cliquer("numero")
         listOf("chiffre-2", "chiffre-0", "valider").forEach { regle.attendre(it).performClick() }
         attendreOuverte("a:B")
     }
@@ -188,17 +189,43 @@ class EcranChainesTest : EssaiEcrans() {
 
     @Test
     fun uneChaineEnPanneLeDitEtLeZappingContinue() {
-        lecteur.enPanne = { it == "a:A" }
+        lecteur.panne = { if (it == "a:A") Panne.RESEAU else null }
         ajouter("Ma liste", "A/Info/1", "B/Info/2")
         commencer()
         regle.attendre("chaine-choisi").performClick()
-        attendreOuverte("a:A")
-        val muette = regle.activity.getString(R.string.lecture_muette)
-        regle.attendre("message-lecture").assertTextContains(muette)
+        regle.attendre("reessayer").assertIsFocused()
+        regle.attendre("message-lecture").assertTextContains(regle.activity.getString(R.string.lecture_muette))
+        assertEquals(4, lecteur.ouvertes.size)
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        regle.waitUntil(20_000) { lecteur.ouvertes.size == 8 }
+        regle.attendre("reessayer").assertIsFocused()
         appuyer(KeyEvent.KEYCODE_DPAD_UP)
         attendreOuverte("a:B")
         regle.waitForIdle()
         regle.onNodeWithTag("message-lecture").assertDoesNotExist()
-        assertTrue(lecteur.fermetures >= 1)
+
+        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
+        regle.attendre("reessayer")
+        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        regle.attendre("autre-chaine").assertIsFocused()
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        regle.attendre("chaines").assertIsFocused()
+        attendreAnnonce("A")
+    }
+
+    @Test
+    fun sansReseauLEcranLeDitPuisLImageRevient() {
+        ajouter("Ma liste", "A/Info/1")
+        commencer()
+        regle.attendre("chaine-choisi").performClick()
+        attendreOuverte("a:A")
+        reseau.value = false
+        regle.runOnUiThread { lecteur.emettre(Constat(panne = Panne.RESEAU)) }
+        val texte = regle.activity.getString(R.string.lecture_hors_ligne)
+        regle.attendre("message-lecture").assertTextContains(texte)
+        reseau.value = true
+        regle.waitUntil(20_000) { lecteur.ouvertes.size == 2 }
+        regle.waitForIdle()
+        regle.onNodeWithTag("message-lecture").assertDoesNotExist()
     }
 }

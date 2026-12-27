@@ -23,6 +23,7 @@ class Commandes(
     val zapper: (suivante: Boolean) -> Unit,
     val derniereVue: () -> Unit,
     val numero: () -> Unit,
+    val sonEtImage: () -> Unit,
     val liste: () -> Unit,
 )
 
@@ -44,16 +45,18 @@ internal fun Bandeau(
     ) {
         Texte(titre, taille = 26)
         Texte(stringResource(R.string.guide_non_communique))
-        if (commandes == null) return@Column
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Bouton(stringResource(R.string.suivante), selection.de("suivante")) { commandes.zapper(true) }
-            Bouton(stringResource(R.string.precedente), selection.de("precedente")) { commandes.zapper(false) }
-            Bouton(stringResource(R.string.derniere_vue), selection.de("derniere"), action = commandes.derniereVue)
-            Bouton(stringResource(R.string.numero), selection.de("numero"), action = commandes.numero)
-            Bouton(stringResource(R.string.chaines_titre), selection.de("liste"), action = commandes.liste)
+        if (commandes != null) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Bouton(stringResource(R.string.suivante), selection.de("suivante")) { commandes.zapper(true) }
+                Bouton(stringResource(R.string.precedente), selection.de("precedente")) { commandes.zapper(false) }
+                Bouton(stringResource(R.string.derniere_vue), selection.de("derniere"), action = commandes.derniereVue)
+                Bouton(stringResource(R.string.numero), selection.de("numero"), action = commandes.numero)
+                Bouton(stringResource(R.string.son_et_image), selection.de("reglages"), action = commandes.sonEtImage)
+                Bouton(stringResource(R.string.chaines_titre), selection.de("liste"), action = commandes.liste)
+            }
         }
     }
 }

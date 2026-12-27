@@ -2,6 +2,11 @@ package app.zapea.tv
 
 import android.view.SurfaceView
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.zapea.coeur.essai.Constat
+import app.zapea.coeur.essai.Panne
+import app.zapea.coeur.lecture.CauseArret
+import app.zapea.coeur.lecture.Rythme
+import app.zapea.coeur.listes.EtatCompte
 import app.zapea.coeur.listes.InfosListe
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
@@ -15,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -30,6 +36,9 @@ import org.junit.runner.RunWith
 class ZappingTest : EssaiBase() {
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val lecteur = FauxLecteur()
+    private val enLigne = MutableStateFlow(true)
+    private var compte: EtatCompte? = null
+    private val rythme = Rythme(listOf(100, 100, 100), refusMs = 100, stableMs = 400, silenceMs = 1_000)
     private lateinit var zappeur: Zappeur
 
     @Before
@@ -40,7 +49,7 @@ class ZappingTest : EssaiBase() {
 
     /** Comme une nouvelle ouverture de l'application. Depuis le fil principal. */
     private fun nouveauZappeur() {
-        zappeur = Zappeur(donnees, lecteur, SurfaceView(contexte), portee)
+        zappeur = Zappeur(donnees, lecteur, SurfaceView(contexte), portee, enLigne, { compte }, rythme)
     }
 
     /** Chaque chaîne s'écrit « nom/groupe » ou « nom/groupe/numéro ». */
@@ -65,13 +74,19 @@ class ZappingTest : EssaiBase() {
 
     private fun essai(action: suspend () -> Unit) = runBlocking { withContext(Dispatchers.Main) { action() } }
 
-    private suspend fun attendre(nom: String) {
-        repeat(100) {
+    /** Attend une issue : image, ou panne définitive. */
+    private suspend fun attendre(nom: String) =
+        attendreEtat { etat ->
             val vision = zappeur.etat.value
-            if (vision?.regard?.chaine?.nom == nom && vision.etat != EtatLecture.Chargement) return
-            delay(50)
+            vision?.regard?.chaine?.nom == nom && (etat is EtatLecture.Image || etat is EtatLecture.Echec)
         }
-        throw AssertionError("attendu $nom, vu ${zappeur.etat.value}")
+
+    private suspend fun attendreEtat(voulu: (EtatLecture?) -> Boolean) {
+        repeat(500) {
+            if (voulu(zappeur.etat.value?.etat)) return
+            delay(20)
+        }
+        throw AssertionError("vu ${zappeur.etat.value}, ouvertes ${lecteur.ouvertes}")
     }
 
     @Test
@@ -122,7 +137,7 @@ class ZappingTest : EssaiBase() {
     @Test
     fun laDerniereVueAlterneEtIgnoreLesPannes() =
         essai {
-            lecteur.enPanne = { it == "a:P" }
+            lecteur.panne = { if (it == "a:P") Panne.RESEAU else null }
             val liste = nouvelleListe("A/Info", "B/Sport", "P/Sport")
             zappeur.regarder(chaine(liste, "A"), "Info")
             attendre("A")
@@ -210,5 +225,129 @@ class ZappingTest : EssaiBase() {
             assertEquals(3_000, donnees.rang(page.first(), "G1"))
             assertEquals(9_001, donnees.rang(page.first(), null))
             assertEquals(8, donnees.auHasard(8).toSet().size)
+        }
+
+    @Test
+    fun uneCoupureATroisNouveauxEssaisPuisSArrete() =
+        essai {
+            lecteur.panne = { Panne.RESEAU }
+            val liste = nouvelleListe("A/G")
+            zappeur.regarder(chaine(liste, "A"), "G")
+            attendre("A")
+            assertEquals(EtatLecture.Echec(CauseArret.MUETTE), zappeur.etat.value!!.etat)
+            assertEquals(4, lecteur.ouvertes.size)
+            delay(500)
+            assertEquals(4, lecteur.ouvertes.size)
+            assertFalse(lecteur.doublee || lecteur.ouvert)
+
+            lecteur.panne = { null }
+            zappeur.reessayer()
+            attendre("A")
+            assertTrue(zappeur.etat.value!!.etat is EtatLecture.Image)
+        }
+
+    @Test
+    fun unRefusAUnSeulEssaiEtLeComptePreciseLaCause() =
+        essai {
+            lecteur.panne = { Panne.REFUS }
+            val liste = nouvelleListe("A/G")
+            val reponses = mapOf(null to CauseArret.PEUT_ETRE_COMPLET, EtatCompte.COMPLET to CauseArret.COMPLET)
+            reponses.forEach { (reponse, cause) ->
+                compte = reponse
+                val avant = lecteur.ouvertes.size
+                zappeur.regarder(chaine(liste, "A"), "G")
+                attendre("A")
+                assertEquals(EtatLecture.Echec(cause), zappeur.etat.value!!.etat)
+                assertEquals(avant + 2, lecteur.ouvertes.size)
+            }
+        }
+
+    @Test
+    fun zapperPendantLesEssaisLesArrete() =
+        essai {
+            lecteur.panne = { if (it == "a:A") Panne.RESEAU else null }
+            val liste = nouvelleListe("A/G", "B/G")
+            zappeur.regarder(chaine(liste, "A"), "G")
+            attendreEtat { it is EtatLecture.Essai }
+            zappeur.zapper(true)
+            attendre("B")
+            delay(600)
+            assertEquals("a:B", lecteur.ouvertes.last())
+            assertEquals(1, lecteur.ouvertes.count { it == "a:B" })
+        }
+
+    @Test
+    fun leCompteurRepartDeZeroApresUneLectureStableSeulement() =
+        essai {
+            val liste = nouvelleListe("A/G")
+            zappeur.regarder(chaine(liste, "A"), "G")
+            attendre("A")
+            // Quatre coupures, chacune après une lecture stable : toujours reprise.
+            repeat(4) { couperPuisReprendre(attenteMs = 700) }
+            assertTrue(zappeur.etat.value!!.etat is EtatLecture.Image)
+            // La première efface les précédentes, les trois suivantes s'ajoutent.
+            repeat(3) { couperPuisReprendre(attenteMs = 0) }
+            lecteur.emettre(Constat(panne = Panne.RESEAU))
+            attendreEtat { it is EtatLecture.Echec }
+        }
+
+    private suspend fun couperPuisReprendre(attenteMs: Long) {
+        delay(attenteMs)
+        val avant = lecteur.ouvertes.size
+        lecteur.emettre(Constat(imageAffichee = true, terminee = true))
+        attendreEtat { it is EtatLecture.Image && lecteur.ouvertes.size == avant + 1 }
+    }
+
+    @Test
+    fun uneChaineMuetteEstUnePanne() =
+        essai {
+            lecteur.muette = true
+            val liste = nouvelleListe("A/G")
+            zappeur.regarder(chaine(liste, "A"), "G")
+            attendreEtat { it is EtatLecture.Essai }
+            attendre("A")
+            assertEquals(EtatLecture.Echec(CauseArret.MUETTE), zappeur.etat.value!!.etat)
+            assertEquals(4, lecteur.ouvertes.size)
+        }
+
+    @Test
+    fun sansReseauLaLectureAttendPuisRepartSeule() =
+        essai {
+            val liste = nouvelleListe("A/G")
+            zappeur.regarder(chaine(liste, "A"), "G")
+            attendre("A")
+            enLigne.value = false
+            lecteur.emettre(Constat(panne = Panne.RESEAU))
+            attendreEtat { it == EtatLecture.HorsLigne }
+            delay(500)
+            assertEquals(1, lecteur.ouvertes.size)
+            enLigne.value = true
+            attendreEtat { it is EtatLecture.Image }
+            assertEquals(2, lecteur.ouvertes.size)
+
+            // Réseau tombé juste après l'arrêt définitif : la lecture repart aussi.
+            lecteur.panne = { Panne.RESEAU }
+            lecteur.emettre(Constat(panne = Panne.RESEAU))
+            attendreEtat { it is EtatLecture.Echec }
+            enLigne.value = false
+            attendreEtat { it == EtatLecture.HorsLigne }
+            lecteur.panne = { null }
+            enLigne.value = true
+            attendreEtat { it is EtatLecture.Image }
+        }
+
+    @Test
+    fun uneDemandeEnRouteNOuvreRienEnArrierePlan() =
+        essai {
+            val liste = nouvelleListe("A/G", "B/G")
+            zappeur.regarder(chaine(liste, "A"), "G")
+            attendre("A")
+            zappeur.zapper(true)
+            zappeur.suspendre()
+            delay(600)
+            assertEquals(listOf("a:A"), lecteur.ouvertes)
+            zappeur.continuer()
+            attendre("B")
+            assertEquals(listOf("a:A", "a:B"), lecteur.ouvertes)
         }
 }

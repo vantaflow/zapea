@@ -3,8 +3,10 @@ package app.zapea.coeur.listes
 import app.zapea.coeur.listes.Genre.FAVORI
 import app.zapea.coeur.listes.Genre.MASQUE
 import app.zapea.coeur.listes.Genre.VERROU
+import app.zapea.coeur.listes.Genre.ZOOM
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RapprochementTest {
@@ -57,7 +59,8 @@ class RapprochementTest {
     @Test
     fun `un verrou s'etend aux nouveaux doublons, pas les autres marques`() {
         assertEquals("a/1 a/7 z/1", suivre("a/1", "a/1", "a/1 a/7 z/1", VERROU))
-        assertEquals("a/1", suivre("a/1", "a/1", "a/1 a/7 z/1", MASQUE))
+        listOf(MASQUE, ZOOM).forEach { assertEquals("a/1", suivre("a/1", "a/1", "a/1 a/7 z/1", it)) }
+        assertEquals("z/1", suivre("a/1", "a/1", "z/1", ZOOM))
         assertEquals("a/8 a/9", suivre("a/1", "a/1", "a/8 a/9", VERROU))
     }
 
@@ -71,6 +74,31 @@ class RapprochementTest {
     @Test
     fun `une empreinte vide ne rapproche rien`() {
         assertEquals("a/", suivre("a/", "a/", "b/"))
+    }
+
+    @Test
+    fun `une marque de groupe traverse un import sans changer, groupe present ou non`() {
+        val groupe = Marque(MASQUE, Trace(cleGroupe("Info"), ""))
+        assertEquals(listOf(groupe), rapprocher(listOf(groupe), listOf(t("a/1")), listOf(t("b/2"), t("g/"))))
+    }
+
+    @Test
+    fun `des milliers de marques se suivent vite`() {
+        val avant = List(20_000) { Trace("c$it", "e$it") }
+        val apres = avant.map { it.copy(empreinte = "n" + it.empreinte) }
+        val debut = System.nanoTime()
+        val suivies = rapprocher(avant.map { Marque(VERROU, it) }, avant, apres)
+        val duree = (System.nanoTime() - debut) / 1_000_000
+        assertEquals(apres.toSet(), suivies.map { it.trace }.toSet())
+        assertTrue("$duree ms", duree < 5_000)
+    }
+
+    @Test
+    fun `une famille se suit de proche en proche`() {
+        val toutes = listOf("a/1", "a/2", "b/2", "b/3", "c/9", "x/", "y/").map(::t)
+        assertEquals(listOf("a/1", "a/2", "b/2", "b/3").map(::t).toSet(), famille(setOf(t("a/1")), toutes))
+        assertEquals(setOf(t("x/")), famille(setOf(t("x/")), toutes))
+        assertEquals(setOf(t("z/0")), famille(setOf(t("z/0")), toutes))
     }
 
     @Test

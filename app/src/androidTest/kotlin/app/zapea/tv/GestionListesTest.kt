@@ -70,6 +70,8 @@ class GestionListesTest : EssaiListes() {
             donnees.marquer(un.id, Genre.FAVORI, true)
             donnees.marquer(deux.id, Genre.MASQUE, true)
             donnees.marquer(trois.id, Genre.VERROU, true)
+            val autre = ajouter("autre", m3u("Z=http://x.invalid/z"))
+            donnees.marquer(donnees.chaines(autre, 0, 1).single().id, Genre.FAVORI, true)
 
             // Nouveau mot de passe, ordre inversé et doublons ajoutés, tout ensemble.
             val nouvelle =
@@ -87,6 +89,8 @@ class GestionListesTest : EssaiListes() {
             assertEquals(listOf(chaines[2]), donnees.marquees(liste, Genre.MASQUE))
             // Le doublon d'une chaîne verrouillée l'est aussi.
             assertEquals(chaines.take(2), donnees.marquees(liste, Genre.VERROU))
+            // Les autres listes gardent leurs marques.
+            assertEquals(1, donnees.marquees(autre, Genre.FAVORI).size)
         }
 
     @Test

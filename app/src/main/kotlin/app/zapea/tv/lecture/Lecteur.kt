@@ -1,19 +1,37 @@
 package app.zapea.tv.lecture
 
+import android.graphics.Bitmap
 import android.view.SurfaceView
 import app.zapea.coeur.essai.Constat
+import app.zapea.coeur.essai.TypePiste
+
+/** Texte, ou image déjà dessinée par la chaîne. Place et taille sont des parts de l'image, de 0 à 1. */
+class SousTitre(
+    val texte: String? = null,
+    val image: Bitmap? = null,
+    val gauche: Float = 0f,
+    val haut: Float = 0f,
+    val largeur: Float = 1f,
+    val hauteur: Float = 0f,
+)
 
 /** Seul contact de l'application avec un moteur vidéo. À utiliser depuis le fil principal. */
 interface Lecteur {
     /**
-     * Ferme la lecture précédente, puis ouvre [adresse]. [sousTitres] reçoit chaque texte à afficher,
-     * [changement] chaque nouvelle observation, jusqu'à la fermeture.
+     * Ferme la lecture précédente, puis ouvre [adresse] une seule fois : les nouveaux essais sont décidés ailleurs.
+     * [sousTitres] reçoit ce qu'il faut afficher, [changement] chaque nouvelle observation, jusqu'à la fermeture.
      */
     fun ouvrir(
         adresse: String,
         surface: SurfaceView,
-        sousTitres: (String) -> Unit = {},
+        sousTitres: (List<SousTitre>) -> Unit = {},
         changement: (Constat) -> Unit = {},
+    )
+
+    /** [rang] parmi les pistes de ce type, dans l'ordre du constat. Nul : aucune. */
+    fun choisir(
+        type: TypePiste,
+        rang: Int?,
     )
 
     /** Ce qui a été observé depuis l'ouverture, sans jamais l'adresse. */

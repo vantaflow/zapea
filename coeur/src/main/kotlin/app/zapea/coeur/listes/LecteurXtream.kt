@@ -48,17 +48,35 @@ private fun serveurDe(saisi: String): String {
     return complet.trimEnd('/').dropLast(page.length).trimEnd('/')
 }
 
+private fun lireObjet(flux: InputStream): Map<*, *>? =
+    try {
+        lireJson(flux) as? Map<*, *>
+    } catch (_: JsonInvalide) {
+        null
+    }
+
+private fun Map<*, *>.estRefuse() =
+    texte("auth") in setOf("0", "false") || texte("status")?.lowercase() in ETATS_REFUSES
+
+enum class EtatCompte { ACTIF, COMPLET, INACTIF }
+
+/** Ce que le fournisseur dit du compte, ou nul si sa réponse n'en dit rien. */
+fun lireEtatCompte(flux: InputStream): EtatCompte? {
+    val compte = lireObjet(flux)?.get("user_info") as? Map<*, *> ?: return null
+    val ouvertes = compte.texte("active_cons")?.toIntOrNull() ?: 0
+    val permises = compte.texte("max_connections")?.toIntOrNull() ?: 0
+    return when {
+        compte.estRefuse() -> EtatCompte.INACTIF
+        permises in 1..ouvertes -> EtatCompte.COMPLET
+        else -> EtatCompte.ACTIF
+    }
+}
+
 /** Fuseau du serveur, ou nul. Lève [EchecLecture] si le compte est refusé. */
 fun lireCompte(flux: InputStream): String? {
-    val reponse =
-        try {
-            lireJson(flux) as? Map<*, *>
-        } catch (_: JsonInvalide) {
-            null
-        }
+    val reponse = lireObjet(flux)
     val compte = reponse?.get("user_info") as? Map<*, *> ?: throw EchecLecture(CauseEchec.PAS_UNE_LISTE)
-    val refuse = compte.texte("auth") in setOf("0", "false") || compte.texte("status")?.lowercase() in ETATS_REFUSES
-    if (refuse) throw EchecLecture(CauseEchec.REFUSE)
+    if (compte.estRefuse()) throw EchecLecture(CauseEchec.REFUSE)
     return (reponse["server_info"] as? Map<*, *>)?.texte("timezone")?.takeIf { it.matches(FUSEAU) }
 }
 

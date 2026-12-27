@@ -158,4 +158,26 @@
     <string name="essai_format_image">%1$s %2$dx%3$d</string>
     <string name="essai_delai">image en %1$d ms</string>
     <string name="essai_zapping_bilan">Ouvertures en 3 s au plus : %1$d sur %2$d</string>
+    <string name="lecture_essai">Connexion perdue, nouvel essai %1$d sur %2$d…</string>
+    <string name="lecture_essai_refus">Accès refusé, nouvel essai…</string>
+    <string name="arret_refus">Votre fournisseur refuse l’accès à cette chaîne</string>
+    <string name="arret_peut_etre">Votre fournisseur refuse l’accès. Trop de chaînes sont peut-être ouvertes sur ce compte.</string>
+    <string name="arret_complet">Trop de chaînes sont ouvertes sur ce compte. Fermez-en une sur un autre appareil.</string>
+    <string name="arret_expire">Votre abonnement n’est plus actif</string>
+    <string name="arret_protege">Ce contenu protégé ne peut pas être lu ici</string>
+    <string name="arret_absente">Cette chaîne n’est plus dans la liste</string>
+    <string name="autre_chaine">Autre chaîne</string>
+    <string name="son_et_image">Son et image</string>
+    <string name="son">Son</string>
+    <string name="sous_titres">Sous-titres</string>
+    <string name="image">Image</string>
+    <string name="son_unique">Pas d’autre langue pour cette chaîne</string>
+    <string name="sous_titres_absents">Pas de sous-titres sur cette chaîne</string>
+    <string name="aucun">Aucun</string>
+    <string name="format_ajuste">Ajusté</string>
+    <string name="format_rempli">Rempli</string>
+    <string name="format_zoom">Zoom</string>
+    <string name="piste_numero">Piste %1$d</string>
+    <string name="piste_non_lue">%1$s : non lu par cet appareil</string>
+    <string name="choix_actif">✓ %1$s</string>
 </resources>

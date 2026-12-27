@@ -358,6 +358,20 @@ interface Requetes {
         genre: Genre,
     )
 
+    @Query("SELECT m.genre FROM marque m JOIN chaine c ON $MEME_CHAINE WHERE c.id = :chaine")
+    suspend fun genres(chaine: Long): List<Genre>
+
+    /** [genre] nul : format de départ. */
+    @Transaction
+    suspend fun reglerFormat(
+        chaine: Long,
+        genre: Genre?,
+    ) {
+        demarquer(chaine, Genre.REMPLI)
+        demarquer(chaine, Genre.ZOOM)
+        if (genre != null) marquer(chaine, genre)
+    }
+
     @Query("SELECT valeur FROM reglage WHERE cle = :cle")
     suspend fun reglage(cle: String): String?
 

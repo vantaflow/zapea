@@ -65,38 +65,49 @@ fun EcranTelephone(
     val nouveau = { essai++ }
     EcranAllume()
     Page(stringResource(R.string.telephone_titre), selection, retour) {
-        val trouvees = adresses ?: return@Page
-        if (trouvees.isEmpty()) {
-            Texte(stringResource(R.string.telephone_sans_reseau), Modifier.testTag("message"), taille = 22)
-            Bouton(stringResource(R.string.reessayer), selection.de(NOUVEAU)) { nouveau() }
-            return@Page
-        }
-        val adresse = trouvees[rang % trouvees.size]
-        val serveur = remember(essai, adresse) { ouvrir(services, adresse) }
-        DisposableEffect(serveur) { onDispose { serveur?.close() } }
-        if (serveur == null) {
-            Texte(stringResource(R.string.telephone_sans_reseau), Modifier.testTag("message"), taille = 22)
-            Bouton(stringResource(R.string.reessayer), selection.de(NOUVEAU)) { nouveau() }
-            return@Page
-        }
-        FermerEnArrierePlan(serveur)
-        when (val etat = serveur.etat.collectAsState().value) {
-            EtatServeur.Attente -> {
-                Invitation(serveur)
-                if (trouvees.size > 1) {
-                    Bouton(stringResource(R.string.autre_adresse), selection.de("autre-adresse")) {
-                        rang++
-                        nouveau()
-                    }
+        val trouvees = adresses
+        if (trouvees != null) {
+            val adresse = if (trouvees.isEmpty()) null else trouvees[rang % trouvees.size]
+            val serveur = remember(essai, adresse) { adresse?.let { ouvrir(services, it) } }
+            DisposableEffect(serveur) { onDispose { serveur?.close() } }
+            if (serveur == null) {
+                Texte(stringResource(R.string.telephone_sans_reseau), Modifier.testTag("message"), taille = 22)
+                Bouton(stringResource(R.string.reessayer), selection.de(NOUVEAU)) { nouveau() }
+            } else {
+                FermerEnArrierePlan(serveur)
+                val autre = {
+                    rang++
+                    nouveau()
+                }
+                val etat = serveur.etat.collectAsState().value
+                if (etat is EtatServeur.Recu) {
+                    Reception(serveur, etat, services, selection, corriger, { nouveau() }, fini)
+                } else {
+                    Accueil(serveur, etat, selection, autre.takeIf { trouvees.size > 1 }, { nouveau() })
                 }
             }
-            is EtatServeur.Ferme -> {
-                val texte = if (etat.raison == Fermeture.CODES_FAUX) R.string.codes_faux else R.string.code_expire
-                LaunchedEffect(etat) { selection.viser(NOUVEAU) }
-                Texte(stringResource(texte), Modifier.testTag("message"), taille = 22)
-                Bouton(stringResource(R.string.nouveau_code), selection.de(NOUVEAU)) { nouveau() }
-            }
-            is EtatServeur.Recu -> Reception(serveur, etat, services, selection, corriger, { nouveau() }, fini)
+        }
+    }
+}
+
+/** Avant tout envoi : le code à scanner, ou pourquoi il ne sert plus. */
+@Composable
+private fun Accueil(
+    serveur: ServeurTelephone,
+    etat: EtatServeur,
+    selection: Selection,
+    autreAdresse: (() -> Unit)?,
+    nouveau: () -> Unit,
+) {
+    if (etat is EtatServeur.Ferme) {
+        val texte = if (etat.raison == Fermeture.CODES_FAUX) R.string.codes_faux else R.string.code_expire
+        LaunchedEffect(etat) { selection.viser(NOUVEAU) }
+        Texte(stringResource(texte), Modifier.testTag("message"), taille = 22)
+        Bouton(stringResource(R.string.nouveau_code), selection.de(NOUVEAU), action = nouveau)
+    } else {
+        Invitation(serveur)
+        if (autreAdresse != null) {
+            Bouton(stringResource(R.string.autre_adresse), selection.de("autre-adresse"), action = autreAdresse)
         }
     }
 }

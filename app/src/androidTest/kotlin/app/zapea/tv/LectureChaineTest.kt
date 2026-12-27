@@ -17,12 +17,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Le vrai lecteur, sur un faux fournisseur : de la touche à l'image. */
 @RunWith(AndroidJUnit4::class)
 class LectureChaineTest : EssaiEcrans() {
     private lateinit var vrai: LecteurMedia3
-    private val demandes = mutableListOf<String>()
+    private val demandes = CopyOnWriteArrayList<String>()
 
     override fun vraiLecteur(contexte: Context): Lecteur = LecteurMedia3(contexte).also { vrai = it }
 
@@ -49,13 +50,14 @@ class LectureChaineTest : EssaiEcrans() {
         return lu
     }
 
-    private fun attendreImage(chemin: String) {
-        val fin = System.nanoTime() + 20_000_000_000
-        while (System.nanoTime() < fin) {
-            if (demandes.lastOrNull()?.contains(chemin) == true && constat().imageAffichee) return
-            Thread.sleep(20)
-        }
-        throw AssertionError("pas d'image pour $chemin : demandes $demandes, ${constat()}")
+    /** [depuis] : nombre de demandes déjà faites, à ignorer. */
+    private fun attendreImage(
+        chemin: String,
+        depuis: Int = 0,
+    ) = try {
+        regle.waitUntil(20_000) { demandes.drop(depuis).any { chemin in it } && constat().imageAffichee }
+    } catch (e: Throwable) {
+        throw AssertionError("pas d'image pour $chemin : demandes $demandes, ${constat()}", e)
     }
 
     @Test
@@ -68,9 +70,10 @@ class LectureChaineTest : EssaiEcrans() {
         val durees =
             (1..10).map { i ->
                 val attendue = "/v${i % 3 + 1}.ts"
+                val avant = demandes.size
                 val debut = System.nanoTime()
                 appuyer(KeyEvent.KEYCODE_DPAD_UP)
-                attendreImage(attendue)
+                attendreImage(attendue, avant)
                 (System.nanoTime() - debut) / 1_000_000
             }
         assertTrue("durées en ms : $durees", durees.count { it <= 3_000 } >= 9)
@@ -97,8 +100,7 @@ class LectureChaineTest : EssaiEcrans() {
         assertEquals(0L, constat().positionMs)
         val avant = demandes.size
         scene.moveToState(Lifecycle.State.RESUMED)
-        attendreImage("/7.ts")
-        assertTrue(demandes.size > avant)
+        attendreImage("/7.ts", avant)
         regle.onNodeWithTag("message-lecture").assertDoesNotExist()
     }
 }
