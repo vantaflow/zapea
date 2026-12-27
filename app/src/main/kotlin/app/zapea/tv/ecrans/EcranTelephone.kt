@@ -62,7 +62,7 @@ fun EcranTelephone(
     val adresses by produceState<List<InetAddress>?>(null, essai) {
         value = withContext(Dispatchers.IO) { services.telephone.adresses() }
     }
-    val nouveau = { essai++ }
+    val nouveau: () -> Unit = { essai++ }
     EcranAllume()
     Page(stringResource(R.string.telephone_titre), selection, retour) {
         val trouvees = adresses
@@ -72,18 +72,18 @@ fun EcranTelephone(
             DisposableEffect(serveur) { onDispose { serveur?.close() } }
             if (serveur == null) {
                 Texte(stringResource(R.string.telephone_sans_reseau), Modifier.testTag("message"), taille = 22)
-                Bouton(stringResource(R.string.reessayer), selection.de(NOUVEAU)) { nouveau() }
+                Bouton(stringResource(R.string.reessayer), selection.de(NOUVEAU), action = nouveau)
             } else {
                 FermerEnArrierePlan(serveur)
-                val autre = {
+                val autre: () -> Unit = {
                     rang++
                     nouveau()
                 }
                 val etat = serveur.etat.collectAsState().value
                 if (etat is EtatServeur.Recu) {
-                    Reception(serveur, etat, services, selection, corriger, { nouveau() }, fini)
+                    Reception(serveur, etat, services, selection, corriger, nouveau, fini)
                 } else {
-                    Accueil(serveur, etat, selection, autre.takeIf { trouvees.size > 1 }, { nouveau() })
+                    Accueil(serveur, etat, selection, autre.takeIf { trouvees.size > 1 }, nouveau)
                 }
             }
         }
