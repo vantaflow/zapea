@@ -24,10 +24,10 @@ class Fige(unittest.TestCase):
         self.assertTrue(v.controler_workflow('env:\n  GITLEAKS_SHA256: A_FIGER\n'))
 
     def test_versions_exactes_acceptees(self):
-        self.assertEqual(v.controler_catalogue('[versions]\nkotlin = "2.2.0"\nbom = "2025.01.00"\n'), [])
+        self.assertEqual(v.controler_catalogue('[versions]\nkotlin = "2.2.0"\nbom = "2025.01.00"\nksp = "2.2.20-2.0.4"\n'), [])
 
     def test_version_flottante_refusee(self):
-        for x in ('2.+', 'latest.release', '[1.0,2.0)', 'A_FIGER', '1.0-SNAPSHOT'):
+        for x in ('2.+', 'latest.release', '[1.0,2.0)', 'A_FIGER', '1.0-SNAPSHOT', '1.0-alpha01', '2.2.20-'):
             with self.subTest(x):
                 self.assertTrue(v.controler_catalogue(f'[versions]\nkotlin = "{x}"\n'))
 

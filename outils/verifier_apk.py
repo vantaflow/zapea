@@ -33,8 +33,8 @@ GROUPES = {
         'activity', 'annotation', 'arch.core', 'autofill', 'collection', 'compose',
         'compose.animation', 'compose.foundation', 'compose.material', 'compose.runtime',
         'compose.ui', 'concurrent', 'core', 'customview', 'emoji2', 'graphics',
-        'interpolator', 'lifecycle', 'media3', 'navigationevent', 'profileinstaller', 'savedstate',
-        'startup', 'tracing', 'tv', 'versionedparcelable')),
+        'interpolator', 'lifecycle', 'media3', 'navigationevent', 'profileinstaller', 'room', 'savedstate',
+        'sqlite', 'startup', 'tracing', 'tv', 'versionedparcelable')),
 }
 MODULES = {
     'com.google.guava:listenablefuture',

@@ -12,6 +12,7 @@
         android:required="false" />
 
     <application
+        android:name=".Zapea"
         android:allowBackup="false"
         android:banner="@drawable/banniere"
         android:dataExtractionRules="@xml/regles_extraction"
@@ -34,5 +35,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Sert à plusieurs processus ; l'application n'en a qu'un. -->
+        <service
+            android:name="androidx.room.MultiInstanceInvalidationService"
+            tools:node="remove" />
     </application>
 </manifest>

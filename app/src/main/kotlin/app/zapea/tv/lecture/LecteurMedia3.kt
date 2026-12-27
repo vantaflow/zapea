@@ -19,6 +19,7 @@ import app.zapea.coeur.essai.Constat
 import app.zapea.coeur.essai.Panne
 import app.zapea.coeur.essai.Piste
 import app.zapea.coeur.essai.TypePiste
+import app.zapea.tv.Zapea
 import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLPeerUnverifiedException
@@ -26,6 +27,7 @@ import javax.net.ssl.SSLPeerUnverifiedException
 @OptIn(UnstableApi::class)
 class LecteurMedia3(
     private val contexte: Context,
+    private val noter: (String, Throwable) -> Unit = contexte.notes(),
     private val fabrique: RenderersFactory = decodeurs(contexte),
 ) : Lecteur {
     private var moteur: ExoPlayer? = null
@@ -90,8 +92,15 @@ class LecteurMedia3(
 
         override fun onPlayerError(error: PlaybackException) {
             constat = constat.copy(panne = error.panne())
+            noter("Lecture : ${error.errorCodeName}", error)
         }
     }
+}
+
+/** Le journal de l'application retire lui-même toute adresse. */
+private fun Context.notes(): (String, Throwable) -> Unit {
+    val journal = (applicationContext as? Zapea)?.journal
+    return { quoi, erreur -> journal?.noter(quoi, erreur) }
 }
 
 @OptIn(UnstableApi::class)

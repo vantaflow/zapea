@@ -55,4 +55,5 @@
     <string name="guide_mesures">Déplacements : %1$d. Pire délai : %2$d ms. Au-dessus de 200 ms : %3$d. Mémoire : %4$d %%</string>
     <string name="guide_parcours">Parcours de 10 minutes</string>
     <string name="guide_parcours_en_cours">Parcours : %1$d sur %2$d</string>
+    <string name="a_ressaisir">Identifiants à saisir de nouveau : %1$s</string>
 </resources>

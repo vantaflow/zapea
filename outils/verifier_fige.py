@@ -11,7 +11,8 @@ A_REMPLIR = 'A_FIGER'
 ACTION = re.compile(r'^\s*(?:-\s*)?uses:\s*(\S+)', re.M)
 FIGEE = re.compile(r'[\w./-]+@[0-9a-f]{40}')
 VERSION = re.compile(r'^([\w-]+)\s*=\s*"([^"]*)"', re.M)
-EXACTE = re.compile(r'\d+(\.\d+)*')
+# KSP porte aussi la version de Kotlin : 2.2.20-2.0.4.
+EXACTE = re.compile(r'\d+(\.\d+)*(-\d+(\.\d+)*)?')
 
 
 def controler_workflow(texte):

@@ -42,11 +42,14 @@ private enum class Ecran { ACCUEIL, FORMATS, GUIDE }
 
 /** Écran provisoire de S-01 : flèches, souris, fichiers et clé USB sur la vraie box. */
 @Composable
-fun EcranEssai(temoin: String) {
+fun EcranEssai(
+    temoin: String,
+    aRessaisir: List<String> = emptyList(),
+) {
     var ouvert by rememberSaveable { mutableStateOf(Ecran.ACCUEIL) }
     val quitter = { ouvert = Ecran.ACCUEIL }
     when (ouvert) {
-        Ecran.ACCUEIL -> Accueil(temoin, ouvrir = { ouvert = it })
+        Ecran.ACCUEIL -> Accueil(temoin, aRessaisir, ouvrir = { ouvert = it })
         Ecran.FORMATS -> EcranFormats(quitter)
         Ecran.GUIDE -> EcranGuideEssai(quitter)
     }
@@ -55,6 +58,7 @@ fun EcranEssai(temoin: String) {
 @Composable
 private fun Accueil(
     temoin: String,
+    aRessaisir: List<String>,
     ouvrir: (Ecran) -> Unit,
 ) {
     var choisie by rememberSaveable { mutableIntStateOf(0) }
@@ -72,6 +76,7 @@ private fun Accueil(
             Texte(stringResource(R.string.temoin, temoin))
         }
         BoutonsFichier(Modifier.focusRequester(depart), ouvrir)
+        if (aRessaisir.isNotEmpty()) Texte(stringResource(R.string.a_ressaisir, aRessaisir.joinToString()))
         if (choisie > 0) Texte(stringResource(R.string.ligne_choisie, choisie))
         LazyColumn(
             contentPadding = PaddingValues(8.dp),

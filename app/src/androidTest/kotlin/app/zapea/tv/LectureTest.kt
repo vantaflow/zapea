@@ -1,6 +1,5 @@
 package app.zapea.tv
 
-import android.os.Process
 import android.view.SurfaceView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -131,15 +130,8 @@ class LectureTest {
         assertEquals(Jugement(Verdict.LU), resultats[0].jugement)
         assertEquals(Jugement(Verdict.PAS_DE_REPONSE, Cause.RESEAU), resultats[1].jugement)
         assertFalse(resultats.toString().contains(code))
-        listOfNotNull(activite.dataDir, activite.externalCacheDir).forEach { dossier ->
-            dossier.walk().filter { it.isFile }.forEach { fichier ->
-                assertFalse(fichier.path, fichier.readBytes().toString(Charsets.ISO_8859_1).contains(code))
-            }
-        }
-        val journal =
-            ProcessBuilder("logcat", "-d", "--pid=${Process.myPid()}").start().inputStream.use {
-                it.readBytes().toString(Charsets.UTF_8)
-            }
-        assertFalse(journal.contains(code))
+        verifierAucuneTrace(activite, code)
+        val journal = (activite.application as Zapea).journal.lire()
+        assertTrue(journal, journal.contains("Lecture : ERROR_CODE_IO"))
     }
 }
