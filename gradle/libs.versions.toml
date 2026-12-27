@@ -1,4 +1,4 @@
-# Valeurs de départ, non vérifiées : la branche « amorce » relève les versions réelles.
+# Versions exactes, jamais flottantes (contrôlé par outils/verifier_fige.py).
 [versions]
 androidGradle = "8.13.0"
 kotlin = "2.2.20"
