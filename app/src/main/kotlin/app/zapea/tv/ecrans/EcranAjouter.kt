@@ -10,8 +10,9 @@ fun EcranAjouter(
     ouvrir: (Route) -> Unit,
     retour: () -> Unit,
 ) {
-    val selection = rememberSelection("type-M3U")
+    val selection = rememberSelection("telephone")
     Page(stringResource(R.string.ajouter_liste), selection, retour) {
+        Bouton(stringResource(R.string.avec_telephone), selection.de("telephone")) { ouvrir(Route(Ecran.TELEPHONE)) }
         val types =
             listOf(
                 TypeListe.M3U to R.string.type_m3u,

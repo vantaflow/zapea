@@ -84,7 +84,7 @@
     <string name="lecture_en_cours">Lecture de la liste… %1$d chaînes trouvées</string>
     <string name="liste_valide">Liste valide. Chaînes : %1$d. Ignorées : %2$d.</string>
     <string name="champs_vides">Remplissez tous les champs</string>
-    <string name="sans_fichier">Aucun fichier choisi. Vous pouvez saisir l’adresse de la liste.</string>
+    <string name="sans_fichier">Aucun fichier choisi. Vous pouvez utiliser le téléphone ou saisir l’adresse.</string>
     <string name="liste_etat">%1$s : %2$s</string>
     <string name="etat_pret">%1$d chaînes, mise à jour le %2$s</string>
     <string name="etat_desactivee">désactivée</string>
@@ -114,4 +114,17 @@
     <string name="echec_coupee">Lecture interrompue avant la fin. Réessayez.</string>
     <string name="echec_a_ressaisir">Identifiants à saisir de nouveau</string>
     <string name="echec_enregistrement">Enregistrement impossible. Vérifiez la place libre.</string>
+    <string name="avec_telephone">Avec mon téléphone</string>
+    <string name="telephone_titre">Ajouter avec le téléphone</string>
+    <string name="telephone_scanner">Scannez ce code avec l’appareil photo du téléphone, ou ouvrez cette adresse :</string>
+    <string name="telephone_code">Code : %1$s</string>
+    <string name="telephone_reseau">Le téléphone doit être sur le même réseau que la télé. Valable une fois, pendant 10 minutes.</string>
+    <string name="telephone_sans_reseau">Connectez la télé au wifi ou au câble.</string>
+    <string name="autre_adresse">Essayer une autre adresse</string>
+    <string name="nouveau_code">Nouveau code</string>
+    <string name="reessayer">Réessayer</string>
+    <string name="corriger">Corriger sur la télé</string>
+    <string name="codes_faux">Trop de codes faux</string>
+    <string name="code_expire">Code expiré</string>
+    <string name="image_code">Code à scanner</string>
 </resources>

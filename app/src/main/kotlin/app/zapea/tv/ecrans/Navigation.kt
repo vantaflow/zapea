@@ -17,11 +17,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
+import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.essai.EcranEssai
 import app.zapea.tv.listes.Importateur
 import app.zapea.tv.listes.MisesAJour
+import app.zapea.tv.saisie.Telephone
 import kotlinx.coroutines.launch
 
 private const val DROITS = "droits_acceptes"
@@ -31,9 +33,10 @@ class Services(
     val donnees: Donnees,
     val importateur: Importateur,
     val misesAJour: MisesAJour,
+    val telephone: Telephone,
 )
 
-enum class Ecran { LISTES, LISTE, AJOUTER, SAISIE, DROITS, ESSAIS }
+enum class Ecran { LISTES, LISTE, AJOUTER, TELEPHONE, SAISIE, DROITS, ESSAIS }
 
 /** [liste] à 0 : nouvelle liste. Ne contient jamais de secret : Android garde la pile hors de l'application. */
 data class Route(
@@ -89,6 +92,8 @@ private fun Pile(
     temoin: String,
 ) {
     val garde = rememberSaveableStateHolder()
+    // Identifiants reçus du téléphone et à corriger : en mémoire seulement, jamais dans la route.
+    var aCorriger by remember { mutableStateOf<Acces?>(null) }
     val route = pile.last()
     val retour: () -> Unit = {
         if (pile.size > 1) garde.removeState(pile.removeAt(pile.lastIndex).enTexte())
@@ -101,13 +106,29 @@ private fun Pile(
             Ecran.LISTES -> EcranListes(services, ouvrir)
             Ecran.LISTE -> EcranListe(route.liste, services, ouvrir, retour)
             Ecran.AJOUTER -> EcranAjouter(ouvrir, retour)
+            Ecran.TELEPHONE ->
+                EcranTelephone(
+                    services = services,
+                    corriger = {
+                        aCorriger = it
+                        retour()
+                        ouvrir(Route(Ecran.SAISIE, type = it.type))
+                    },
+                    retour = retour,
+                    fini = racine,
+                )
             Ecran.SAISIE ->
                 EcranSaisie(
                     route = route,
+                    depart = remember { aCorriger.also { aCorriger = null } },
                     services = services,
                     changerType = {
                         retour()
                         ouvrir(route.copy(type = it))
+                    },
+                    versTelephone = {
+                        retour()
+                        ouvrir(Route(Ecran.TELEPHONE))
                     },
                     retour = retour,
                     fini = racine,

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="LANGUE_DE_LA_PAGE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zapéa</title>
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<h1>Zapéa</h1>
+<p class="attention">
+<span lang="fr">Utilisez cette page seulement sur le wifi de la maison. Sur un réseau partagé, saisissez plutôt sur la télé.</span>
+<span lang="en">Use this page only on your home Wi-Fi. On a shared network, type on the TV instead.</span>
+</p>
+<noscript><p><span lang="fr">Ce téléphone ne peut pas utiliser cette page. Saisissez sur la télé.</span><span lang="en">This phone cannot use this page. Type on the TV instead.</span></p></noscript>
+<form id="envoi" autocomplete="off" novalidate>
+<label for="code-tele"><span lang="fr">Code affiché sur la télé</span><span lang="en">Code shown on the TV</span></label>
+<input id="code-tele" type="tel" maxlength="6" autocomplete="off">
+<p class="choix"><label><input type="radio" name="type" value="M3U" checked> <span lang="fr">Adresse M3U</span><span lang="en">M3U address</span></label></p>
+<p class="choix"><label><input type="radio" name="type" value="XTREAM"> <span lang="fr">Compte Xtream</span><span lang="en">Xtream account</span></label></p>
+<p class="choix"><label><input type="radio" name="type" value="FICHIER"> <span lang="fr">Fichier M3U</span><span lang="en">M3U file</span></label></p>
+<div id="pour-M3U">
+<label for="adresse"><span lang="fr">Adresse</span><span lang="en">Address</span></label>
+<input id="adresse" type="url" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+</div>
+<div id="pour-XTREAM" hidden>
+<label for="serveur"><span lang="fr">Serveur</span><span lang="en">Server</span></label>
+<input id="serveur" type="url" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+<label for="utilisateur"><span lang="fr">Identifiant</span><span lang="en">Username</span></label>
+<input id="utilisateur" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+<label for="code"><span lang="fr">Mot de passe</span><span lang="en">Password</span></label>
+<input id="code" type="password" autocomplete="off">
+</div>
+<div id="pour-FICHIER" hidden>
+<label for="fichier"><span lang="fr">Fichier</span><span lang="en">File</span></label>
+<input id="fichier" type="file">
+</div>
+<button id="bouton" type="submit"><span lang="fr">Envoyer à la télé</span><span lang="en">Send to the TV</span></button>
+</form>
+<div id="messages" role="status" aria-live="polite">
+<p id="m-envoi" hidden><span lang="fr">Envoi en cours…</span><span lang="en">Sending…</span> <span id="avancement"></span></p>
+<p id="m-reussi" hidden><span lang="fr">C’est sur la télé, vous pouvez fermer cette page.</span><span lang="en">It’s on the TV, you can close this page.</span></p>
+<p id="m-code" hidden><span lang="fr">Code faux. Regardez le code sur la télé.</span><span lang="en">Wrong code. Check the code on the TV.</span></p>
+<p id="m-ferme" hidden><span lang="fr">Demandez un nouveau code sur la télé.</span><span lang="en">Ask for a new code on the TV.</span></p>
+<p id="m-champs" hidden><span lang="fr">Remplissez tous les champs.</span><span lang="en">Fill in all the fields.</span></p>
+<p id="m-fichier" hidden><span lang="fr">Envoi non terminé. La télé dit pourquoi.</span><span lang="en">Not completed. The TV shows why.</span></p>
+</div>
+<script src="/page.js"></script>
+</body>
+</html>

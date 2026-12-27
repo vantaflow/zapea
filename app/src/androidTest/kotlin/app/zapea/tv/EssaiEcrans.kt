@@ -23,6 +23,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.zapea.tv.ecrans.AppZapea
 import app.zapea.tv.ecrans.Services
 import app.zapea.tv.listes.MisesAJour
+import app.zapea.tv.saisie.PageTelephone
+import app.zapea.tv.saisie.Telephone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +33,7 @@ import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
+import java.net.InetAddress
 
 /** L'application entière, sur une base neuve et un faux fournisseur, avec un clavier et un sélecteur factices. */
 abstract class EssaiEcrans : EssaiListes() {
@@ -51,9 +54,17 @@ abstract class EssaiEcrans : EssaiListes() {
     @Before
     fun afficher() {
         misesAJour = MisesAJour(donnees, importateur, portee) { maintenant }
-        services = Services(donnees, importateur, misesAJour)
+        services = Services(donnees, importateur, misesAJour, telephone())
         regle.setContent { key(ouverture) { Factices { AppZapea(services, "TEMOIN") } } }
     }
+
+    /** Par défaut, la boucle locale : toujours joignable, même sans réseau. */
+    protected open fun telephone(): Telephone {
+        val page = PageTelephone { contexte.assets.open("telephone/$it") }
+        return Telephone({ adressesTelephone }, page)
+    }
+
+    protected var adressesTelephone = listOf(InetAddress.getByName("127.0.0.1"))
 
     @After
     fun arreterLesTravaux() = portee.cancel()

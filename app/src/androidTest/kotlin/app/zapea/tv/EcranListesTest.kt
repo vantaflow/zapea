@@ -88,6 +88,7 @@ class EcranListesTest : EssaiEcrans() {
             val une = ajouter("une")
             var demandes = 0
             reponses["/une"] = { texte(m3u("A")).also { demandes++ } }
+            maintenant = System.currentTimeMillis()
             misesAJour.rattraper()
             assertEquals(0, demandes)
             maintenant += 24 * HEURE_MS + 60_000

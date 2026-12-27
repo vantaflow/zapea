@@ -1,0 +1,234 @@
+package app.zapea.tv.ecrans
+
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import app.zapea.coeur.listes.CauseEchec
+import app.zapea.coeur.saisie.Fermeture
+import app.zapea.coeur.saisie.codeQr
+import app.zapea.coeur.secrets.Acces
+import app.zapea.tv.R
+import app.zapea.tv.listes.Bilan
+import app.zapea.tv.saisie.EtatServeur
+import app.zapea.tv.saisie.ServeurTelephone
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.InetAddress
+
+private const val MARGE_QR = 4
+private const val NOUVEAU = "nouveau-code"
+
+/** Affiche l'adresse et le code, reçoit la liste du téléphone, puis l'ajoute sans autre geste. */
+@Composable
+fun EcranTelephone(
+    services: Services,
+    corriger: (Acces) -> Unit,
+    retour: () -> Unit,
+    fini: () -> Unit,
+) {
+    // Change à chaque nouveau code ; [rang] choisit parmi les adresses de l'appareil.
+    var essai by remember { mutableIntStateOf(0) }
+    var rang by remember { mutableIntStateOf(0) }
+    val selection = rememberSelection("retour")
+    val adresses by produceState<List<InetAddress>?>(null, essai) {
+        value = withContext(Dispatchers.IO) { services.telephone.adresses() }
+    }
+    val nouveau = { essai++ }
+    EcranAllume()
+    Page(stringResource(R.string.telephone_titre), selection, retour) {
+        val trouvees = adresses ?: return@Page
+        if (trouvees.isEmpty()) {
+            Texte(stringResource(R.string.telephone_sans_reseau), Modifier.testTag("message"), taille = 22)
+            Bouton(stringResource(R.string.reessayer), selection.de(NOUVEAU)) { nouveau() }
+            return@Page
+        }
+        val adresse = trouvees[rang % trouvees.size]
+        val serveur = remember(essai, adresse) { ouvrir(services, adresse) }
+        DisposableEffect(serveur) { onDispose { serveur?.close() } }
+        if (serveur == null) {
+            Texte(stringResource(R.string.telephone_sans_reseau), Modifier.testTag("message"), taille = 22)
+            Bouton(stringResource(R.string.reessayer), selection.de(NOUVEAU)) { nouveau() }
+            return@Page
+        }
+        FermerEnArrierePlan(serveur)
+        when (val etat = serveur.etat.collectAsState().value) {
+            EtatServeur.Attente -> {
+                Invitation(serveur)
+                if (trouvees.size > 1) {
+                    Bouton(stringResource(R.string.autre_adresse), selection.de("autre-adresse")) {
+                        rang++
+                        nouveau()
+                    }
+                }
+            }
+            is EtatServeur.Ferme -> {
+                val texte = if (etat.raison == Fermeture.CODES_FAUX) R.string.codes_faux else R.string.code_expire
+                LaunchedEffect(etat) { selection.viser(NOUVEAU) }
+                Texte(stringResource(texte), Modifier.testTag("message"), taille = 22)
+                Bouton(stringResource(R.string.nouveau_code), selection.de(NOUVEAU)) { nouveau() }
+            }
+            is EtatServeur.Recu -> Reception(serveur, etat, services, selection, corriger, { nouveau() }, fini)
+        }
+    }
+}
+
+private fun ouvrir(
+    services: Services,
+    adresse: InetAddress,
+): ServeurTelephone? =
+    try {
+        services.telephone.ouvrir(adresse)
+    } catch (_: IOException) {
+        // Réseau perdu entre-temps.
+        null
+    }
+
+@Composable
+private fun Invitation(serveur: ServeurTelephone) {
+    BoxWithConstraints {
+        val textes: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Texte(stringResource(R.string.telephone_scanner))
+                Texte(serveur.url, Modifier.testTag("adresse-telephone"), taille = 24)
+                val code = serveur.urlAvecCode.substringAfter('#')
+                val lisible = "${code.take(3)} ${code.drop(3)}"
+                Texte(stringResource(R.string.telephone_code, lisible), Modifier.testTag("code-telephone"), taille = 28)
+                Texte(stringResource(R.string.telephone_reseau))
+            }
+        }
+        if (maxWidth >= 600.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                Column(Modifier.weight(1f)) { textes() }
+                ImageQr(serveur.urlAvecCode)
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ImageQr(serveur.urlAvecCode)
+                textes()
+            }
+        }
+    }
+}
+
+/** Modules noirs sur fond blanc, de taille entière en pixels, avec la marge que demandent les lecteurs. */
+@Composable
+private fun ImageQr(texte: String) {
+    val modules = remember(texte) { codeQr(texte) }
+    val description = stringResource(R.string.image_code)
+    Canvas(
+        Modifier
+            .size(222.dp)
+            .background(Color.White)
+            .testTag("qr")
+            .semantics { contentDescription = description },
+    ) {
+        val cote = (size.minDimension / (modules.size + 2 * MARGE_QR)).toInt().toFloat()
+        val debut = ((size.minDimension - cote * modules.size) / 2).toInt()
+        modules.forEachIndexed { y, ligne ->
+            ligne.forEachIndexed { x, noir ->
+                if (noir) drawRect(Color.Black, Offset(debut + x * cote, debut + y * cote), Size(cote, cote))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Reception(
+    serveur: ServeurTelephone,
+    recu: EtatServeur.Recu,
+    services: Services,
+    selection: Selection,
+    corriger: (Acces) -> Unit,
+    nouveau: () -> Unit,
+    fini: () -> Unit,
+) {
+    val envoi = recu.envoi
+    var chaines by remember(recu) { mutableIntStateOf(0) }
+    var essai by remember(recu) { mutableIntStateOf(0) }
+    var echec by remember(recu) { mutableStateOf<CauseEchec?>(null) }
+    val numero = produceState(0) { value = services.donnees.listes().count { it.prete } + 1 }.value
+    val nom = stringResource(R.string.nom_propose, numero)
+    LaunchedEffect(recu, essai, numero) {
+        if (numero == 0) return@LaunchedEffect
+        echec = null
+        var reussi = false
+        try {
+            val flux = envoi.flux
+            val bilan = services.importateur.ajouter(nom, envoi.acces, flux?.let { { it } }) { chaines = it }
+            reussi = bilan is Bilan.Reussi
+            if (bilan is Bilan.Echec) echec = bilan.raison
+        } finally {
+            envoi.terminer(reussi)
+        }
+        if (reussi) fini() else selection.viser(if (envoi.flux == null) "reessayer" else NOUVEAU)
+    }
+    val raison = echec
+    if (raison == null) {
+        Texte(stringResource(R.string.lecture_en_cours, chaines), Modifier.testTag("message"), taille = 22)
+        Bouton(stringResource(R.string.annuler), selection.de("annuler")) {
+            // Le serveur d'abord : une lecture bloquée n'entend pas l'annulation.
+            serveur.close()
+            nouveau()
+        }
+        return
+    }
+    Texte(stringResource(texteEchec(raison)), Modifier.testTag("message"), taille = 22)
+    if (envoi.flux == null) {
+        Bouton(stringResource(R.string.reessayer), selection.de("reessayer")) { essai++ }
+        Bouton(stringResource(R.string.corriger), selection.de("corriger")) { corriger(envoi.acces) }
+    }
+    Bouton(stringResource(R.string.nouveau_code), selection.de(NOUVEAU)) { nouveau() }
+}
+
+/** La page ne reste pas ouverte derrière une autre application, sauf pendant la réception d'un fichier. */
+@Composable
+private fun FermerEnArrierePlan(serveur: ServeurTelephone) {
+    val activite = LocalActivity.current as? LifecycleOwner ?: return
+    DisposableEffect(serveur, activite) {
+        val suivi =
+            LifecycleEventObserver { _, evenement ->
+                if (evenement == Lifecycle.Event.ON_STOP && serveur.etat.value !is EtatServeur.Recu) serveur.close()
+            }
+        activite.lifecycle.addObserver(suivi)
+        onDispose { activite.lifecycle.removeObserver(suivi) }
+    }
+}
+
+/** L'économiseur d'écran interromprait la saisie. */
+@Composable
+private fun EcranAllume() {
+    val fenetre = LocalActivity.current?.window
+    DisposableEffect(fenetre) {
+        fenetre?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { fenetre?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+}

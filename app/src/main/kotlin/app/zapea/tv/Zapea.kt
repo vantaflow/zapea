@@ -11,6 +11,7 @@ import app.zapea.tv.listes.Importateur
 import app.zapea.tv.listes.MisesAJour
 import app.zapea.tv.listes.Telechargement
 import app.zapea.tv.listes.programmerMisesAJour
+import app.zapea.tv.saisie.Telephone
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +34,7 @@ class Zapea : Application() {
         val reseau = getSystemService(ConnectivityManager::class.java)
         val importateur =
             Importateur(donnees, Telechargement(journal::noter), journal::noter) { reseau.activeNetwork != null }
-        Services(donnees, importateur, MisesAJour(donnees, importateur, portee))
+        Services(donnees, importateur, MisesAJour(donnees, importateur, portee), Telephone(assets))
     }
 
     override fun onCreate() {

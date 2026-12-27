@@ -62,8 +62,10 @@ private sealed interface Etat {
 @Composable
 fun EcranSaisie(
     route: Route,
+    depart: Acces?,
     services: Services,
     changerType: (TypeListe) -> Unit,
+    versTelephone: () -> Unit,
     retour: () -> Unit,
     fini: () -> Unit,
 ) {
@@ -72,7 +74,7 @@ fun EcranSaisie(
     val nouvelle = route.liste == 0L
     val champs = champs(route.type, nouvelle)
     val selection = rememberSelection(if (route.type == TypeListe.FICHIER) "fichier" else champs.first().nom)
-    val valeurs = remember { mutableStateMapOf<String, String>() }
+    val valeurs = remember { mutableStateMapOf(*depart.enChamps()) }
     var fichier by remember { mutableStateOf<Uri?>(null) }
     var etat by remember { mutableStateOf<Etat>(Etat.Repos) }
     var travail by remember { mutableStateOf<Job?>(null) }
@@ -130,6 +132,7 @@ fun EcranSaisie(
         }
         Message(etat)
         if (etat is Etat.SansFichier) {
+            Bouton(stringResource(R.string.avec_telephone), selection.de("vers-telephone"), action = versTelephone)
             Bouton(stringResource(R.string.type_m3u), selection.de("vers-adresse")) { changerType(TypeListe.M3U) }
         }
         Bouton(stringResource(R.string.tester), selection.de(TESTER)) {
@@ -151,6 +154,13 @@ fun EcranSaisie(
         }
     }
 }
+
+private fun Acces?.enChamps(): Array<Pair<String, String>> =
+    when (this) {
+        is Acces.M3u -> arrayOf(ADRESSE to adresse)
+        is Acces.Xtream -> arrayOf(SERVEUR to serveur, UTILISATEUR to utilisateur, CODE to motDePasse)
+        else -> emptyArray()
+    }
 
 private fun Bilan.enEtat(): Etat =
     when (this) {

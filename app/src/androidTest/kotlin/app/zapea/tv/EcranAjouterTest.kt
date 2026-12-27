@@ -49,7 +49,7 @@ class EcranAjouterTest : EssaiEcrans() {
         regle.attendre("compris").assertIsFocused()
         regle.onNodeWithText(droits).assertIsDisplayed()
         appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
-        regle.attendre("type-M3U").assertIsFocused()
+        regle.attendre("telephone").assertIsFocused()
 
         rouvrirEcrans()
         regle.attendre("ajouter")

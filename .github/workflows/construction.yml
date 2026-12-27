@@ -29,7 +29,13 @@ jobs:
           curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/$f"
           echo "$GITLEAKS_SHA256  $f" | sha256sum -c -
           tar xzf "$f" gitleaks
-          ./gitleaks git --log-opts=HEAD --redact --no-banner -c "$GITHUB_WORKSPACE/.gitleaks.toml" "$GITHUB_WORKSPACE"
+          ./gitleaks git --log-opts=HEAD --redact --no-banner --no-color -v -c "$GITHUB_WORKSPACE/.gitleaks.toml" "$GITHUB_WORKSPACE" 2>&1 | tee journal.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: journal-secrets
+          path: ${{ runner.temp }}/journal.txt
+          retention-days: 1
 
   # À part : un écart de style bloque la livraison, pas les essais sur émulateurs.
   style:

@@ -3,6 +3,8 @@ package app.zapea.tv.ecrans
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +34,8 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -100,6 +104,13 @@ class Selection(
             .testTag(nom)
             .focusRequester(demandeurs.getOrPut(nom) { FocusRequester() })
             .onFocusChanged { if (it.isFocused) courant = nom }
+            .pointerInput(nom) {
+                // Un clic de souris ne déplace pas la sélection : on le retient aussi, pour le retour.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    courant = nom
+                }
+            }
 
     fun viser(nom: String) {
         // Gardé à part : la disparition d'un bouton déplace la sélection avant notre demande.

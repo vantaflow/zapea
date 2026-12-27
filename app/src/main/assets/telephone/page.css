@@ -1,0 +1,16 @@
+html[lang="fr"] span[lang="en"], html[lang="en"] span[lang="fr"] { display: none; }
+[hidden] { display: none !important; }
+body { margin: 0 auto; padding: 16px; max-width: 480px; background: #101820; color: #f2f5f7; font: 18px/1.4 sans-serif; }
+h1 { margin: 0 0 8px; font-size: 26px; color: #ffb454; }
+.attention { padding: 12px; border: 2px solid #ffb454; border-radius: 8px; }
+label { display: block; margin-top: 12px; }
+.choix { margin: 0; }
+.choix label { padding: 10px 0; }
+.choix input { width: 24px; height: 24px; margin: 0 10px 0 0; vertical-align: middle; }
+input[type="tel"], input[type="url"], input[type="text"], input[type="password"], input[type="file"] {
+  box-sizing: border-box; width: 100%; min-height: 48px; padding: 10px; border: 1px solid #8496a5; border-radius: 8px;
+  background: #22303c; color: #f2f5f7; font-size: 18px;
+}
+button { width: 100%; min-height: 52px; margin-top: 20px; border: 0; border-radius: 8px; background: #ffb454; color: #101820; font-size: 20px; font-weight: bold; }
+button:disabled { opacity: 0.5; }
+#messages { margin-top: 16px; font-size: 20px; }

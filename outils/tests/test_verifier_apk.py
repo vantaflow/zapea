@@ -136,7 +136,7 @@ class Dependances(unittest.TestCase):
         self.assertIn('androidx.privacysandbox.ads', ' '.join(v.controler_dependances(t)))
 
     def test_bibliotheque_inconnue_refusee(self):
-        for d in ('com.android.billingclient:billing:7.0.0', 'com.google.firebase:firebase-analytics:22.0.0', 'com.exemple:inconnue -> 1.0'):
+        for d in ('com.android.billingclient:billing:7.0.0', 'com.google.firebase:firebase-analytics:22.0.0', 'com.exemple:inconnue -> 1.0', 'com.google.zxing:core:3.5.3'):
             with self.subTest(d):
                 self.assertTrue(v.controler_dependances(self.SAINES + f'\\--- {d}\n'))
 

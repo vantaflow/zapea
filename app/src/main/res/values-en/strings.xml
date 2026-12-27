@@ -83,7 +83,7 @@
     <string name="lecture_en_cours">Reading the list… %1$d channels found</string>
     <string name="liste_valide">Valid list. Channels: %1$d. Skipped: %2$d.</string>
     <string name="champs_vides">Fill in all the fields</string>
-    <string name="sans_fichier">No file chosen. You can enter the list address instead.</string>
+    <string name="sans_fichier">No file chosen. You can use your phone or enter the address.</string>
     <string name="liste_etat">%1$s: %2$s</string>
     <string name="etat_pret">%1$d channels, updated %2$s</string>
     <string name="etat_desactivee">turned off</string>
@@ -113,4 +113,17 @@
     <string name="echec_coupee">Reading stopped before the end. Try again.</string>
     <string name="echec_a_ressaisir">Sign-in details must be entered again</string>
     <string name="echec_enregistrement">Could not save. Check the free space.</string>
+    <string name="avec_telephone">With my phone</string>
+    <string name="telephone_titre">Add with your phone</string>
+    <string name="telephone_scanner">Scan this code with your phone’s camera, or open this address:</string>
+    <string name="telephone_code">Code: %1$s</string>
+    <string name="telephone_reseau">The phone must be on the same network as the TV. Valid once, for 10 minutes.</string>
+    <string name="telephone_sans_reseau">Connect the TV to Wi-Fi or by cable.</string>
+    <string name="autre_adresse">Try another address</string>
+    <string name="nouveau_code">New code</string>
+    <string name="reessayer">Try again</string>
+    <string name="corriger">Correct on the TV</string>
+    <string name="codes_faux">Too many wrong codes</string>
+    <string name="code_expire">Code expired</string>
+    <string name="image_code">Code to scan</string>
 </resources>
