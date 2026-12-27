@@ -7,6 +7,9 @@ import java.io.InputStream
 import java.net.URLEncoder
 
 private const val JOURS_MAX = 365
+private const val GROUPES_MAX = 10_000
+private val IDENTIFIANT = Regex("[A-Za-z0-9._-]{1,64}")
+private val FUSEAU = Regex("[A-Za-z0-9_+/-]{1,64}")
 private val ETATS_REFUSES = setOf("expired", "banned", "disabled")
 private val PAGES = listOf("/player_api.php", "/get.php", "/xmltv.php", "/panel_api.php")
 
@@ -44,16 +47,20 @@ fun lireCompte(flux: InputStream): String? {
     val compte = reponse?.get("user_info") as? Map<*, *> ?: throw EchecLecture(CauseEchec.PAS_UNE_LISTE)
     val refuse = compte.texte("auth") in setOf("0", "false") || compte.texte("status")?.lowercase() in ETATS_REFUSES
     if (refuse) throw EchecLecture(CauseEchec.REFUSE)
-    return (reponse["server_info"] as? Map<*, *>)?.texte("timezone")?.take(64)
+    return (reponse["server_info"] as? Map<*, *>)?.texte("timezone")?.takeIf { it.matches(FUSEAU) }
 }
 
-/** Nom de chaque groupe, par identifiant. */
+/** Nom de chaque groupe, par identifiant. Une réponse sans aucun groupe valable est refusée, sauf si elle est vide. */
 fun lireGroupes(flux: InputStream): Map<String, String> {
     val groupes = mutableMapOf<String, String>()
+    var lus = 0
     for (objet in objetsJson(flux)) {
-        val id = objet?.texte("category_id") ?: continue
+        lus++
+        val id = objet?.texte("category_id")?.takeIf { it.matches(IDENTIFIANT) } ?: continue
+        if (groupes.size >= GROUPES_MAX) throw EchecLecture(CauseEchec.TROP_GROS)
         groupes[id] = nettoyerNom(objet.texte("category_name").orEmpty())
     }
+    if (lus > 0 && groupes.isEmpty()) throw EchecLecture(CauseEchec.PAS_UNE_LISTE)
     return groupes
 }
 
@@ -86,7 +93,7 @@ class LecteurXtream(
         }
 
     private fun chaine(objet: Map<String, Any?>): ChaineImportee? {
-        val id = objet.texte("stream_id") ?: return null
+        val id = objet.texte("stream_id")?.takeIf { it.matches(IDENTIFIANT) } ?: return null
         val nom = nettoyerNom(objet.texte("name").orEmpty()).ifEmpty { return null }
         val groupe = objet.texte("category_id") ?: (objet["category_ids"] as? List<*>)?.firstOrNull()?.enTexte()
         val jours = objet.texte("tv_archive_duration")?.toIntOrNull() ?: 0

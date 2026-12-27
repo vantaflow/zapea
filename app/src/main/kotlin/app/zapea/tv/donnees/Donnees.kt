@@ -142,7 +142,9 @@ class Donnees(
         acces: Acces,
     ) {
         withContext(Dispatchers.IO) {
-            requetes.changerAcces(liste, acces.type, coffre.ecrire(ressaisie = true).chiffrer(ACCES, acces.enTexte()))
+            // Choisir un fichier ne redonne aucun identifiant : la clé des autres listes doit survivre.
+            val chiffre = coffre.ecrire(ressaisie = acces !is Acces.Fichier)
+            requetes.changerAcces(liste, acces.type, chiffre.chiffrer(ACCES, acces.enTexte()))
             signaler()
         }
     }

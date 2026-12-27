@@ -140,6 +140,7 @@ private class Dessin(
         var reste = masque
         repeat(10) { reste = (reste shl 1) xor ((reste ushr 9) * 0x537) }
         val format = (masque shl 10 or reste) xor MASQUE_FORMAT
+
         fun bit(i: Int) = (format ushr i) and 1 == 1
         for (i in 0..5) poser(8, i, bit(i))
         poser(8, 7, bit(6))

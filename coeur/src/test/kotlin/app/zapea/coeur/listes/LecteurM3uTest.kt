@@ -59,6 +59,10 @@ class LecteurM3uTest {
         assertEquals("shift" to 2, c.relecture!!.mode to c.relecture!!.jours)
         assertEquals("shift", une("tvg-rec=\"3\",Une").relecture!!.mode)
         assertNull(une("tvg-rec=\"0\",Une").relecture)
+        assertNull(une("catchup=\"http://x.invalid\",Une").relecture)
+        val beaucoup = (1..50).joinToString("\n") { "#EXTM3U url-tvg=\"$S/$it.xml\"" }
+        lire("$beaucoup\n#EXTINF:0,Une\n$S/1\n")
+        assertEquals(10, infos.guides.size)
     }
 
     @Test

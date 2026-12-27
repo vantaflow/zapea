@@ -30,6 +30,8 @@ class MisesAJour(
     private val horloge: () -> Long = System::currentTimeMillis,
 ) {
     private val travaux = ConcurrentHashMap<Long, Job>()
+    /** Listes dont les identifiants changent : le rattrapage ne doit pas les relancer avec les anciens. */
+    private val enRessaisie = ConcurrentHashMap.newKeySet<Long>()
     private val lues = MutableStateFlow(emptyMap<Long, Int>())
 
     /** Nombre de chaînes déjà lues, pour chaque liste en cours de mise à jour. */
@@ -64,16 +66,19 @@ class MisesAJour(
         acces: Acces,
         fichier: (() -> InputStream)? = null,
     ): Boolean {
-        annuler(liste)
+        enRessaisie += liste
         try {
+            annuler(liste)
             donnees.remplacerAcces(liste, acces)
+            lancer(liste, fichier)
+            return true
         } catch (_: CoffreIndisponible) {
             return false
         } catch (_: SQLException) {
             return false
+        } finally {
+            enRessaisie -= liste
         }
-        lancer(liste, fichier)
-        return true
     }
 
     suspend fun supprimer(liste: Long) {
@@ -88,7 +93,7 @@ class MisesAJour(
             .listes()
             .filter { it.active && it.prete && !it.aRessaisir && it.type != TypeListe.FICHIER }
             .filter { estEchue(horloge(), it.historique, delai) }
-            .forEach { lancer(it.id).join() }
+            .forEach { if (it.id !in enRessaisie) lancer(it.id).join() }
     }
 
     suspend fun delaiHeures(): Int {

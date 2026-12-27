@@ -1,6 +1,7 @@
 package app.zapea.tv
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.zapea.coeur.essai.FluxFabrique
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.secrets.Acces
@@ -108,6 +109,17 @@ class GestionListesTest : EssaiListes() {
             donnees.retirerInachevees()
             assertEquals(listOf(bonne), donnees.listes().map { it.id })
         }
+
+    @Test
+    fun uneListeDemesureeEstRefuseeEtNEcraseRien() =
+        runBlocking {
+            val liste = ajouter("normale", m3u("A=http://x.invalid/a"))
+            reponses["/normale"] = { ReponseEssai(corps = FluxFabrique(sequenceOf("#EXTM3U\n") + repetees())) }
+            assertEquals(Bilan.Echec(CauseEchec.TROP_GROS), importateur.tester(acces("/normale")))
+            assertEquals(1, donnees.chaines(liste, 0, 9).size)
+        }
+
+    private fun repetees() = generateSequence { "#EXTINF:,a\nudp://x\n".repeat(1_000) }.take(300)
 
     @Test
     fun supprimerPendantUneMiseAJourNeFaitRienRevenir() =

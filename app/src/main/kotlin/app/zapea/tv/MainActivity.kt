@@ -1,6 +1,8 @@
 package app.zapea.tv
 
+import android.os.Build
 import android.os.Bundle
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import app.zapea.tv.ecrans.AppZapea
@@ -14,6 +16,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val temoin = temoinGarde(this)
         setContent { AppZapea(zapea.services, temoin) }
+        // Le remplissage automatique d'Android proposerait de garder les identifiants ailleurs.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        }
     }
 
     override fun onStart() {

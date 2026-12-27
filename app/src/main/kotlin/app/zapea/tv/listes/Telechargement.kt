@@ -5,6 +5,7 @@ import app.zapea.coeur.listes.EchecLecture
 import app.zapea.coeur.listes.LIMITE_LISTE
 import app.zapea.coeur.listes.certificatRefuse
 import app.zapea.coeur.listes.ouvrirFlux
+import app.zapea.coeur.listes.redirectionPermise
 import app.zapea.tv.BuildConfig
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -20,11 +21,13 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.MalformedURLException
 import java.net.URL
 import java.net.UnknownHostException
 
 private const val REDIRECTIONS_MAX = 5
+private val PROTOCOLES = setOf("http", "https")
 private val REDIRECTIONS = setOf(301, 302, 303, 307, 308)
 
 class Delais(
@@ -66,8 +69,13 @@ class Telechargement(
         utiliser: suspend (Recu) -> T,
     ): T {
         val adresses = mutableListOf(depart.trim())
+        val origine by lazy { resoudre(adresses.first()) }
         while (true) {
-            val connexion = protege { ouvrir(adresses.last()) }
+            val connexion =
+                protege {
+                    if (adresses.size > 1) verifier(origine, adresses.last())
+                    ouvrir(adresses.last())
+                }
             val resultat =
                 avecAnnulation(connexion) {
                     val suite = protege { suite(connexion) }
@@ -100,10 +108,20 @@ class Telechargement(
             }
         }
 
+    private fun resoudre(adresse: String) = InetAddress.getAllByName(URL(adresse).host).toList()
+
+    private fun verifier(
+        origine: List<InetAddress>,
+        adresse: String,
+    ) {
+        if (URL(adresse).protocol !in PROTOCOLES) throw MalformedURLException()
+        if (!redirectionPermise(origine, resoudre(adresse))) throw EchecLecture(CauseEchec.SERVEUR)
+    }
+
     private fun ouvrir(adresse: String): HttpURLConnection {
         val url = URL(adresse)
         // Revérifié à chaque redirection : jamais de fichier local ni d'archive.
-        if (url.protocol !in setOf("http", "https") || url.host.isEmpty()) throw MalformedURLException()
+        if (url.protocol !in PROTOCOLES || url.host.isEmpty()) throw MalformedURLException()
         val connexion = url.openConnection() as HttpURLConnection
         connexion.instanceFollowRedirects = false
         connexion.connectTimeout = delais.connexionMs
@@ -136,7 +154,9 @@ class Telechargement(
     }
 
     private suspend fun flux(connexion: HttpURLConnection): InputStream {
-        val brut = protege { FluxReseau(connexion.inputStream, connexion.contentLengthLong) }
+        val contexte = currentCoroutineContext()
+        val annulation = { contexte.ensureActive() }
+        val brut = protege { FluxReseau(connexion.inputStream, connexion.contentLengthLong, annulation) }
         return protege { ouvrirFlux(brut, limite) }
     }
 
@@ -160,6 +180,7 @@ class Telechargement(
     private inner class FluxReseau(
         flux: InputStream,
         private val annonce: Long,
+        private val verifierAnnulation: () -> Unit,
     ) : FilterInputStream(flux) {
         private var recus = 0L
 
@@ -173,6 +194,7 @@ class Telechargement(
             off: Int,
             len: Int,
         ): Int {
+            verifierAnnulation()
             val lus =
                 try {
                     super.read(b, off, len)

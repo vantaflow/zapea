@@ -35,7 +35,9 @@ fun rapprocher(
                 val suite = if (trace in presentes) trace else suite(trace, avant, nouvelles - prises)
                 (suite ?: trace).also { prises += it }
             }
-        val voisines = nouvelles.filter { n -> (traces + suivies).any { it.ressemble(n) } }
+        val cles = (traces + suivies).mapTo(mutableSetOf()) { it.cle }
+        val empreintes = (traces + suivies).mapTo(mutableSetOf()) { it.empreinte } - ""
+        val voisines = nouvelles.filter { it.cle in cles || it.empreinte in empreintes }
         val doublons = if (genre == Genre.VERROU) voisines else emptyList()
         (suivies + doublons).distinct().map { Marque(genre, it) }
     }
@@ -52,5 +54,3 @@ private fun suite(
     val rang = avant.distinct().filter { it.cle == trace.cle }.indexOf(trace)
     return candidates.getOrNull(rang) ?: candidates.firstOrNull()
 }
-
-private fun Trace.ressemble(autre: Trace) = cle == autre.cle || (empreinte.isNotEmpty() && empreinte == autre.empreinte)

@@ -25,6 +25,7 @@ import java.io.IOException
 import java.io.InputStream
 
 private const val PAS_AVANCEMENT = 200
+private const val CHAINES_MAX = 200_000
 
 sealed interface Bilan {
     data class Reussi(
@@ -66,6 +67,8 @@ class Importateur(
         fichier: (() -> InputStream)? = null,
         avancement: (Int) -> Unit = {},
     ): Bilan {
+        // Noté d'avance : même un arrêt brutal fait attendre avant de recommencer.
+        donnees.noterEchec(liste, CauseEchec.COUPEE)
         val bilan = importerSansNoter(liste, fichier, avancement)
         if (bilan is Bilan.Echec) donnees.noterEchec(liste, bilan.raison)
         return bilan
@@ -92,7 +95,16 @@ class Importateur(
             reussi = bilan is Bilan.Reussi
             return bilan
         } finally {
-            if (!reussi) donnees.supprimer(liste)
+            if (!reussi) abandonner(liste)
+        }
+    }
+
+    private suspend fun abandonner(liste: Long) {
+        try {
+            donnees.supprimer(liste)
+        } catch (e: SQLException) {
+            // Mémoire pleine : le prochain démarrage finira de l'effacer.
+            noter("Ajout abandonné", e)
         }
     }
 
@@ -180,10 +192,18 @@ class Importateur(
         }
     }
 
-    private fun compter(
+    /** Vérifie aussi l'annulation à chaque chaîne, et arrête une liste démesurée. */
+    private suspend fun compter(
         chaines: Sequence<ChaineImportee>,
         avancement: (Int) -> Unit,
-    ) = chaines.onEachIndexed { i, _ -> if (i % PAS_AVANCEMENT == 0) avancement(i) }
+    ): Sequence<ChaineImportee> {
+        val contexte = currentCoroutineContext()
+        return chaines.onEachIndexed { i, _ ->
+            contexte.ensureActive()
+            if (i >= CHAINES_MAX) throw EchecLecture(CauseEchec.TROP_GROS)
+            if (i % PAS_AVANCEMENT == 0) avancement(i)
+        }
+    }
 
     private companion object {
         val PANNES_RESEAU = setOf(CauseEchec.SANS_REPONSE, CauseEchec.INTROUVABLE, CauseEchec.COUPEE)

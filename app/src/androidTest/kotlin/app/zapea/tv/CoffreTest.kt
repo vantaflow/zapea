@@ -139,6 +139,26 @@ class CoffreTest : EssaiBase() {
         }
 
     @Test
+    fun choisirUnFichierNeSacrifiePasLesAutresListes() =
+        runBlocking {
+            var panne = true
+            val vraie = EnveloppeKeystore(alias)
+            val fragile =
+                object : Enveloppe by vraie {
+                    override fun ouvrir(protegee: ByteArray) =
+                        if (panne) throw CoffreIndisponible(IllegalStateException()) else vraie.ouvrir(protegee)
+                }
+            val liste = preparer()
+            val fichier = donnees.ajouterListe("Fichier", Acces.Fichier)
+            rouvrir(fragile)
+            assertThrows(CoffreIndisponible::class.java) {
+                runBlocking { donnees.remplacerAcces(fichier, Acces.Fichier) }
+            }
+            panne = false
+            assertEquals("adresse-1", (donnees.acces(liste) as Acces.M3u).adresse)
+        }
+
+    @Test
     fun uneEnveloppeAbimeeEstRefuseeSansErreur() {
         val enveloppe = EnveloppeKeystore(alias)
         val protegee = enveloppe.proteger(ByteArray(32))

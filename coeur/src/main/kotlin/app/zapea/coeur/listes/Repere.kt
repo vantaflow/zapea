@@ -5,7 +5,7 @@ import java.text.Normalizer
 
 private const val NOM_MAX = 200
 private val CONTROLES = Regex("[\\p{Cntrl}\\p{Cf}\\s]+")
-private val DANS_UN_NOM = Regex("\\S*(?:://|%3A%2F%2F|username=|password=)", RegexOption.IGNORE_CASE)
+private val DANS_UN_NOM = Regex("://|%3A%2F%2F|username=|password=", RegexOption.IGNORE_CASE)
 private val CHAINE_NUMEROTEE = Regex("\\d+(?:\\.\\w+)?")
 private val PARAMETRES_SECRETS =
     setOf(
@@ -72,7 +72,12 @@ fun cleM3u(
 
 /** Nom affichable : une ligne, courte, et sans adresse ni identifiant glissé dedans. */
 fun nettoyerNom(texte: String): String {
-    val coupe = DANS_UN_NOM.find(texte)?.let { texte.substring(0, it.range.first) } ?: texte
+    // Le mot entier part avec le motif ; cherché ainsi, le temps reste proportionnel à la longueur du texte.
+    var fin = DANS_UN_NOM.find(texte)?.range?.first ?: texte.length
+    if (fin < texte.length) {
+        while (fin > 0 && !texte[fin - 1].isWhitespace()) fin--
+    }
+    val coupe = texte.substring(0, fin)
     return coupe.replace(CONTROLES, " ").trim().take(NOM_MAX)
 }
 

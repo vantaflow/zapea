@@ -96,6 +96,20 @@ class LecteurXtreamTest {
         val texte = "[$info,{\"category_id\":2,\"category_name\":\"Sport\"},{}]"
         assertEquals(mapOf("1" to "Info", "2" to "Sport"), lireGroupes(flux(texte)))
         assertEquals(CauseEchec.COUPEE, cause { lireGroupes(flux(texte.dropLast(3))) })
+        assertEquals(emptyMap<String, String>(), lireGroupes(flux("[]")))
+        assertEquals(CauseEchec.PAS_UNE_LISTE, cause { lireGroupes(flux("{\"user_info\":{\"auth\":0}}")) })
+        val trop = (0..10_000).joinToString(",", "[", "]") { "{\"category_id\":$it}" }
+        assertEquals(CauseEchec.TROP_GROS, cause { lireGroupes(flux(trop)) })
+    }
+
+    @Test
+    fun `un identifiant ou un fuseau suspect n'est jamais garde`() {
+        listOf("http://x.invalid/a", "a b", "x".repeat(65)).forEach {
+            assertEquals(CauseEchec.PAS_UNE_LISTE, cause { lire("[{\"stream_id\":\"$it\",\"name\":\"Une\"}]") })
+        }
+        val compte = "{\"user_info\":{\"auth\":1},\"server_info\":{\"timezone\":\"http://x.invalid/a\"}}"
+        assertNull(lireCompte(flux(compte)))
+        assertThrows(JsonInvalide::class.java) { analyserJson("9".repeat(41)) }
     }
 
     @Test

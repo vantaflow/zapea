@@ -13,6 +13,8 @@ private val WEB = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
 private val FILM = Regex("/(?:movie|series)/[^/]+/[^/]+/[^/]+$", RegexOption.IGNORE_CASE)
 private val ENTRE_GUIDES = Regex(",(?=\\s*https?://)", RegexOption.IGNORE_CASE)
 private val ETIQUETTES_VIDEO = listOf("#EXT-X-TARGETDURATION", "#EXT-X-STREAM-INF", "#EXT-X-MEDIA-SEQUENCE")
+private val MODE = Regex("[a-z0-9-]{1,20}")
+private val ATTRIBUTS_RELECTURE = setOf("catchup", "catchup-type", "catchup-days", "catchup-source")
 private val ATTRIBUTS_JOURS = listOf("catchup-days", "tvg-rec", "timeshift")
 private val ATTRIBUTS_GUIDE = listOf("url-tvg", "x-tvg-url", "tvg-url")
 
@@ -37,7 +39,7 @@ class LecteurM3u(
     private var sauterAdresse = false
 
     /** Valable une fois [chaines] entièrement lue. */
-    fun infos() = InfosListe(guides.take(GUIDES_MAX), null, ignorees, films)
+    fun infos() = InfosListe(guides.toList(), null, ignorees, films)
 
     /** Lève [EchecLecture] si ce n'est pas une liste, ou si aucune chaîne n'est lisible. */
     fun chaines(): Sequence<ChaineImportee> =
@@ -92,9 +94,10 @@ class LecteurM3u(
     private fun entete(ligne: String) {
         estUneListe = true
         val attributs = lireEntree(ligne.drop(7)).attributs
-        defauts = defauts + attributs.filterKeys { it.startsWith("catchup") }
+        defauts = defauts + attributs.filterKeys { it in ATTRIBUTS_RELECTURE }
         val annonces = ATTRIBUTS_GUIDE.mapNotNull { attributs[it] }.flatMap { it.split(ENTRE_GUIDES) }
-        guides += annonces.map { it.trim() }.filter { it.length <= ADRESSE_MAX && it.matches(WEB) }
+        val lisibles = annonces.map { it.trim() }.filter { it.length <= ADRESSE_MAX && it.matches(WEB) }
+        guides += lisibles.take(GUIDES_MAX - guides.size)
     }
 
     private fun abandonner() {
@@ -148,7 +151,8 @@ class LecteurM3u(
         val duree = (jours ?: 0).coerceIn(0, JOURS_MAX)
         val annonce = (tous["catchup"] ?: tous["catchup-type"])?.trim()?.lowercase()
         val mode = annonce?.ifEmpty { null } ?: if (duree > 0) "shift" else return null
-        return Relecture(mode.take(20), duree, tous["catchup-source"]?.takeIf { it.length <= ADRESSE_MAX })
+        if (!mode.matches(MODE)) return null
+        return Relecture(mode, duree, tous["catchup-source"]?.takeIf { it.length <= ADRESSE_MAX })
     }
 }
 

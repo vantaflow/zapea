@@ -1,9 +1,9 @@
 package app.zapea.coeur.saisie
 
-import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.ReaderException
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import org.junit.Assert.assertEquals
@@ -13,8 +13,11 @@ import kotlin.random.Random
 
 /** Relu par un lecteur écrit par d'autres, utilisé dans ce test seulement. */
 class CodeQrTest {
-    private fun relire(modules: Array<BooleanArray>): String {
-        val echelle = 6
+    private fun relire(
+        modules: Array<BooleanArray>,
+        echelle: Int = 6,
+        droit: Boolean = false,
+    ): String? {
         val cote = (modules.size + 8) * echelle
         val points =
             IntArray(cote * cote) { i ->
@@ -22,9 +25,12 @@ class CodeQrTest {
                 if (ligne?.getOrNull(i % cote / echelle - 4) == true) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
             }
         val image = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(cote, cote, points)))
-        val lu = QRCodeReader().decode(image, mapOf(DecodeHintType.TRY_HARDER to true))
-        assertEquals(BarcodeFormat.QR_CODE, lu.barcodeFormat)
-        return lu.text
+        val conseil = if (droit) DecodeHintType.PURE_BARCODE else DecodeHintType.TRY_HARDER
+        return try {
+            QRCodeReader().decode(image, mapOf(conseil to true)).text
+        } catch (_: ReaderException) {
+            null
+        }
     }
 
     @Test
@@ -37,8 +43,11 @@ class CodeQrTest {
                 val (a, b) = List(2) { hasard.nextInt(256) }
                 "http://192.168.$a.$b:${hasard.nextInt(65_536)}/#${hasard.nextInt(100_000, 1_000_000)}"
             }
-        val illisibles = (limites + adresses).filter { runCatching { relire(codeQr(it)) }.getOrNull() != it }
-        assertEquals(emptyList<String>(), illisibles)
+        val faux = (limites + adresses).filter { relire(codeQr(it), droit = true) != it }
+        assertEquals("codes faux", emptyList<String>(), faux)
+        // Un téléphone bouge : il suffit que le code soit repéré à l'une de ces distances.
+        val illisibles = (limites + adresses).filter { t -> listOf(3, 4, 6, 9).none { relire(codeQr(t), it) == t } }
+        assertEquals("codes introuvables", emptyList<String>(), illisibles)
     }
 
     @Test

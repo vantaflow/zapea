@@ -53,7 +53,7 @@ private fun Actions(
     Page(liste.nom, selection, retour) {
         Texte(liste.enClair(lues[liste.id]))
         val echec = liste.historique.echec
-        if (echec != null) Texte(stringResource(R.string.cause, stringResource(texteEchec(echec))))
+        if (echec != null && liste.id !in lues) Texte(stringResource(R.string.cause, stringResource(texteEchec(echec))))
         if (liste.ignorees > 0) Texte(stringResource(R.string.ignorees, liste.ignorees))
         MiseAJour(liste, liste.id in lues, services, selection)
         val renommer: () -> Unit = { portee.launch { services.donnees.renommer(liste.id, nom) } }
@@ -80,6 +80,8 @@ private fun MiseAJour(
 ) {
     val contexte = LocalContext.current
     val portee = rememberCoroutineScope()
+    var refuse by remember { mutableStateOf(false) }
+    if (refuse) Texte(stringResource(R.string.echec_enregistrement))
     when {
         enCours ->
             Bouton(stringResource(R.string.arreter), selection.de("mettre-a-jour")) {
@@ -91,7 +93,8 @@ private fun MiseAJour(
                 if (uri != null) {
                     // Répare aussi une liste dont la clé a été perdue.
                     portee.launch {
-                        services.misesAJour.ressaisir(liste.id, Acces.Fichier) { ouvrirFichier(contexte, uri) }
+                        val contenu = { ouvrirFichier(contexte, uri) }
+                        refuse = !services.misesAJour.ressaisir(liste.id, Acces.Fichier, contenu)
                     }
                 }
             }

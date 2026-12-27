@@ -6,6 +6,7 @@ import java.io.Reader
 
 private const val BLOC_MAX = 256 * 1024
 private const val PROFONDEUR_MAX = 32
+private const val NOMBRE_MAX = 40
 
 class JsonInvalide : Exception()
 
@@ -172,6 +173,7 @@ private class Analyseur(
     private fun nombre(): Any {
         val debut = i
         while (i < texte.length && (texte[i].isDigit() || texte[i] in "+-.eE")) i++
+        if (i - debut > NOMBRE_MAX) throw JsonInvalide()
         val brut = texte.substring(debut, i)
         return brut.toLongOrNull() ?: brut.toDoubleOrNull() ?: throw JsonInvalide()
     }

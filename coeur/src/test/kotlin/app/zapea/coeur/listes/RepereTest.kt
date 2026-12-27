@@ -4,7 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetAddress
 
 class RepereTest {
     private val s = "http://tele.invalid:8080"
@@ -58,6 +60,27 @@ class RepereTest {
         assertEquals("Chaîne", nettoyerNom("Chaîne http://x.invalid/SECRET"))
         assertEquals("Chaîne", nettoyerNom("Chaîne get?user" + "name=SECRET"))
         assertEquals(200, nettoyerNom("x".repeat(1_000)).length)
+    }
+
+    @Test(timeout = 5_000)
+    fun `un nom demesure est nettoye sans delai`() {
+        val long = "x".repeat(250_000)
+        assertEquals(200, nettoyerNom(long).length)
+        assertEquals("a", nettoyerNom("a $long://"))
+        assertEquals("a", nettoyerNom("a ${"username".repeat(30_000)}=b"))
+    }
+
+    @Test
+    fun `une redirection d'internet vers la maison est refusee`() {
+        fun ip(texte: String) = listOf(InetAddress.getByName(texte))
+        val publique = ip("203.0.113.5")
+        val anciennes = listOf("127.0.0.1", "192.168.1.1", "10.0.0.1", "169.254.1.1", "100.64.0.1", "0.0.0.0")
+        (anciennes + listOf("::1", "fd00::1", "fe80::1")).forEach {
+            assertFalse(it, redirectionPermise(publique, ip(it)))
+            assertTrue(it, redirectionPermise(ip("192.168.1.2"), ip(it)))
+        }
+        assertTrue(redirectionPermise(publique, ip("198.51.100.7")))
+        assertTrue(redirectionPermise(publique, ip("2001:db8::1")))
     }
 
     @Test
