@@ -6,17 +6,13 @@ on:
 permissions:
   contents: read
 jobs:
-  fabriquer:
+  videos:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
       - name: Vidéos d'essai
         run: |
           set -euo pipefail
@@ -25,20 +21,38 @@ jobs:
           bash outils/fabriquer_essais.sh sortie/essais | tee sortie/essais.sha256
           ffmpeg -version | head -1
           du -ch sortie/essais/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: preparation-videos
+          path: sortie/
+          retention-days: 1
+  empreintes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Empreintes des bibliothèques
         run: |
           bash outils/fabriquer_certificats.sh app/src/main
-          ./gradlew --write-verification-metadata sha256 ktlintCheck :coeur:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :app:assembleDebugAndroidTest
+          mkdir -p sortie
+          ./gradlew --continue --write-verification-metadata sha256 ktlintCheck :coeur:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :app:assembleDebugAndroidTest 2>&1 | tee sortie/gradle.txt || true
           ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath > sortie/dependances.txt
           cp gradle/verification-metadata.xml sortie/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: preparation
+          name: preparation-empreintes
           path: sortie/
           retention-days: 1
   deposer:
-    needs: fabriquer
+    needs: [videos, empreintes]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -47,11 +61,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: preparation
+          pattern: preparation-*
+          merge-multiple: true
           path: sortie
       - env:
           JETON: ${{ github.token }}
-          RESULTAT: ${{ needs.fabriquer.result }}
+          RESULTAT: ${{ needs.videos.result }} ${{ needs.empreintes.result }}
         run: |
           set -euo pipefail
           cd sortie

@@ -64,12 +64,14 @@ dependencies {
     implementation(libs.tv.material)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
+    implementation(libs.coroutines.android)
 
     testImplementation(libs.junit)
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test)
     androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.test.core)
     androidTestImplementation(libs.test.junit)
     debugImplementation(libs.compose.ui.test.manifest)
 }

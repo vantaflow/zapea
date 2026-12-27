@@ -1,0 +1,152 @@
+package app.zapea.tv.essai
+
+import java.io.BufferedInputStream
+import java.io.Closeable
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.KeyFactory
+import java.security.KeyStore
+import java.security.cert.CertificateFactory
+import java.security.spec.PKCS8EncodedKeySpec
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import kotlin.concurrent.thread
+
+private const val DELAI_MS = 5_000
+private const val LIGNE_MAX = 4_096
+private const val LIGNES_MAX = 64
+private const val CLIENTS_MAX = 4
+
+/**
+ * Petit serveur des vidéos d'essai, dans l'application et pour elle seule : il n'écoute que sur la box.
+ * `/essais/<nom>` rend un fichier, `/ailleurs/<nom>` redirige vers l'adresse donnée par [rediriger].
+ */
+class ServeurEssai(
+    private val lire: (String) -> ByteArray?,
+    private val rediriger: (String) -> String? = { null },
+    tls: SSLContext? = null,
+) : Closeable {
+    private val boucle = InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
+    private val ecoute: ServerSocket =
+        tls?.serverSocketFactory?.createServerSocket(0, CLIENTS_MAX, boucle) ?: ServerSocket(0, CLIENTS_MAX, boucle)
+    private val clients = Executors.newFixedThreadPool(CLIENTS_MAX)
+    private val recues = AtomicInteger()
+
+    val port: Int get() = ecoute.localPort
+    val adresseLocale: InetAddress get() = ecoute.inetAddress
+
+    /** Demandes HTTP réellement reçues : zéro quand le certificat a été refusé. */
+    val demandes: Int get() = recues.get()
+
+    init {
+        thread(isDaemon = true, name = "serveur-essai") {
+            try {
+                while (true) {
+                    val client = ecoute.accept()
+                    clients.execute { servir(client) }
+                }
+            } catch (_: IOException) {
+                // Fermeture demandée.
+            }
+        }
+    }
+
+    override fun close() {
+        ecoute.close()
+        clients.shutdownNow()
+    }
+
+    private fun servir(client: Socket) {
+        try {
+            client.use {
+                it.soTimeout = DELAI_MS
+                repondre(BufferedInputStream(it.getInputStream()), it.getOutputStream())
+            }
+        } catch (_: IOException) {
+            // Client parti, trop lent, ou certificat refusé par le lecteur.
+        }
+    }
+
+    private fun repondre(
+        entree: InputStream,
+        sortie: OutputStream,
+    ) {
+        val demande = entree.ligne()
+        recues.incrementAndGet()
+        val enTetes = generateSequence { entree.ligne() }.take(LIGNES_MAX).takeWhile { it.isNotEmpty() }.toList()
+        val mots = demande.split(' ')
+        if (mots.size != 3 || mots[0] != "GET") return sortie.entete("400 Bad Request")
+        val chemin = mots[1]
+        val nom = chemin.substringAfterLast('/')
+        val fichier = lire(nom)
+        when {
+            fichier == null -> sortie.entete("404 Not Found")
+            chemin == "/essais/$nom" -> sortie.fichier(fichier, nom, enTetes.plage())
+            chemin == "/ailleurs/$nom" -> sortie.entete("302 Found", "Location: ${rediriger(nom)}")
+            else -> sortie.entete("404 Not Found")
+        }
+    }
+}
+
+/** Certificat et clé d'essai, fabriqués à chaque construction, en DER. */
+fun contexteTls(
+    certificat: ByteArray,
+    cle: ByteArray,
+): SSLContext {
+    val magasin = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null) }
+    val chaine = arrayOf(CertificateFactory.getInstance("X.509").generateCertificate(certificat.inputStream()))
+    val privee = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(cle))
+    magasin.setKeyEntry("essai", privee, CharArray(0), chaine)
+    val cles = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+    cles.init(magasin, CharArray(0))
+    return SSLContext.getInstance("TLS").apply { init(cles.keyManagers, null, null) }
+}
+
+private fun InputStream.ligne(): String {
+    val texte = StringBuilder()
+    while (true) {
+        val c = read()
+        if (c < 0) throw IOException("demande coupée")
+        if (c == '\n'.code) return texte.removeSuffix("\r").toString()
+        if (texte.length >= LIGNE_MAX) throw IOException("ligne trop longue")
+        texte.append(c.toChar())
+    }
+}
+
+private fun List<String>.plage(): Pair<Int, Int?>? {
+    val valeur = firstOrNull { it.startsWith("Range:", ignoreCase = true) }?.substringAfter(':')?.trim()
+    val bornes = valeur?.let { Regex("bytes=(\\d{1,9})-(\\d{0,9})").matchEntire(it) } ?: return null
+    return bornes.groupValues[1].toInt() to bornes.groupValues[2].toIntOrNull()
+}
+
+private fun OutputStream.entete(
+    etat: String,
+    vararg lignes: String,
+) {
+    val tout = listOf("HTTP/1.1 $etat", *lignes, "Connection: close")
+    write(tout.joinToString("\r\n", postfix = "\r\n\r\n").toByteArray())
+}
+
+private fun OutputStream.fichier(
+    contenu: ByteArray,
+    nom: String,
+    plage: Pair<Int, Int?>?,
+) {
+    val debut = plage?.first ?: 0
+    val fin = minOf(plage?.second ?: contenu.lastIndex, contenu.lastIndex)
+    if (debut > fin) return entete("416 Range Not Satisfiable", "Content-Range: bytes */${contenu.size}")
+    val type = if (nom.endsWith(".ts")) "video/mp2t" else "video/x-matroska"
+    val communs = arrayOf("Content-Type: $type", "Content-Length: ${fin - debut + 1}", "Accept-Ranges: bytes")
+    if (plage == null) {
+        entete("200 OK", *communs)
+    } else {
+        entete("206 Partial Content", *communs, "Content-Range: bytes $debut-$fin/${contenu.size}")
+    }
+    write(contenu, debut, fin - debut + 1)
+}

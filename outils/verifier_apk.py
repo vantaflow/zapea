@@ -36,7 +36,13 @@ GROUPES = {
         'interpolator', 'lifecycle', 'media3', 'navigationevent', 'profileinstaller', 'savedstate',
         'startup', 'tracing', 'tv', 'versionedparcelable')),
 }
-MODULES = {'com.google.guava:listenablefuture'}
+MODULES = {
+    'com.google.guava:listenablefuture',
+    # Apportées par Media3, le lecteur vidéo.
+    'androidx.exifinterface:exifinterface',
+    'com.google.guava:failureaccess',
+    'com.google.guava:guava',
+}
 DEPENDANCE = re.compile(r'--- ([\w.-]+):([\w.-]+)(?::| ->|$)')
 
 
