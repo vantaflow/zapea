@@ -1,7 +1,7 @@
 name: construction
 on:
   push:
-    branches-ignore: [rapports-ci, 'amorce*']
+    branches-ignore: ['rapports-ci*']
     tags: ['apk-*']
 permissions:
   contents: read
@@ -140,7 +140,7 @@ jobs:
     needs: [controle, signature]
     if: >-
       !cancelled() && needs.controle.result == 'success' &&
-      (github.ref == 'refs/heads/main' || needs.signature.result == 'success')
+      (github.ref_type == 'branch' || needs.signature.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -206,30 +206,29 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
-    concurrency:
-      group: compte-rendu
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           pattern: journal-*
           path: journaux
-      - name: Déposer le compte rendu dans la branche rapports-ci
+      - name: Déposer le compte rendu dans sa propre branche
         env:
           JETON: ${{ github.token }}
           RESULTATS: ${{ toJSON(needs) }}
         run: |
           set -euo pipefail
           mkdir -p journaux rapport
+          branche="rapports-ci-${GITHUB_REF_NAME//\//-}"
           jq --arg ref "$GITHUB_REF" --arg commit "$GITHUB_SHA" \
             '{ref: $ref, commit: $commit, resultats: map_values(.result)}' <<<"$RESULTATS" > rapport/resultat.json
           find journaux -type f -name '*.txt' | while read -r f; do
             tail -n 400 "$f" > "rapport/$(basename "$(dirname "$f")").txt"
           done
           cd rapport
-          git init -q -b rapports-ci
+          git init -q -b "$branche"
           git config user.name zapea-construction
           git config user.email construction@invalid
           git add -A
           git commit -qm "Compte rendu de $GITHUB_SHA"
-          git push -qf "https://x-access-token:$JETON@github.com/$GITHUB_REPOSITORY" rapports-ci
+          git push -qf "https://x-access-token:$JETON@github.com/$GITHUB_REPOSITORY" "$branche"
