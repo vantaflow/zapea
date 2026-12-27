@@ -10,7 +10,12 @@ val versionZapea =
     Properties().apply {
         rootProject.file("version.properties").inputStream().use { load(it) }
     }
-val numeroEnPlus = providers.gradleProperty("numeroEnPlus").orElse("0").get().toInt()
+val numeroEnPlus =
+    providers
+        .gradleProperty("numeroEnPlus")
+        .orElse("0")
+        .get()
+        .toInt()
 
 kotlin {
     jvmToolchain(17)

@@ -61,18 +61,17 @@ jobs:
         run: |
           set -euo pipefail
           exec > >(tee -a "$RUNNER_TEMP/journal.txt") 2>&1
-          ./gradlew --no-daemon ktlintCheck
-          ./gradlew --no-daemon :coeur:test :app:testDebugUnitTest
-          ./gradlew --no-daemon :app:lintDebug
+          # Un seul appel, tâches en parallèle ; --continue montre toutes les erreurs d'un coup.
+          ./gradlew --continue ktlintCheck :coeur:test :app:testDebugUnitTest :app:lintDebug
       - name: Construire les deux APK et les contrôler
         run: |
           set -euo pipefail
           exec > >(tee -a "$RUNNER_TEMP/journal.txt") 2>&1
           mkdir apk
           codes=()
-          ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/dependances.txt"
+          ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/dependances.txt"
           for plus in 0 1; do
-            ./gradlew --no-daemon :app:assembleRelease "-PnumeroEnPlus=$plus"
+            ./gradlew :app:assembleRelease "-PnumeroEnPlus=$plus"
             f="apk/version-$plus.apk"
             cp app/build/outputs/apk/release/app-release-unsigned.apk "$f"
             "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$f" > "$RUNNER_TEMP/manifeste.xml"
