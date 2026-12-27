@@ -1,0 +1,12 @@
+{
+  "ref": "refs/heads/s-03",
+  "commit": "47c902025f1d200e983311cf9d155a85b8bbde38",
+  "resultats": {
+    "secrets": "success",
+    "style": "success",
+    "controle": "success",
+    "signature": "skipped",
+    "emulateurs": "success",
+    "remise": "skipped"
+  }
+}
