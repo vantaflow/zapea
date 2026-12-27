@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "320aaf52a56ba28bfea01014d9073315",
+    "identityHash": "5b811095530a522ccd0be09dc881d456",
     "entities": [
       {
         "tableName": "coffre",
@@ -115,7 +115,7 @@
       },
       {
         "tableName": "chaine",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `liste` INTEGER NOT NULL, `generation` INTEGER NOT NULL, `ordre` INTEGER NOT NULL, `nom` TEXT NOT NULL, `groupe` TEXT NOT NULL, `cle` TEXT NOT NULL, `empreinte` TEXT NOT NULL, `adresse` BLOB, `numero` INTEGER, `logo` BLOB, `tvg` TEXT NOT NULL, `relecture` TEXT, `relecture_jours` INTEGER NOT NULL, `relecture_source` BLOB, FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `liste` INTEGER NOT NULL, `generation` INTEGER NOT NULL, `ordre` INTEGER NOT NULL, `nom` TEXT NOT NULL, `groupe` TEXT NOT NULL, `cle` TEXT NOT NULL, `empreinte` TEXT NOT NULL, `adresse` BLOB, `numero` INTEGER, `logo` BLOB, `tvg` TEXT NOT NULL, `relecture` TEXT, `relecture_jours` INTEGER NOT NULL, `relecture_source` BLOB, `favorite` INTEGER NOT NULL, `masquee` INTEGER NOT NULL, `verrouillee` INTEGER NOT NULL, FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -201,6 +201,24 @@
             "fieldPath": "relectureSource",
             "columnName": "relecture_source",
             "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "favorite",
+            "columnName": "favorite",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "masquee",
+            "columnName": "masquee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "verrouillee",
+            "columnName": "verrouillee",
+            "affinity": "INTEGER",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -211,16 +229,18 @@
         },
         "indices": [
           {
-            "name": "index_chaine_liste_generation_ordre_groupe",
+            "name": "index_chaine_liste_generation_masquee_ordre_groupe_favorite",
             "unique": false,
             "columnNames": [
               "liste",
               "generation",
+              "masquee",
               "ordre",
-              "groupe"
+              "groupe",
+              "favorite"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_chaine_liste_generation_ordre_groupe` ON `${TABLE_NAME}` (`liste`, `generation`, `ordre`, `groupe`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_chaine_liste_generation_masquee_ordre_groupe_favorite` ON `${TABLE_NAME}` (`liste`, `generation`, `masquee`, `ordre`, `groupe`, `favorite`)"
           }
         ],
         "foreignKeys": [
@@ -316,7 +336,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '320aaf52a56ba28bfea01014d9073315')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5b811095530a522ccd0be09dc881d456')"
     ]
   }
 }

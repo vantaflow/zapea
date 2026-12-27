@@ -6,6 +6,7 @@ import app.zapea.coeur.lecture.Rythme
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.EnveloppeKeystore
 import app.zapea.tv.donnees.Journal
+import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.ouvrirBase
 import app.zapea.tv.ecrans.Services
 import app.zapea.tv.lecture.LecteurMedia3
@@ -41,6 +42,7 @@ class Zapea : Application() {
             Importateur(donnees, Telechargement(journal::noter), journal::noter) { reseau.activeNetwork != null }
         Services(
             donnees = donnees,
+            parental = Parental(donnees),
             importateur = importateur,
             misesAJour = MisesAJour(donnees, importateur, portee),
             telephone = Telephone(assets),

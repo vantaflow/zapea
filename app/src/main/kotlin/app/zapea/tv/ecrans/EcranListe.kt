@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.R
+import app.zapea.tv.donnees.Accord
 import app.zapea.tv.donnees.Liste
 import kotlinx.coroutines.launch
 
@@ -113,10 +114,18 @@ private fun Suppression(
 ) {
     val portee = rememberCoroutineScope()
     val selection = rememberSelection("annuler")
+    var demande by remember { mutableStateOf(false) }
+    val supprimer: (Accord?) -> Unit = { accord ->
+        // Refusé s'il reste un verrou quelque part : le code est alors demandé.
+        portee.launch { demande = !services.misesAJour.supprimer(liste.id, accord) }
+    }
+    EnArrierePlan { demande = false }
     Page(stringResource(R.string.confirmer_suppression, liste.nom), selection) {
-        Bouton(stringResource(R.string.annuler), selection.de("annuler"), action = annuler)
-        Bouton(stringResource(R.string.supprimer), selection.de("confirmer")) {
-            portee.launch { services.misesAJour.supprimer(liste.id) }
+        if (demande) {
+            DemanderCode(services.parental, annuler, supprimer)
+        } else {
+            Bouton(stringResource(R.string.annuler), selection.de("annuler"), action = annuler)
+            Bouton(stringResource(R.string.supprimer), selection.de("confirmer")) { supprimer(null) }
         }
     }
 }

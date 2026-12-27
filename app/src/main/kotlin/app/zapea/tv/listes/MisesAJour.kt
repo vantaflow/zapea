@@ -5,6 +5,7 @@ import app.zapea.coeur.listes.HEURE_MS
 import app.zapea.coeur.listes.estEchue
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
+import app.zapea.tv.donnees.Accord
 import app.zapea.tv.donnees.CoffreIndisponible
 import app.zapea.tv.donnees.Donnees
 import kotlinx.coroutines.CoroutineScope
@@ -83,9 +84,15 @@ class MisesAJour(
         }
     }
 
-    suspend fun supprimer(liste: Long) {
+    /** Faux sans [accord] tant qu'un verrou existe : supprimer puis rajouter une liste ne doit pas les effacer. */
+    suspend fun supprimer(
+        liste: Long,
+        accord: Accord? = null,
+    ): Boolean {
+        if (accord == null && donnees.nombreVerrous() > 0) return false
         annuler(liste)
         donnees.supprimer(liste)
+        return true
     }
 
     /** Met à jour, une par une, les listes dont le délai est écoulé. */

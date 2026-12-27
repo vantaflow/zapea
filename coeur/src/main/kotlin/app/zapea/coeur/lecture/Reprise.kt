@@ -59,12 +59,15 @@ fun panneLecture(
     }
 
 private val PASSAGERES = setOf(404, 408, 410, 416)
+private const val CONNEXION_EXIGEE = 511
 
 private fun panneHttp(http: Int): Panne =
     when {
         http == 429 -> Panne.COMPLET
-        http in PASSAGERES || http !in 400..499 -> Panne.RESEAU
-        else -> Panne.REFUS
+        http in PASSAGERES -> Panne.RESEAU
+        // Des fournisseurs refusent un appareil avec 511, ou avec un code inventé, au-delà de 599.
+        http in 400..499 || http == CONNEXION_EXIGEE || http > 599 -> Panne.REFUS
+        else -> Panne.RESEAU
     }
 
 /** Pourquoi une chaîne s'est arrêtée pour de bon. */

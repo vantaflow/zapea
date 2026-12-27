@@ -18,7 +18,6 @@ import app.zapea.tv.lecture.Zappeur
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -45,7 +44,7 @@ class ZappingTest : EssaiBase() {
     fun creer() = runBlocking { withContext(Dispatchers.Main) { nouveauZappeur() } }
 
     @After
-    fun arreter() = portee.cancel()
+    fun arreter() = finir(portee)
 
     /** Comme une nouvelle ouverture de l'application. Depuis le fil principal. */
     private fun nouveauZappeur() {
@@ -285,8 +284,8 @@ class ZappingTest : EssaiBase() {
             // Quatre coupures, chacune après une lecture stable : toujours reprise.
             repeat(4) { couperPuisReprendre(attenteMs = 700) }
             assertTrue(zappeur.etat.value!!.etat is EtatLecture.Image)
-            // La première efface les précédentes, les trois suivantes s'ajoutent.
-            repeat(3) { couperPuisReprendre(attenteMs = 0) }
+            // La dernière reprise compte déjà pour une ; encore deux, et la suivante est de trop.
+            repeat(2) { couperPuisReprendre(attenteMs = 0) }
             lecteur.emettre(Constat(panne = Panne.RESEAU))
             attendreEtat { it is EtatLecture.Echec }
         }

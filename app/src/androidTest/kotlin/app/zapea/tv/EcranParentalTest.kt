@@ -1,0 +1,150 @@
+package app.zapea.tv
+
+import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.zapea.coeur.listes.Genre
+import app.zapea.tv.donnees.Reponse
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class EcranParentalTest : EssaiTele() {
+    private fun taper(code: String) = code.forEach { appuyer(KeyEvent.KEYCODE_0 + it.digitToInt()) }
+
+    /** A libre, B verrouillée, C libre ; code 0042. */
+    private fun protegee(): Long {
+        val liste = ajouter("Une", "A/Info/1", "B/Info/2", "C/Info/3")
+        runBlocking {
+            services.parental.choisir("0042", null)
+            donnees.marquer(donnees.chaines(liste, 1, 1).single().id, Genre.VERROU, true)
+        }
+        commencer()
+        return liste
+    }
+
+    private fun attendreVerrou() {
+        val verrou = phrase(R.string.lecture_verrou)
+        regle.waitUntil(20_000) {
+            regle.onAllNodesPresent("message-lecture") &&
+                runCatching { regle.onNodeWithTag("message-lecture").assertTextContains(verrou) }.isSuccess
+        }
+        assertFalse("${lecteur.ouvertes}", "a:B" in lecteur.ouvertes)
+    }
+
+    @Test
+    fun lePremierVerrouFaitChoisirUnCodeSaisiDeuxFois() {
+        val liste = ajouter("Une", "A/Info/1", "B/Info/2")
+        commencer()
+        regle.attendre("chaines").assertIsFocused()
+        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        appuyerLong(KeyEvent.KEYCODE_DPAD_CENTER)
+        regle.attendre("action-verrou").performClick()
+        regle.attendre("code-1").assertIsFocused()
+        taper("0042")
+        taper("0043")
+        regle.attendre("code-message").assertTextContains(phrase(R.string.codes_differents))
+        assertEquals(0, runBlocking { donnees.nombreVerrous() })
+        taper("0042")
+        taper("0042")
+        regle.waitUntil(20_000) { runBlocking { donnees.nombreVerrous() } == 1 }
+        attendreAnnonce(phrase(R.string.chaine_verrouillee))
+
+        // Le second verrou ne demande rien.
+        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
+        appuyerLong(KeyEvent.KEYCODE_DPAD_CENTER)
+        regle.attendre("action-verrou").performClick()
+        regle.waitUntil(20_000) { runBlocking { donnees.nombreVerrous() } == 2 }
+
+        // Déverrouiller, si.
+        appuyerLong(KeyEvent.KEYCODE_DPAD_CENTER)
+        regle.attendre("action-verrou").performClick()
+        regle.attendre("code-1").assertIsFocused()
+        listOf("code-0", "code-0", "code-4", "code-2").forEach { regle.attendre(it).performClick() }
+        regle.waitUntil(20_000) { runBlocking { donnees.nombreVerrous() } == 1 }
+        attendreAnnonce("B")
+        assertEquals(listOf("", "B"), runBlocking { donnees.chaines(liste, 0, 9).map { it.nom } })
+    }
+
+    @Test
+    fun uneChaineVerrouilleeSePasseOuSOuvreAvecLeCode() {
+        protegee()
+        regle.attendre("chaine-choisi").performClick()
+        attendreOuverte("a:A")
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        attendreVerrou()
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        attendreOuverte("a:C")
+        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
+        attendreVerrou()
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        regle.attendre("code-1").assertIsFocused()
+        taper("1111")
+        regle.attendre("code-message").assertTextContains(phrase(R.string.code_faux, 4))
+        taper("0042")
+        attendreOuverte("a:B")
+
+        // Reprise au démarrage : le code est redemandé.
+        regle.waitUntil(20_000) { runBlocking { donnees.reglage("vues") }?.startsWith("1\n+Info\nm:|B") == true }
+        regle.runOnUiThread { lecteur.ouvertes.clear() }
+        rouvrirEcrans()
+        attendreVerrou()
+    }
+
+    @Test
+    fun apresCinqErreursLAttenteSAfficheMemeApresUneReouverture() {
+        protegee()
+        regle.attendre("vos-listes").performClick()
+        regle.cliquer("parental")
+        regle.attendre("code-1").assertIsFocused()
+        repeat(5) { taper("9999") }
+        val attente = phrase(R.string.code_attente, 60)
+        regle.attendre("code-message").assertTextContains(attente)
+        regle.onNodeWithTag("code-1").assertDoesNotExist()
+        regle.cliquer("code-oublie")
+        regle.attendre("code-aide")
+        regle.cliquer("aide-fermer")
+
+        rouvrirEcrans()
+        regle.attendre("vos-listes").performClick()
+        regle.cliquer("parental")
+        regle.waitUntil(20_000) {
+            runCatching { regle.onNodeWithTag("code-message").assertTextContains(attente) }.isSuccess
+        }
+        depuisDemarrage += 60_000
+        regle.attendre("code-1")
+        taper("0042")
+        regle.attendre("changer-code")
+        regle.attendre("verrou-0").assertTextContains("B", substring = true)
+
+        // Nouveau code, puis libération.
+        regle.cliquer("changer-code")
+        taper("5678")
+        taper("5678")
+        regle.attendre("verrou-0")
+        regle.cliquer("verrou-0")
+        regle.attendre("aucun-verrou")
+        assertTrue(runBlocking { services.parental.essayer("5678") } is Reponse.Bon)
+    }
+
+    @Test
+    fun supprimerUneListeDemandeLeCodeSIlResteUnVerrou() {
+        protegee()
+        val autre = ajouter("Autre", "Z/Info/1")
+        regle.attendre("vos-listes").performClick()
+        regle.cliquer("liste-$autre")
+        regle.cliquer("supprimer")
+        regle.cliquer("confirmer")
+        regle.attendre("saisie-code")
+        assertEquals(2, runBlocking { donnees.listes().size })
+        taper("0042")
+        regle.waitUntil(20_000) { runBlocking { donnees.listes().size } == 1 }
+    }
+}

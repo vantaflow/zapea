@@ -1,6 +1,7 @@
 package app.zapea.tv
 
 import android.content.Context
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import androidx.activity.ComponentActivity
@@ -13,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import app.zapea.coeur.lecture.Rythme
+import app.zapea.tv.donnees.Parental
 import app.zapea.tv.ecrans.AppZapea
 import app.zapea.tv.ecrans.Services
 import app.zapea.tv.lecture.Lecteur
@@ -34,12 +37,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import java.net.InetAddress
+
+/** Temps laissé aux lectures de la base commencées par un écran qui vient de se fermer. */
+private const val REQUETES_MS = 200L
 
 /** L'application entière, sur une base neuve et un faux fournisseur, avec un clavier et un sélecteur factices. */
 abstract class EssaiEcrans : EssaiListes() {
@@ -61,10 +66,14 @@ abstract class EssaiEcrans : EssaiListes() {
 
     protected var maintenant = System.currentTimeMillis()
 
+    /** Temps écoulé depuis le démarrage de l'appareil, pour le code parental. */
+    protected var depuisDemarrage = 1_000_000L
+
     /** Réponse du faux sélecteur de fichiers. */
     protected var selecteur: () -> Any? = { null }
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var ouverture by mutableIntStateOf(0)
+    private var affiches by mutableStateOf(true)
 
     @Before
     fun afficher() {
@@ -73,6 +82,7 @@ abstract class EssaiEcrans : EssaiListes() {
         services =
             Services(
                 donnees = donnees,
+                parental = Parental(donnees) { depuisDemarrage },
                 importateur = importateur,
                 misesAJour = misesAJour,
                 telephone = telephone(),
@@ -82,7 +92,7 @@ abstract class EssaiEcrans : EssaiListes() {
                 rythme = rythme,
                 lecteur = { vraiLecteur(it) ?: lecteur },
             )
-        regle.setContent { key(ouverture) { Factices { AppZapea(services, "TEMOIN") } } }
+        regle.setContent { if (affiches) key(ouverture) { Factices { AppZapea(services, "TEMOIN") } } }
     }
 
     /** Par défaut, la boucle locale : toujours joignable, même sans réseau. */
@@ -94,7 +104,13 @@ abstract class EssaiEcrans : EssaiListes() {
     protected var adressesTelephone = listOf(InetAddress.getByName("127.0.0.1"))
 
     @After
-    fun arreterLesTravaux() = portee.cancel()
+    fun arreterLesTravaux() {
+        // Les écrans d'abord : ils lisent la base, que la suite va fermer.
+        affiches = false
+        regle.waitForIdle()
+        Thread.sleep(REQUETES_MS)
+        finir(portee)
+    }
 
     /** Comme une nouvelle ouverture : aucun état d'écran n'est gardé. */
     protected fun rouvrirEcrans() {
@@ -117,6 +133,18 @@ abstract class EssaiEcrans : EssaiListes() {
         fois: Int = 1,
     ) = repeat(fois) {
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(touche)
+        regle.waitForIdle()
+    }
+
+    /** Touche maintenue, avec ses répétitions, puis relâchée. */
+    protected fun appuyerLong(touche: Int) {
+        val clavier = InstrumentationRegistry.getInstrumentation()
+        val debut = SystemClock.uptimeMillis()
+        repeat(6) { n ->
+            clavier.sendKeySync(KeyEvent(debut, SystemClock.uptimeMillis(), KeyEvent.ACTION_DOWN, touche, n))
+            regle.waitForIdle()
+        }
+        clavier.sendKeySync(KeyEvent(debut, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, touche, 0))
         regle.waitForIdle()
     }
 

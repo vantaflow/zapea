@@ -8,6 +8,8 @@ import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.listes.Historique
 import app.zapea.coeur.listes.InfosListe
 import app.zapea.coeur.listes.Trace
+import app.zapea.coeur.listes.cleGroupe
+import app.zapea.coeur.listes.famille
 import app.zapea.coeur.listes.nettoyerNom
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
@@ -61,6 +63,28 @@ class Guide(
     val fuseau: String?,
 )
 
+sealed interface Passage {
+    class Libre(
+        val adresse: String,
+    ) : Passage
+
+    data object Verrouille : Passage
+
+    /** Chaîne disparue, ou identifiants à saisir de nouveau. */
+    data object Illisible : Passage
+}
+
+data class Verrou(
+    val liste: Long,
+    val nomListe: String,
+    val trace: Trace,
+    val nom: String,
+    /** Ne protège plus aucune chaîne. */
+    val sansChaine: Boolean,
+) {
+    val groupe: Boolean get() = trace.cle == cleGroupe(nom)
+}
+
 /** Seul accès aux données gardées sur la box. Aucune adresse n'en sort sans être demandée. */
 class Donnees(
     private val base: Base,
@@ -74,6 +98,7 @@ class Donnees(
 
     /** Change à chaque écriture qui touche les listes : à observer pour rafraîchir un écran. */
     val changements: StateFlow<Int> = ecritures
+    private val marques = MutableStateFlow(0)
 
     suspend fun ajouterListe(
         nom: String,
@@ -185,26 +210,50 @@ class Donnees(
 
     suspend fun groupes(liste: Long): List<Groupe> = requetes.groupes(liste)
 
-    /** Place de la chaîne dans son groupe, ou dans toute la liste si [groupe] est nul. */
+    /** Place de la chaîne dans ses favoris, son groupe, ou toute la liste si [groupe] est nul. */
     suspend fun rang(
         chaine: Chaine,
         groupe: String?,
-    ): Int = requetes.rang(chaine.liste, groupe, chaine.ordre)
+        favoris: Boolean = false,
+    ): Int =
+        if (favoris) {
+            requetes.rangFavori(chaine.liste, chaine.ordre)
+        } else {
+            requetes.rang(chaine.liste, groupe, chaine.ordre)
+        }
 
-    /** Suivante ou précédente du groupe, en boucle. */
+    /** Suivante ou précédente des favoris, du groupe ou de la liste, en boucle. */
     suspend fun voisine(
         chaine: Chaine,
         groupe: String?,
         suivante: Boolean,
-    ): Chaine? =
-        if (suivante) {
-            requetes.apres(chaine.liste, groupe, chaine.ordre) ?: requetes.apres(chaine.liste, groupe, -1)
-        } else {
-            requetes.avant(chaine.liste, groupe, chaine.ordre) ?: requetes.avant(chaine.liste, groupe, Int.MAX_VALUE)
+        favoris: Boolean = false,
+    ): Chaine? {
+        val liste = chaine.liste
+        return when {
+            favoris && suivante -> requetes.favoriApres(liste, chaine.ordre) ?: requetes.favoriApres(0, -1)
+            favoris ->
+                requetes.favoriAvant(liste, chaine.ordre) ?: requetes.favoriAvant(Long.MAX_VALUE, Int.MAX_VALUE)
+            suivante -> requetes.apres(liste, groupe, chaine.ordre) ?: requetes.apres(liste, groupe, -1)
+            else -> requetes.avant(liste, groupe, chaine.ordre) ?: requetes.avant(liste, groupe, Int.MAX_VALUE)
         }
+    }
 
-    /** La même chaîne telle qu'elle est maintenant, même après une mise à jour de la liste. */
-    suspend fun actuelle(chaine: Chaine): Chaine? = requetes.visible(chaine.id) ?: retrouver(chaine.liste, chaine.trace)
+    suspend fun pageFavoris(
+        depuis: Int,
+        nombre: Int,
+    ): List<Chaine> = requetes.pageFavoris(depuis, nombre)
+
+    suspend fun nombreFavoris(): Int = requetes.nombreFavoris()
+
+    /** La même chaîne telle qu'elle est maintenant, même après une mise à jour. [accord] : avec son vrai nom. */
+    suspend fun actuelle(
+        chaine: Chaine,
+        accord: Accord? = null,
+    ): Chaine? {
+        val trouvee = requetes.visible(chaine.id) ?: retrouver(chaine.liste, chaine.trace) ?: return null
+        return if (accord == null) trouvee else trouvee.copy(nom = requetes.vraiNom(trouvee.id) ?: trouvee.nom)
+    }
 
     /** Nul si la chaîne n'existe plus, ou si sa liste est supprimée ou désactivée. */
     suspend fun retrouver(
@@ -216,24 +265,35 @@ class Donnees(
 
     suspend fun auHasard(nombre: Int): List<Long> = requetes.auHasard(nombre)
 
-    /** Adresse de lecture, demandée au moment d'ouvrir. Celle d'un compte Xtream est construite, jamais enregistrée. */
-    suspend fun adresse(chaine: Long): String? =
+    /** Adresse de lecture d'une chaîne libre ; nulle si elle est verrouillée ou illisible. */
+    suspend fun adresse(chaine: Long): String? = (passage(chaine) as? Passage.Libre)?.adresse
+
+    /**
+     * Seule porte vers l'adresse d'une chaîne : verrouillée, elle ne sort pas sans [accord].
+     * Celle d'un compte Xtream est construite ici, jamais enregistrée.
+     */
+    suspend fun passage(
+        chaine: Long,
+        accord: Accord? = null,
+    ): Passage =
         withContext(Dispatchers.IO) {
             val ligne = requetes.adresse(chaine)
-            val chiffre = coffre.lire()
-            when {
-                ligne == null || chiffre == null -> null
-                ligne.adresse != null -> chiffre.dechiffrer(ADRESSE, ligne.adresse)
-                else -> {
-                    val compte = requetes.liste(ligne.liste)?.let { chiffre.acces(it) } as? Acces.Xtream
-                    compte?.let { CompteXtream(it).direct(ligne.cle) }
-                }
-            }
+            if (ligne != null && ligne.verrouillee && accord == null) return@withContext Passage.Verrouille
+            val adresse = ligne?.let { adresseDe(it) }
+            if (adresse == null) Passage.Illisible else Passage.Libre(adresse)
         }
 
+    private suspend fun adresseDe(ligne: LigneAdresse): String? {
+        val chiffre = coffre.lire() ?: return null
+        if (ligne.adresse != null) return chiffre.dechiffrer(ADRESSE, ligne.adresse)
+        val compte = requetes.liste(ligne.liste)?.let { chiffre.acces(it) } as? Acces.Xtream
+        return compte?.let { CompteXtream(it).direct(ligne.cle) }
+    }
+
+    /** Rien pour une chaîne verrouillée. */
     suspend fun details(chaine: Long): Details? =
         withContext(Dispatchers.IO) {
-            val ligne = requetes.details(chaine)
+            val ligne = requetes.details(chaine)?.takeIf { !it.verrouillee }
             val chiffre = coffre.lire()
             ligne?.let {
                 val logo = it.logo?.let { secret -> chiffre?.dechiffrer(LOGO, secret) }
@@ -263,11 +323,118 @@ class Donnees(
 
     suspend fun favoris(liste: Long): List<Chaine> = marquees(liste, Genre.FAVORI)
 
+    /** Change à chaque favori, masquage ou verrou : à observer pour rafraîchir un écran. */
+    val marquages: StateFlow<Int> = marques
+
+    /** Un verrou se pose ici, mais ne se retire qu'avec [deverrouiller]. */
     suspend fun marquer(
         chaine: Long,
         genre: Genre,
         oui: Boolean,
-    ) = if (oui) requetes.marquer(chaine, genre) else requetes.demarquer(chaine, genre)
+    ) {
+        require(oui || genre != Genre.VERROU)
+        val ligne = requetes.adresse(chaine) ?: return
+        val trace = requetes.trace(chaine) ?: return
+        val marque = listOf(LigneMarque(ligne.liste, genre, trace.cle, trace.empreinte))
+        changerMarques(ligne.liste, if (oui) marque else emptyList(), if (oui) emptyList() else marque)
+    }
+
+    /** Vaut aussi pour les chaînes ajoutées plus tard dans ce groupe. */
+    suspend fun marquerGroupe(
+        liste: Long,
+        groupe: String,
+        genre: Genre,
+        oui: Boolean,
+    ) {
+        require(genre == Genre.MASQUE || (genre == Genre.VERROU && oui))
+        val marque = listOf(LigneMarque(liste, genre, cleGroupe(groupe), ""))
+        changerMarques(liste, if (oui) marque else emptyList(), if (oui) emptyList() else marque)
+    }
+
+    /** Vrai si la chaîne porte elle-même cette marque, et pas seulement son groupe. */
+    suspend fun porte(
+        chaine: Long,
+        genre: Genre,
+    ): Boolean = requetes.porte(chaine, genre)
+
+    /** Libère aussi ses doublons, sinon ils la reverrouilleraient. Faux si son groupe la garde verrouillée. */
+    suspend fun deverrouiller(
+        chaine: Long,
+        @Suppress("UNUSED_PARAMETER") accord: Accord,
+    ): Boolean {
+        val liste = requetes.adresse(chaine)?.liste ?: return false
+        val trace = requetes.trace(chaine) ?: return false
+        retirerVerrous(liste, setOf(trace))
+        return requetes.visible(chaine)?.verrouillee == false
+    }
+
+    /** Libère le groupe et chacune de ses chaînes. */
+    suspend fun deverrouillerGroupe(
+        liste: Long,
+        groupe: String,
+        @Suppress("UNUSED_PARAMETER") accord: Accord,
+    ) {
+        val generation = requetes.liste(liste)?.generation ?: return
+        val traces = requetes.traces(liste, generation, groupe)
+        retirerVerrous(liste, traces.toSet() + Trace(cleGroupe(groupe), ""))
+    }
+
+    private suspend fun retirerVerrous(
+        liste: Long,
+        depart: Set<Trace>,
+    ) {
+        val poses = requetes.marques(liste).filter { it.genre == Genre.VERROU }
+        val liees = famille(depart, poses.map { Trace(it.cle, it.empreinte) })
+        changerMarques(liste, emptyList(), poses.filter { Trace(it.cle, it.empreinte) in liees })
+    }
+
+    private suspend fun changerMarques(
+        liste: Long,
+        ajoutees: List<LigneMarque>,
+        retirees: List<LigneMarque>,
+    ) {
+        withContext(NonCancellable) { requetes.changerMarques(liste, ajoutees, retirees) }
+        marques.update { it + 1 }
+    }
+
+    suspend fun masquees(
+        depuis: Int,
+        nombre: Int,
+    ): List<Masquee> = requetes.masquees(depuis, nombre)
+
+    suspend fun nombreVerrous(): Int = requetes.nombreVerrous()
+
+    suspend fun nombreVerrousSansChaine(): Int = requetes.listes().sumOf { sansChaine(it).size }
+
+    private suspend fun sansChaine(liste: LigneListe): List<LigneMarque> =
+        if (liste.generation == 0) emptyList() else requetes.verrousSansChaine(liste.id, liste.generation)
+
+    /** Avec leurs vrais noms. */
+    suspend fun verrous(
+        @Suppress("UNUSED_PARAMETER") accord: Accord,
+    ): List<Verrou> =
+        requetes.listes().filter { it.generation > 0 }.flatMap { liste ->
+            val lus = requetes.nomsVerrouilles(liste.id, liste.generation)
+            val noms = lus.associate { Trace(it.cle, it.empreinte) to it.nom }
+            val perdus = sansChaine(liste).map { Trace(it.cle, it.empreinte) }.toSet()
+            val poses = requetes.marques(liste.id).filter { it.genre == Genre.VERROU }
+            poses.map {
+                val trace = Trace(it.cle, it.empreinte)
+                Verrou(liste.id, liste.nom, trace, noms[trace] ?: nomDeCle(it.cle), trace in perdus)
+            }
+        }
+
+    /** Verrou de la liste des réglages : chaîne, groupe, ou marque restée sans chaîne. */
+    suspend fun retirerVerrou(
+        verrou: Verrou,
+        accord: Accord,
+    ) {
+        if (verrou.groupe) {
+            deverrouillerGroupe(verrou.liste, verrou.nom, accord)
+        } else {
+            retirerVerrous(verrou.liste, setOf(verrou.trace))
+        }
+    }
 
     suspend fun marquees(
         liste: Long,
@@ -285,6 +452,13 @@ class Donnees(
     fun fermer() = base.close()
 
     private fun signaler() = ecritures.update { it + 1 }
+
+    /** Nom retrouvé dans la clé d'une chaîne M3U ou d'un groupe ; pour un compte Xtream, son numéro. */
+    private fun nomDeCle(cle: String): String =
+        when {
+            cle.startsWith("m:") -> cle.substringAfter('|')
+            else -> cle.drop(2)
+        }
 
     private suspend fun basculer(
         liste: Long,

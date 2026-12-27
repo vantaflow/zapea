@@ -25,7 +25,9 @@ class ImageTest {
         assertEquals(1_800 to 900, taille(FormatImage.ZOOM, 2f))
         FormatImage.entries.forEach { assertEquals(1_600 to 900, taille(it, 16f / 9)) }
         listOf(carree, 2f).forEach { assertEquals(1_600 to 900, taille(FormatImage.REMPLI, it)) }
-        FormatImage.entries.forEach { assertEquals(1_600 to 900, taille(it, 0f)) }
+        listOf(0f, -1f, 0.0001f, 100_000f, Float.NaN, Float.POSITIVE_INFINITY).forEach { absurde ->
+            FormatImage.entries.forEach { assertEquals("$absurde", 1_600 to 900, taille(it, absurde)) }
+        }
     }
 
     @Test

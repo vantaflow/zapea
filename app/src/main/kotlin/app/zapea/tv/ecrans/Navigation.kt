@@ -23,6 +23,7 @@ import app.zapea.coeur.listes.EtatCompte
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.donnees.Donnees
+import app.zapea.tv.donnees.Parental
 import app.zapea.tv.essai.EcranEssai
 import app.zapea.tv.lecture.Lecteur
 import app.zapea.tv.listes.Importateur
@@ -37,6 +38,7 @@ private const val DROITS = "droits_acceptes"
 /** Tout ce dont les écrans ont besoin. Donné en paramètre, pour être remplacé dans les essais. */
 class Services(
     val donnees: Donnees,
+    val parental: Parental,
     val importateur: Importateur,
     val misesAJour: MisesAJour,
     val telephone: Telephone,
@@ -48,7 +50,7 @@ class Services(
     val lecteur: (Context) -> Lecteur,
 )
 
-enum class Ecran { CHAINES, LISTES, LISTE, AJOUTER, TELEPHONE, SAISIE, DROITS, ESSAIS }
+enum class Ecran { CHAINES, LISTES, LISTE, AJOUTER, TELEPHONE, SAISIE, DROITS, ESSAIS, MASQUEES, PARENTAL }
 
 /** [liste] à 0 : nouvelle liste. Ne contient jamais de secret : Android garde la pile hors de l'application. */
 data class Route(
@@ -150,6 +152,8 @@ private fun Pile(
                 )
             Ecran.DROITS -> EcranDroits(retour)
             Ecran.ESSAIS -> EcranEssai(temoin, services.donnees, retour)
+            Ecran.MASQUEES -> EcranMasquees(services, retour)
+            Ecran.PARENTAL -> EcranParental(services, retour)
         }
     }
 }

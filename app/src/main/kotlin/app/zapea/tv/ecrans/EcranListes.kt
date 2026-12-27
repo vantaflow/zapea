@@ -39,6 +39,8 @@ fun EcranListes(
     LaunchedEffect(Unit) { delai = services.misesAJour.delaiHeures() }
     var reprise by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { reprise = services.donnees.reglage(REPRISE) != NON }
+    var perdus by remember { mutableIntStateOf(0) }
+    LaunchedEffect(listes) { perdus = services.donnees.nombreVerrousSansChaine() }
     Page(stringResource(R.string.vos_listes), selection, retour) {
         if (listes.isEmpty()) Texte(stringResource(R.string.aucune_liste), taille = 22)
         listes.forEach { liste ->
@@ -56,6 +58,14 @@ fun EcranListes(
             reprise = !reprise
             portee.launch { services.donnees.regler(REPRISE, if (reprise) null else NON) }
         }
+        Bouton(stringResource(R.string.chaines_masquees), selection.de("masquees")) { ouvrir(Route(Ecran.MASQUEES)) }
+        val parental =
+            if (perdus > 0) {
+                stringResource(R.string.controle_a_revoir, perdus)
+            } else {
+                stringResource(R.string.controle_parental)
+            }
+        Bouton(parental, selection.de("parental")) { ouvrir(Route(Ecran.PARENTAL)) }
         Bouton(stringResource(R.string.rappel_droits), selection.de("droits")) { ouvrir(Route(Ecran.DROITS)) }
         Bouton(stringResource(R.string.ouvrir_essais), selection.de("essais")) { ouvrir(Route(Ecran.ESSAIS)) }
     }

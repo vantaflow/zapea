@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Delete
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -60,7 +61,7 @@ class LigneListe(
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("liste", "generation", "ordre", "groupe")],
+    indices = [Index("liste", "generation", "masquee", "ordre", "groupe", "favorite")],
 )
 class LigneChaine(
     @PrimaryKey(autoGenerate = true) val id: Long,
@@ -78,9 +79,16 @@ class LigneChaine(
     val relecture: String?,
     @ColumnInfo(name = "relecture_jours") val relectureJours: Int,
     @ColumnInfo(name = "relecture_source", typeAffinity = ColumnInfo.BLOB) val relectureSource: ByteArray?,
+    /** Recopiés des marques par [Requetes.etiqueter], et par personne d'autre. */
+    val favorite: Boolean = false,
+    val masquee: Boolean = false,
+    val verrouillee: Boolean = false,
 )
 
-/** Favori, masqué ou verrouillé. Suit la chaîne d'un import à l'autre, et l'attend si elle disparaît. */
+/**
+ * Favori, masqué, verrouillé ou format d'image. Suit la chaîne d'un import à l'autre, et l'attend si elle disparaît.
+ * Pour un groupe entier, [cle] vient de `cleGroupe` et [empreinte] est vide.
+ */
 @Entity(
     tableName = "marque",
     primaryKeys = ["liste", "genre", "cle", "empreinte"],
@@ -106,7 +114,7 @@ class LigneReglage(
     val valeur: String,
 )
 
-/** Chaîne à montrer, sans aucune adresse. */
+/** Chaîne à montrer, sans aucune adresse. [nom] est vide si elle est verrouillée. */
 data class Chaine(
     val id: Long,
     val liste: Long,
@@ -119,6 +127,8 @@ data class Chaine(
     val ordre: Int,
     val cle: String,
     val empreinte: String,
+    val favorite: Boolean,
+    val verrouillee: Boolean,
 ) {
     val trace: Trace get() = Trace(cle, empreinte)
 }
@@ -126,6 +136,23 @@ data class Chaine(
 data class Groupe(
     val nom: String,
     val chaines: Int,
+    val verrouille: Boolean,
+)
+
+/** Groupe ([chaine] nulle) ou chaîne masquée par l'utilisateur. */
+data class Masquee(
+    val liste: Long,
+    @ColumnInfo(name = "nom_liste") val nomListe: String,
+    val chaine: Long?,
+    val nom: String,
+    val verrouillee: Boolean,
+    val rang: Int,
+)
+
+class NomVerrouille(
+    val cle: String,
+    val empreinte: String,
+    val nom: String,
 )
 
 /** De quoi retrouver l'adresse d'une chaîne : la sienne, ou le compte de sa liste. */
@@ -133,6 +160,7 @@ class LigneAdresse(
     val liste: Long,
     val cle: String,
     val adresse: ByteArray?,
+    val verrouillee: Boolean,
 )
 
 /** Ce qui sert à la lecture et au guide, encore chiffré. */
@@ -140,15 +168,31 @@ class LigneDetails(
     val logo: ByteArray?,
     val tvg: String,
     @ColumnInfo(name = "relecture_source") val relectureSource: ByteArray?,
+    val verrouillee: Boolean,
 )
 
 private const val MEME_CHAINE = "m.liste = c.liste AND m.cle = c.cle AND m.empreinte = c.empreinte"
 private const val COLONNES =
-    "SELECT c.id, c.liste, c.nom, c.groupe, c.numero, c.relecture, c.relecture_jours, c.ordre, c.cle, c.empreinte "
+    "SELECT c.id, c.liste, CASE WHEN c.verrouillee THEN '' ELSE c.nom END AS nom, c.groupe, c.numero, c.relecture, " +
+        "c.relecture_jours, c.ordre, c.cle, c.empreinte, c.favorite, c.verrouillee "
+
+private const val PRESENTES =
+    "FROM chaine c JOIN liste l ON l.id = c.liste AND l.generation = c.generation WHERE l.generation > 0"
 
 /** Seul endroit qui dit quelles chaînes se montrent. */
-private const val MONTREES =
-    "FROM chaine c JOIN liste l ON l.id = c.liste AND l.generation = c.generation WHERE l.generation > 0"
+private const val MONTREES = "$PRESENTES AND c.masquee = 0"
+private const val FAVORITES = "$MONTREES AND l.active = 1 AND c.favorite = 1"
+
+private const val SA_MARQUE =
+    "EXISTS (SELECT 1 FROM marque m WHERE m.liste = chaine.liste AND m.cle = chaine.cle " +
+        "AND m.empreinte = chaine.empreinte AND m.genre = "
+private const val MARQUE_DU_GROUPE =
+    "EXISTS (SELECT 1 FROM marque m WHERE m.liste = chaine.liste AND m.cle = 'g:' || chaine.groupe " +
+        "AND m.empreinte = '' AND m.genre = "
+private const val EST_FAVORITE = "$SA_MARQUE 'FAVORI')"
+private const val EST_MASQUEE = "($SA_MARQUE 'MASQUE') OR $MARQUE_DU_GROUPE 'MASQUE'))"
+private const val EST_VERROUILLEE = "($SA_MARQUE 'VERROU') OR $MARQUE_DU_GROUPE 'VERROU'))"
+private const val D_UN_IMPORT = "FROM chaine WHERE liste = :liste AND generation = :generation"
 private const val VISIBLES = "$COLONNES $MONTREES AND c.liste = :liste"
 private const val DU_GROUPE = "AND (:groupe IS NULL OR c.groupe = :groupe)"
 
@@ -253,9 +297,169 @@ interface Requetes {
             val suivies = rapprocher(marques, ressemblantes(liste, ancienne), ressemblantes(liste, generation))
             oublierMarques(liste)
             garderMarques(suivies.map { LigneMarque(liste, it.genre, it.trace.cle, it.trace.empreinte) })
+            appliquer(liste, generation, ancienne)
         }
         return montrer(liste, generation, guide, fuseau, quand, chaines, ignorees) == 1
     }
+
+    /** Recopie les marques sur les chaînes d'un import. */
+    @Query(
+        "UPDATE chaine SET favorite = $EST_FAVORITE, masquee = $EST_MASQUEE, verrouillee = $EST_VERROUILLEE " +
+            "WHERE liste = :liste AND generation = :generation AND (favorite != $EST_FAVORITE " +
+            "OR masquee != $EST_MASQUEE OR verrouillee != $EST_VERROUILLEE)",
+    )
+    suspend fun etiqueter(
+        liste: Long,
+        generation: Int,
+    )
+
+    /** Verrouille, dans [vers], ce qui a le nom ou l'adresse d'une chaîne verrouillée dans [depuis]. */
+    @Query(
+        "INSERT OR IGNORE INTO marque (liste, genre, cle, empreinte) " +
+            "SELECT DISTINCT n.liste, 'VERROU', n.cle, n.empreinte FROM chaine n " +
+            "WHERE n.liste = :liste AND n.generation = :vers AND n.verrouillee = 0 AND (n.cle IN " +
+            "(SELECT cle FROM chaine WHERE liste = :liste AND generation = :depuis AND verrouillee = 1) " +
+            "OR (n.empreinte != '' AND n.empreinte IN " +
+            "(SELECT empreinte FROM chaine WHERE liste = :liste AND generation = :depuis AND verrouillee = 1)))",
+    )
+    suspend fun etendreVerrous(
+        liste: Long,
+        depuis: Int,
+        vers: Int,
+    )
+
+    @Query("SELECT COUNT(*) $D_UN_IMPORT AND verrouillee = 1")
+    suspend fun verrouillees(
+        liste: Long,
+        generation: Int,
+    ): Int
+
+    @Query("SELECT COUNT(*) FROM marque WHERE genre = 'VERROU'")
+    suspend fun nombreVerrous(): Int
+
+    /**
+     * Met les chaînes d'accord avec les marques. Une mise à jour ou un doublon ne libère jamais une chaîne :
+     * les verrous s'étendent de proche en proche.
+     */
+    @Transaction
+    suspend fun appliquer(
+        liste: Long,
+        generation: Int,
+        ancienne: Int = generation,
+    ) {
+        etiqueter(liste, generation)
+        if (nombreVerrous() == 0) return
+        etendreVerrous(liste, ancienne, generation)
+        etiqueter(liste, generation)
+        do {
+            val avant = verrouillees(liste, generation)
+            etendreVerrous(liste, generation, generation)
+            etiqueter(liste, generation)
+        } while (verrouillees(liste, generation) != avant)
+    }
+
+    @Transaction
+    suspend fun changerMarques(
+        liste: Long,
+        ajoutees: List<LigneMarque>,
+        retirees: List<LigneMarque>,
+    ) {
+        val generation = liste(liste)?.generation ?: return
+        retirees.forEach { oublierMarque(it) }
+        garderMarques(ajoutees)
+        appliquer(liste, generation)
+    }
+
+    @Delete
+    suspend fun oublierMarque(marque: LigneMarque)
+
+    @Query("SELECT DISTINCT cle, empreinte $D_UN_IMPORT AND groupe = :groupe")
+    suspend fun traces(
+        liste: Long,
+        generation: Int,
+        groupe: String,
+    ): List<Trace>
+
+    /** Chaînes verrouillées par leur propre marque, avec leur vrai nom. */
+    @Query("SELECT cle, empreinte, nom $D_UN_IMPORT AND verrouillee = 1 AND $SA_MARQUE 'VERROU')")
+    suspend fun nomsVerrouilles(
+        liste: Long,
+        generation: Int,
+    ): List<NomVerrouille>
+
+    /** Verrous qui ne protègent plus rien. */
+    @Query(
+        "SELECT * FROM marque WHERE liste = :liste AND genre = 'VERROU' AND cle NOT IN (SELECT cle $D_UN_IMPORT) " +
+            "AND (empreinte = '' OR empreinte NOT IN (SELECT empreinte $D_UN_IMPORT)) " +
+            "AND cle NOT IN (SELECT 'g:' || groupe $D_UN_IMPORT)",
+    )
+    suspend fun verrousSansChaine(
+        liste: Long,
+        generation: Int,
+    ): List<LigneMarque>
+
+    /** Groupes d'abord, puis chaînes masquées une par une, liste après liste. */
+    @Query(
+        "SELECT m.liste AS liste, l.nom AS nom_liste, NULL AS chaine, substr(m.cle, 3) AS nom, 0 AS verrouillee, " +
+            "0 AS rang FROM marque m JOIN liste l ON l.id = m.liste " +
+            "WHERE l.generation > 0 AND m.genre = 'MASQUE' AND m.cle LIKE 'g:%' " +
+            "UNION ALL SELECT c.liste, l.nom, c.id, CASE WHEN c.verrouillee THEN '' ELSE c.nom END, c.verrouillee, " +
+            "c.ordre + 1 $PRESENTES AND c.masquee = 1 AND EXISTS " +
+            "(SELECT 1 FROM marque m WHERE m.genre = 'MASQUE' AND $MEME_CHAINE) " +
+            "ORDER BY liste, rang, nom LIMIT :nombre OFFSET :depuis",
+    )
+    suspend fun masquees(
+        depuis: Int,
+        nombre: Int,
+    ): List<Masquee>
+
+    @Query("$COLONNES $FAVORITES ORDER BY c.liste, c.ordre LIMIT :nombre OFFSET :depuis")
+    suspend fun pageFavoris(
+        depuis: Int,
+        nombre: Int,
+    ): List<Chaine>
+
+    @Query("SELECT COUNT(*) $FAVORITES")
+    suspend fun nombreFavoris(): Int
+
+    @Query("SELECT COUNT(*) $FAVORITES AND (c.liste < :liste OR (c.liste = :liste AND c.ordre < :ordre))")
+    suspend fun rangFavori(
+        liste: Long,
+        ordre: Int,
+    ): Int
+
+    @Query(
+        "$COLONNES $FAVORITES AND (c.liste > :liste OR (c.liste = :liste AND c.ordre > :ordre)) " +
+            "ORDER BY c.liste, c.ordre LIMIT 1",
+    )
+    suspend fun favoriApres(
+        liste: Long,
+        ordre: Int,
+    ): Chaine?
+
+    @Query(
+        "$COLONNES $FAVORITES AND (c.liste < :liste OR (c.liste = :liste AND c.ordre < :ordre)) " +
+            "ORDER BY c.liste DESC, c.ordre DESC LIMIT 1",
+    )
+    suspend fun favoriAvant(
+        liste: Long,
+        ordre: Int,
+    ): Chaine?
+
+    @Query("SELECT cle, empreinte FROM chaine WHERE id = :chaine")
+    suspend fun trace(chaine: Long): Trace?
+
+    @Query("SELECT nom FROM chaine WHERE id = :chaine")
+    suspend fun vraiNom(chaine: Long): String?
+
+    @Query(
+        "SELECT EXISTS (SELECT 1 FROM marque m JOIN chaine c ON $MEME_CHAINE " +
+            "WHERE c.id = :chaine AND m.genre = :genre)",
+    )
+    suspend fun porte(
+        chaine: Long,
+        genre: Genre,
+    ): Boolean
 
     @Insert
     suspend fun ajouterChaines(chaines: List<LigneChaine>)
@@ -283,7 +487,8 @@ interface Requetes {
 
     /** Dans l'ordre où la liste les présente. */
     @Query(
-        "SELECT c.groupe AS nom, COUNT(*) AS chaines $MONTREES AND c.liste = :liste " +
+        "SELECT c.groupe AS nom, COUNT(*) AS chaines, EXISTS (SELECT 1 FROM marque m WHERE m.liste = c.liste " +
+            "AND m.cle = 'g:' || c.groupe AND m.genre = 'VERROU') AS verrouille $MONTREES AND c.liste = :liste " +
             "GROUP BY c.groupe ORDER BY MIN(c.ordre)",
     )
     suspend fun groupes(liste: Long): List<Groupe>
@@ -325,16 +530,20 @@ interface Requetes {
     @Query("$COLONNES $MONTREES AND l.active = 1 AND c.numero = :numero ORDER BY c.liste, c.ordre LIMIT 50")
     suspend fun parNumero(numero: Int): List<Chaine>
 
-    @Query("SELECT c.id $MONTREES AND l.active = 1 ORDER BY RANDOM() LIMIT :nombre")
+    @Query("SELECT c.id $MONTREES AND l.active = 1 AND c.verrouillee = 0 ORDER BY RANDOM() LIMIT :nombre")
     suspend fun auHasard(nombre: Int): List<Long>
 
-    @Query("SELECT logo, tvg, relecture_source FROM chaine WHERE id = :chaine")
+    @Query("SELECT logo, tvg, relecture_source, verrouillee FROM chaine WHERE id = :chaine")
     suspend fun details(chaine: Long): LigneDetails?
 
-    @Query("SELECT liste, cle, adresse FROM chaine WHERE id = :chaine")
+    @Query("SELECT liste, cle, adresse, verrouillee FROM chaine WHERE id = :chaine")
     suspend fun adresse(chaine: Long): LigneAdresse?
 
-    @Query("$VISIBLES AND EXISTS (SELECT 1 FROM marque m WHERE m.genre = :genre AND $MEME_CHAINE) ORDER BY c.ordre")
+    /** Chaînes masquées comprises. */
+    @Query(
+        "$COLONNES $PRESENTES AND c.liste = :liste AND EXISTS " +
+            "(SELECT 1 FROM marque m WHERE m.genre = :genre AND $MEME_CHAINE) ORDER BY c.ordre",
+    )
     suspend fun marquees(
         liste: Long,
         genre: Genre,

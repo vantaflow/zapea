@@ -14,9 +14,24 @@ class Donnees(unittest.TestCase):
                 texte = f.read_text(encoding='utf-8')
                 self.assertEqual([i for i in INTERDITS if i in texte], [], f)
 
-    def test_un_seul_endroit_ouvre_une_connexion(self):
+    def test_deux_endroits_seulement_ouvrent_une_connexion_et_controlent_les_redirections(self):
         trouves = [f.name for f in (RACINE / 'app/src/main').rglob('*.kt') if 'openConnection' in f.read_text(encoding='utf-8')]
-        self.assertEqual(trouves, ['Telechargement.kt'])
+        self.assertEqual(sorted(trouves), ['SourceVideo.kt', 'Telechargement.kt'])
+        for f in (RACINE / 'app/src/main').rglob('*.kt'):
+            if f.name in trouves:
+                texte = f.read_text(encoding='utf-8')
+                self.assertIn('instanceFollowRedirects = false', texte)
+                self.assertIn('redirectionPermise(', texte)
+
+    def test_une_seule_porte_vers_l_adresse_d_une_chaine(self):
+        def fichiers(motif):
+            return sorted(f.name for f in (RACINE / 'app/src/main').rglob('*.kt') if motif in f.read_text(encoding='utf-8'))
+        self.assertEqual(fichiers('.passage('), ['Zappeur.kt'])
+        self.assertEqual(fichiers('lecteur.ouvrir('), ['CatalogueEssais.kt', 'Zappeur.kt'])
+        self.assertEqual(fichiers('BonCode('), ['Parental.kt'])
+        self.assertEqual(fichiers('parental_code'), ['Parental.kt'])
+        donnees = (RACINE / 'app/src/main/kotlin/app/zapea/tv/donnees/Donnees.kt').read_text(encoding='utf-8')
+        self.assertEqual(donnees.count('adresseDe('), 2)
 
     def test_les_secrets_sont_des_blocs_chiffres(self):
         schema = json.loads(max(SCHEMAS.glob('*.json'), key=lambda f: int(f.stem)).read_text(encoding='utf-8'))

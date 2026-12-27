@@ -8,7 +8,9 @@ import app.zapea.coeur.listes.EchecLecture
 import app.zapea.coeur.listes.InfosListe
 import app.zapea.coeur.listes.LecteurM3u
 import app.zapea.coeur.listes.LecteurXtream
+import app.zapea.coeur.listes.compteDansLien
 import app.zapea.coeur.listes.lireCompte
+import app.zapea.coeur.listes.lireEtatCompte
 import app.zapea.coeur.listes.lireGroupes
 import app.zapea.coeur.listes.ouvrirFlux
 import app.zapea.coeur.secrets.Acces
@@ -58,7 +60,7 @@ class Importateur(
         avancement: (Int) -> Unit = {},
     ): Bilan =
         bilan("Essai") {
-            lire(acces, fichier) { chaines, _ -> compter(chaines, avancement).count() }
+            lire(meilleur(acces), fichier) { chaines, _ -> compter(chaines, avancement).count() }
         }
 
     /** En cas d'échec, la liste déjà enregistrée reste intacte. */
@@ -83,7 +85,7 @@ class Importateur(
     ): Bilan {
         val liste =
             try {
-                donnees.ajouterListe(nom, acces)
+                donnees.ajouterListe(nom, meilleur(acces))
             } catch (e: CoffreIndisponible) {
                 return echec("Ajout", e)
             } catch (e: SQLException) {
@@ -97,6 +99,18 @@ class Importateur(
         } finally {
             if (!reussi) abandonner(liste)
         }
+    }
+
+    /** Un lien « get.php » dont le compte répond est ajouté comme compte : plus fiable, et plus complet. */
+    private suspend fun meilleur(acces: Acces): Acces {
+        val compte = (acces as? Acces.M3u)?.let { compteDansLien(it.adresse) } ?: return acces
+        val etat =
+            try {
+                telechargement.lire(CompteXtream(compte).compte) { lireEtatCompte(it.flux) }
+            } catch (_: EchecLecture) {
+                null
+            }
+        return if (etat == null) acces else compte
     }
 
     private suspend fun abandonner(liste: Long) {

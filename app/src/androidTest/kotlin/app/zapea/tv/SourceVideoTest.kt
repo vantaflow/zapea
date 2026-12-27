@@ -1,0 +1,91 @@
+package app.zapea.tv
+
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSpec
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.zapea.tv.essai.ReponseEssai
+import app.zapea.tv.lecture.SourcesVideo
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.IOException
+import java.net.InetAddress
+
+@OptIn(UnstableApi::class)
+@RunWith(AndroidJUnit4::class)
+class SourceVideoTest : EssaiListes() {
+    private val octets = ByteArray(50_000) { (it % 251).toByte() }
+    private val base get() = "http://localhost:${http.port}"
+
+    /** « localhost » passe pour un serveur d'internet, « 127.0.0.1 » reste la maison. */
+    private fun resoudre(hote: String): List<InetAddress> =
+        listOf(InetAddress.getByName(if (hote == "localhost") "203.0.113.5" else hote))
+
+    private fun sources(internet: Boolean) =
+        if (internet) SourcesVideo("$base/a", ::resoudre) else SourcesVideo("$base/a")
+
+    private fun lire(
+        adresse: String,
+        position: Long = 0,
+        longueur: Long = C.LENGTH_UNSET.toLong(),
+        internet: Boolean = true,
+    ): Pair<ByteArray, String> {
+        val source = sources(internet).createDataSource()
+        val demande = DataSpec(Uri.parse(adresse), position, longueur)
+        try {
+            source.open(demande)
+            val sortie = mutableListOf<Byte>()
+            val tampon = ByteArray(7_000)
+            while (true) {
+                val lus = source.read(tampon, 0, tampon.size)
+                if (lus < 0) break
+                sortie += tampon.take(lus)
+            }
+            return sortie.toByteArray() to source.uri.toString()
+        } finally {
+            source.close()
+        }
+    }
+
+    @Test
+    fun uneRedirectionEstSuivieEtDonneLAdresseFinale() {
+        reponses["/a"] = { ReponseEssai("302 Found", vers = "/b") }
+        reponses["/b"] = { ReponseEssai(corps = octets.inputStream(), longueur = octets.size.toLong()) }
+        val (lus, adresse) = lire("$base/a")
+        assertArrayEquals(octets, lus)
+        assertEquals("$base/b", adresse)
+    }
+
+    @Test
+    fun uneChaineDInternetNAppellePasLaMaison() {
+        var demandes = 0
+        val maison = "http://127.0.0.1:${http.port}/maison"
+        reponses["/maison"] = { texte("privé").also { demandes++ } }
+        reponses["/a"] = { ReponseEssai("302 Found", vers = maison) }
+        // Par une redirection, puis par un morceau de liste HLS.
+        listOf("$base/a", maison).forEach { assertThrows(it, IOException::class.java) { lire(it) } }
+        assertEquals(0, demandes)
+        lire("$base/a", internet = false)
+        assertEquals(1, demandes)
+    }
+
+    @Test
+    fun laPositionEstRespecteeMemeParUnServeurQuiLIgnore() {
+        reponses["/a"] = { ReponseEssai(corps = octets.inputStream(), longueur = octets.size.toLong()) }
+        assertArrayEquals(octets.copyOfRange(30_000, 50_000), lire("$base/a", 30_000).first)
+        assertArrayEquals(octets.copyOfRange(100, 600), lire("$base/a", 100, 500).first)
+    }
+
+    @Test
+    fun uneBoucleDeRedirectionsSArrete() {
+        var demandes = 0
+        reponses["/a"] = { ReponseEssai("302 Found", vers = "/a").also { demandes++ } }
+        assertThrows(IOException::class.java) { lire("$base/a") }
+        assertEquals(6, demandes)
+    }
+}

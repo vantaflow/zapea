@@ -17,7 +17,6 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
@@ -62,13 +61,7 @@ class LecteurMedia3(
             changement(constat)
             return
         }
-        val http =
-            DefaultHttpDataSource
-                .Factory()
-                .setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(DELAI_MS)
-                .setReadTimeoutMs(DELAI_MS)
-        val sources = DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(SansNouvelEssai())
+        val sources = DefaultMediaSourceFactory(SourcesVideo(adresse)).setLoadErrorHandlingPolicy(SansNouvelEssai())
         val nouveau =
             ExoPlayer
                 .Builder(contexte, fabrique)
@@ -169,8 +162,6 @@ private class SansNouvelEssai : DefaultLoadErrorHandlingPolicy(0) {
     override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long = C.TIME_UNSET
 }
 
-private const val DELAI_MS = 8_000
-private val PROTOCOLES = setOf("http", "https")
 private val GENRES =
     mapOf(
         TypePiste.IMAGE to C.TRACK_TYPE_VIDEO,
@@ -240,12 +231,15 @@ private fun Cue.enSousTitre(): SousTitre {
     }
     return SousTitre(
         image = dessin,
-        gauche = debut(position, positionAnchor, large),
-        haut = debut(line, lineAnchor, haute),
-        largeur = large,
-        hauteur = haute,
+        gauche = debut(position, positionAnchor, large).enPart(),
+        haut = debut(line, lineAnchor, haute).enPart(),
+        largeur = large.enPart(),
+        hauteur = haute.enPart(),
     )
 }
+
+/** Une chaîne peut annoncer n'importe quoi, et une taille absurde fermerait l'application. */
+private fun Float.enPart(): Float = if (this in 0f..1f) this else 0f
 
 @OptIn(UnstableApi::class)
 private fun PlaybackException.reponseHttp(): Int? =

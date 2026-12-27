@@ -14,8 +14,10 @@ import app.zapea.coeur.lecture.Vues
 import app.zapea.coeur.lecture.causeArret
 import app.zapea.coeur.lecture.retrouverPiste
 import app.zapea.coeur.listes.EtatCompte
+import app.zapea.tv.donnees.Accord
 import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.donnees.Donnees
+import app.zapea.tv.donnees.Passage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,12 +41,13 @@ private const val VUES = "vues"
 const val REPRISE = "reprise"
 const val NON = "non"
 
-/** Chaîne regardée et groupe où l'on zappe ; [groupe] nul : toute la liste. */
+/** Chaîne regardée et endroit où l'on zappe : favoris, groupe, ou toute la liste si [groupe] est nul. */
 data class Regard(
     val chaine: Chaine,
     val groupe: String?,
+    val favoris: Boolean = false,
 ) {
-    fun enVue() = Vue(chaine.liste, groupe, chaine.trace)
+    fun enVue() = Vue(chaine.liste, groupe, chaine.trace, favoris)
 }
 
 sealed interface EtatLecture {
@@ -64,6 +67,9 @@ sealed interface EtatLecture {
 
     /** La lecture reprendra seule au retour du réseau. */
     data object HorsLigne : EtatLecture
+
+    /** Chaîne verrouillée : le code est attendu, rien n'est ouvert. */
+    data object Verrou : EtatLecture
 
     data class Echec(
         val cause: CauseArret,
@@ -105,6 +111,9 @@ class Zappeur(
     private var ouverture: Job? = null
     private var vues: Vues? = null
     private var suspendu = false
+
+    /** Bon code saisi pour la chaîne à l'écran, et pour elle seule. */
+    private var permis: Accord? = null
     private val choix = mutableMapOf<TypePiste, ChoixPiste>()
     private val textes = MutableStateFlow(emptyList<SousTitre>())
 
@@ -114,12 +123,16 @@ class Zappeur(
     fun regarder(
         chaine: Chaine,
         groupe: String?,
-    ) = demander { Regard(chaine, groupe) }
+        favoris: Boolean = false,
+    ) = demander { Regard(chaine, groupe, favoris) }
 
     fun zapper(suivante: Boolean) =
         demander { courant ->
-            val depart = courant?.let { donnees.actuelle(it.chaine) } ?: return@demander null
-            donnees.voisine(depart, courant.groupe, suivante)?.let { Regard(it, courant.groupe) }
+            if (courant == null) return@demander null
+            // Chaîne disparue ou masquée entre-temps : on repart de sa place.
+            val depart = donnees.actuelle(courant.chaine) ?: courant.chaine
+            val voisine = donnees.voisine(depart, courant.groupe, suivante, courant.favoris)
+            voisine?.let { Regard(it, courant.groupe, courant.favoris) }
         }
 
     fun derniereVue() = demander { courant -> vues().avantDe(courant?.enVue())?.let { retrouver(it) } }
@@ -140,20 +153,24 @@ class Zappeur(
 
         fun deLaListe(chaine: Chaine) = chaine.liste == courant?.chaine?.liste
 
-        fun groupePour(chaine: Chaine): String? {
+        fun regardPour(chaine: Chaine): Regard {
+            if (courant?.favoris == true) {
+                return if (chaine.favorite) Regard(chaine, null, true) else Regard(chaine, chaine.groupe)
+            }
             val garder = deLaListe(chaine) && (courant?.groupe == null || duGroupe(chaine))
-            return if (garder) courant?.groupe else chaine.groupe
+            return Regard(chaine, if (garder) courant?.groupe else chaine.groupe)
         }
         val ordre = compareByDescending<Chaine> { deLaListe(it) }.thenByDescending { deLaListe(it) && duGroupe(it) }
         return donnees
             .parNumero(numero)
             .sortedWith(ordre)
-            .map { Regard(it, groupePour(it)) }
+            .map { regardPour(it) }
     }
 
     /** Coupe image et son sans oublier la chaîne. Rien ne s'ouvre plus avant [continuer], même une demande en route. */
     fun suspendre() {
         suspendu = true
+        permis = null
         couper()
     }
 
@@ -166,7 +183,20 @@ class Zappeur(
         vision.value?.let { viser(it.regard) }
     }
 
+    /** Un bon code vient d'être saisi pour la chaîne à l'écran. */
+    fun autoriser(accord: Accord) {
+        permis = accord
+        reessayer()
+    }
+
+    /** Un verrou vient d'être posé : la chaîne à l'écran redemande le code. */
+    fun verifier() {
+        permis = null
+        reessayer()
+    }
+
     fun fermer() {
+        permis = null
         couper()
         vision.value = null
     }
@@ -211,7 +241,10 @@ class Zappeur(
         couper()
         val avant = vision.value
         val meme = regard.enVue().memeChaine(avant?.regard?.enVue())
-        if (!meme) choix.clear()
+        if (!meme) {
+            choix.clear()
+            permis = null
+        }
         vision.value = Vision(regard, format = avant?.format.takeIf { meme } ?: FormatImage.AJUSTE)
         if (suspendu) return
         ouverture =
@@ -268,17 +301,21 @@ class Zappeur(
 
     /** Ouvre la chaîne et attend qu'elle s'arrête. Nul si elle ne peut pas être ouverte du tout. */
     private suspend fun ouvrir(demande: Regard): Arret? {
-        val chaine = donnees.actuelle(demande.chaine)
-        val adresse = chaine?.let { donnees.adresse(it.id) }
-        if (chaine == null || adresse == null) {
-            changer(EtatLecture.Echec(if (chaine == null) CauseArret.ABSENTE else CauseArret.A_RESSAISIR))
+        val accord = permis
+        val chaine = donnees.actuelle(demande.chaine, accord)
+        if (chaine == null) {
+            changer(EtatLecture.Echec(CauseArret.ABSENTE))
             return null
         }
         val regard = demande.copy(chaine = chaine)
         val format = donnees.formatImage(chaine.id)
         vision.value = vision.value?.copy(regard = regard, format = format)
-        // Certaines listes ajoutent des options après « | », inconnues du lecteur.
-        return lire(regard, adresse.substringBefore('|'))
+        return when (val passage = donnees.passage(chaine.id, accord)) {
+            // Certaines listes ajoutent des options après « | », inconnues du lecteur.
+            is Passage.Libre -> lire(regard, passage.adresse.substringBefore('|'))
+            Passage.Verrouille -> null.also { changer(EtatLecture.Verrou) }
+            Passage.Illisible -> null.also { changer(EtatLecture.Echec(CauseArret.A_RESSAISIR)) }
+        }
     }
 
     private suspend fun lire(
@@ -351,6 +388,7 @@ class Zappeur(
 
     private suspend fun retrouver(vue: Vue): Regard? {
         val chaine = donnees.retrouver(vue.liste, vue.trace) ?: return null
-        return Regard(chaine, vue.groupe?.let { chaine.groupe })
+        if (vue.favoris && chaine.favorite) return Regard(chaine, null, true)
+        return Regard(chaine, chaine.groupe.takeIf { vue.favoris || vue.groupe != null })
     }
 }

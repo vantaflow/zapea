@@ -79,6 +79,8 @@ class RepereTest {
             assertFalse(it, redirectionPermise(publique, ip(it)))
             assertTrue(it, redirectionPermise(ip("192.168.1.2"), ip(it)))
         }
+        // Un nom qui répond à la fois sur internet et à la maison compte comme internet.
+        assertFalse(redirectionPermise(publique + ip("192.168.1.1"), ip("192.168.1.1")))
         assertTrue(redirectionPermise(publique, ip("198.51.100.7")))
         assertTrue(redirectionPermise(publique, ip("2001:db8::1")))
     }

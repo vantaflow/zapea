@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.essai.xtreamFabrique
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.secrets.Acces
+import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.essai.ReponseEssai
 import app.zapea.tv.listes.Bilan
 import kotlinx.coroutines.runBlocking
@@ -120,5 +121,24 @@ class CompteXtreamTest : EssaiListes() {
                     assertEquals(nom, 0, mauvais.demandes)
                 }
             }
+        }
+
+    @Test
+    fun unLienDeFournisseurDevientUnCompteSiLeCompteRepond() =
+        runBlocking {
+            val champs = listOf("username" to "moi+%26+toi", "password" to "c%40de%2F%C3%A9")
+            val suite = champs.joinToString("&") { (nom, valeur) -> "$nom=$valeur" }
+            val lien = Acces.M3u("http://localhost:${http.port}/get.php?$suite")
+            // Comme un vrai fournisseur : le lien est refusé, le compte marche.
+            reponses["/get.php"] = { ReponseEssai("884 Refus") }
+            verifierReussi(300, importateur.tester(lien))
+            verifierReussi(300, importateur.ajouter("Liste", lien))
+            assertEquals(TypeListe.XTREAM, donnees.listes().single().type)
+
+            // Sans compte derrière, le lien reste une liste M3U ordinaire.
+            reponses["/player_api.php"] = { ReponseEssai("404 Absent") }
+            reponses["/get.php"] = { texte("#EXTM3U\n#EXTINF:-1,A\nhttp://x.invalid/a\n") }
+            verifierReussi(1, importateur.ajouter("Autre", lien))
+            assertEquals(TypeListe.M3U, donnees.listes().last().type)
         }
 }

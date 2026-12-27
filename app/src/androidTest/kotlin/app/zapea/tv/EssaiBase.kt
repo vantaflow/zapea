@@ -6,6 +6,10 @@ import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.Enveloppe
 import app.zapea.tv.donnees.EnveloppeKeystore
 import app.zapea.tv.donnees.ouvrirBase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import java.security.KeyStore
@@ -30,6 +34,9 @@ abstract class EssaiBase {
         donnees.fermer()
         contexte.deleteDatabase(NOM)
     }
+
+    /** Une requête encore en route lèverait une erreur sur une base déjà fermée. */
+    protected fun finir(portee: CoroutineScope) = runBlocking { portee.coroutineContext.job.cancelAndJoin() }
 
     protected fun ouvrir(enveloppe: Enveloppe) {
         donnees = Donnees(ouvrirBase(contexte, NOM), enveloppe)

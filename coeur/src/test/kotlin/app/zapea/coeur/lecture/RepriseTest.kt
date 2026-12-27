@@ -63,7 +63,7 @@ class RepriseTest {
         val sansReponse = mapOf(1_000 to Panne.AUTRE, 2_001 to Panne.RESEAU, 3_001 to Panne.FORMAT)
         val suite = mapOf(4_003 to Panne.FORMAT, 5_001 to Panne.AUTRE, 6_004 to Panne.PROTEGE)
         (sansReponse + suite).forEach { (code, panne) -> assertEquals("$code", panne, panneLecture(code, null)) }
-        val refus = listOf(400, 401, 402, 403, 451).associateWith { Panne.REFUS }
+        val refus = listOf(400, 401, 402, 403, 451, 511, 884).associateWith { Panne.REFUS }
         val passagers = listOf(404, 408, 410, 416, 500, 502, 503, 509).associateWith { Panne.RESEAU }
         (refus + passagers + (429 to Panne.COMPLET)).forEach { (http, panne) ->
             assertEquals("$http", panne, panneLecture(2_004, http))

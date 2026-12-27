@@ -24,6 +24,7 @@ class Commandes(
     val derniereVue: () -> Unit,
     val numero: () -> Unit,
     val sonEtImage: () -> Unit,
+    val options: () -> Unit,
     val liste: () -> Unit,
 )
 
@@ -56,6 +57,7 @@ internal fun Bandeau(
                 Bouton(stringResource(R.string.numero), selection.de("numero"), action = commandes.numero)
                 Bouton(stringResource(R.string.son_et_image), selection.de("reglages"), action = commandes.sonEtImage)
                 Bouton(stringResource(R.string.chaines_titre), selection.de("liste"), action = commandes.liste)
+                Bouton(stringResource(R.string.options), selection.de("options"), action = commandes.options)
             }
         }
     }
@@ -103,7 +105,7 @@ internal fun Choix(
         regards.take(CHOIX_MAX).forEachIndexed { i, regard ->
             val chaine = regard.chaine
             val liste = listes.firstOrNull { it.id == chaine.liste }?.nom.orEmpty()
-            val texte = stringResource(R.string.choix_chaine, chaine.nom, chaine.groupe, liste)
+            val texte = stringResource(R.string.choix_chaine, chaine.titre(), chaine.groupe, liste)
             Bouton(texte, selection.de("choix-$i")) { choisir(regard) }
         }
     }

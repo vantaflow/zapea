@@ -16,4 +16,4 @@ fun estPrivee(adresse: InetAddress): Boolean {
 fun redirectionPermise(
     depart: List<InetAddress>,
     vers: List<InetAddress>,
-): Boolean = depart.any(::estPrivee) || vers.none(::estPrivee)
+): Boolean = (depart.isNotEmpty() && depart.all(::estPrivee)) || vers.none(::estPrivee)

@@ -93,7 +93,7 @@ class ImportTest : EssaiBase() {
             val deux = donnees.chaines(liste, 0, 2)
             deux.forEach { donnees.marquerFavori(it.id, true) }
             donnees.marquerFavori(deux[0].id, false)
-            assertEquals(listOf(deux[1]), donnees.favoris(liste))
+            assertEquals(listOf(deux[1].id), donnees.favoris(liste).map { it.id })
         }
 
     @Test

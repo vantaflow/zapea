@@ -5,11 +5,12 @@ import app.zapea.coeur.listes.Trace
 private const val LIGNES_PAR_VUE = 4
 private const val CHIFFRES_MAX = 5
 
-/** Chaîne regardée, et le groupe où elle l'a été ; [groupe] nul : toute la liste. */
+/** Chaîne regardée, et l'endroit où elle l'a été : favoris, groupe, ou toute la liste si [groupe] est nul. */
 data class Vue(
     val liste: Long,
     val groupe: String?,
     val trace: Trace,
+    val favoris: Boolean = false,
 ) {
     fun memeChaine(autre: Vue?) = autre != null && liste == autre.liste && trace == autre.trace
 }
@@ -26,7 +27,7 @@ data class Vues(
 
     fun enTexte(): String =
         listOfNotNull(derniere, avant).joinToString("\n") {
-            val groupe = if (it.groupe == null) "-" else "+${it.groupe}"
+            val groupe = if (it.favoris) "*" else it.groupe?.let { nom -> "+$nom" } ?: "-"
             "${it.liste}\n$groupe\n${it.trace.cle}\n${it.trace.empreinte}"
         }
 
@@ -41,7 +42,7 @@ data class Vues(
             val liste = lignes[0].toLongOrNull()
             if (liste == null || lignes.size != LIGNES_PAR_VUE) return null
             val groupe = if (lignes[1].startsWith("+")) lignes[1].drop(1) else null
-            return Vue(liste, groupe, Trace(lignes[2], lignes[3]))
+            return Vue(liste, groupe, Trace(lignes[2], lignes[3]), favoris = lignes[1] == "*")
         }
     }
 }

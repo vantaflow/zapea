@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,14 +62,17 @@ private const val PAGE = 100
 private const val PAGES_MAX = 5
 private const val REPOS_LOGO_MS = 150L
 
-/** Ligne de la première colonne : une liste entière ([groupe] nul), ou un de ses groupes. */
+/** Ligne de la première colonne : les favoris ([liste] nulle), une liste entière ([groupe] nul), ou un groupe. */
 data class Rayon(
-    val liste: Liste,
+    val liste: Liste?,
     val groupe: String?,
     val chaines: Int,
-)
+    val verrouille: Boolean = false,
+) {
+    val favoris: Boolean get() = liste == null
+}
 
-/** Ce qui suffit à retrouver sa place au retour d'un autre écran. */
+/** Ce qui suffit à retrouver sa place au retour d'un autre écran. [liste] à 0 : les favoris. */
 data class Place(
     val liste: Long,
     val groupe: String?,
@@ -91,9 +95,12 @@ class EtatChaines(
         private set
     private val pages = mutableStateMapOf<Int, List<Chaine>>()
 
+    /** Change quand les pages sont oubliées : une lecture commencée avant n'est plus bonne. */
+    private var version = 0
+
     val rayon: Rayon? get() = rayons.getOrNull(gauche.choisie)
     val choisie: Chaine? get() = chaine(droite.choisie)
-    val place: Place? get() = rayon?.let { Place(it.liste.id, it.groupe, droite.choisie) }
+    val place: Place? get() = rayon?.let { Place(it.liste?.id ?: 0, it.groupe, droite.choisie) }
 
     fun chaine(rang: Int): Chaine? = pages[rang / PAGE]?.getOrNull(rang % PAGE)
 
@@ -104,27 +111,45 @@ class EtatChaines(
     ) {
         val avant = choisie
         val voulue = place ?: souvenir
-        rayons =
+        val deListes =
             listes.filter { it.active }.flatMap { liste ->
                 val groupes = donnees.groupes(liste.id)
                 val toutes = Rayon(liste, null, groupes.sumOf { it.chaines })
-                listOf(toutes) + groupes.map { Rayon(liste, it.nom, it.chaines) }
+                listOf(toutes) + groupes.map { Rayon(liste, it.nom, it.chaines, it.verrouille) }
             }
-        val index = rayons.indexOfFirst { it.liste.id == voulue?.liste && it.groupe == voulue.groupe }
-        choisirRayon(maxOf(0, index))
-        val suivie = avant?.let { donnees.actuelle(it) }
-        val rang = if (suivie != null) donnees.rang(suivie, rayon?.groupe) else voulue?.rang ?: 0
+        val favoris = Rayon(null, null, donnees.nombreFavoris())
+        val ancien = gauche.choisie
+        rayons = if (deListes.isEmpty()) emptyList() else listOf(favoris) + deListes
+        val index = voulue?.let { indexDe(it.liste, it.groupe) } ?: -1
+        // Sans souvenir : les favoris s'il y en a, sinon la première liste. Groupe disparu : son voisin.
+        val depart = if (favoris.chaines > 0) 0 else 1
+        choisirRayon(
+            when {
+                index >= 0 -> index
+                voulue == null -> depart
+                else -> ancien
+            },
+        )
+        val suivie = avant?.let { donnees.actuelle(it) }?.takeIf { it.favorite || rayon?.favoris != true }
+        val rang = suivie?.let { rangDe(it) } ?: voulue?.rang ?: 0
         if (index >= 0) droite = droite.centrer(rang)
         dansChaines = dansChaines && droite.nombre > 0 || index >= 0 && droite.nombre > 0
         charger()
     }
 
+    private fun indexDe(
+        liste: Long,
+        groupe: String?,
+    ) = rayons.indexOfFirst { (it.liste?.id ?: 0) == liste && it.groupe == groupe }
+
+    private suspend fun rangDe(chaine: Chaine) = donnees.rang(chaine, rayon?.groupe, rayon?.favoris == true)
+
     /** Se place sur la chaîne regardée. */
     suspend fun montrer(regard: Regard) {
-        val index = rayons.indexOfFirst { it.liste.id == regard.chaine.liste && it.groupe == regard.groupe }
+        val index = indexDe(if (regard.favoris) 0 else regard.chaine.liste, regard.groupe)
         if (index < 0) return
         choisirRayon(index)
-        droite = droite.centrer(donnees.rang(regard.chaine, regard.groupe))
+        droite = droite.centrer(rangDe(regard.chaine))
         dansChaines = true
         charger()
     }
@@ -135,8 +160,16 @@ class EtatChaines(
         val voulues = (droite.visibles.first / PAGE)..(maxOf(droite.visibles.first, droite.visibles.last) / PAGE)
         for (page in voulues) {
             if (page in pages) continue
-            val lues = donnees.chaines(rayon.liste.id, page * PAGE, PAGE, rayon.groupe)
-            if (rayon != this.rayon) return
+            val depuis = page * PAGE
+            val demandee = version
+            val liste = rayon.liste
+            val lues =
+                if (liste == null) {
+                    donnees.pageFavoris(depuis, PAGE)
+                } else {
+                    donnees.chaines(liste.id, depuis, PAGE, rayon.groupe)
+                }
+            if (demandee != version) return
             pages[page] = lues
         }
         if (pages.size > PAGES_MAX) pages.keys.filter { it !in voulues }.forEach(pages::remove)
@@ -146,6 +179,7 @@ class EtatChaines(
         gauche = Fenetre(rayons.size, LIGNES_CHAINES).viser(index)
         droite = Fenetre(rayon?.chaines ?: 0, LIGNES_CHAINES)
         pages.clear()
+        version++
     }
 
     /** Faux quand le bord est atteint. */
@@ -180,6 +214,15 @@ class EtatChaines(
         droite = droite.viser(rang)
         dansChaines = true
     }
+
+    /** Ce que visent les actions ; nul sur « Favoris » ou sur une liste entière. */
+    fun cible(): Cible? {
+        if (dansChaines) return choisie?.let { Cible.UneChaine(it) }
+        val rayon = rayon
+        val liste = rayon?.liste
+        val groupe = rayon?.groupe
+        return if (liste == null || groupe == null) null else Cible.UnGroupe(liste.id, groupe, rayon.verrouille)
+    }
 }
 
 /** Groupes à gauche, chaînes à droite. Un seul élément reçoit les flèches, et seul ce qui est visible existe. */
@@ -189,10 +232,12 @@ fun GrilleChaines(
     logos: Logos,
     focus: FocusRequester,
     modifier: Modifier = Modifier,
+    agir: (Cible, clavier: Boolean) -> Unit,
     regarder: (Regard) -> Unit,
 ) {
     LaunchedEffect(etat.rayon, etat.droite.premiere) { etat.charger() }
-    val valider = { etat.choisie?.let { regarder(Regard(it, etat.rayon?.groupe)) } }
+    val valider = { etat.choisie?.let { regarder(Regard(it, etat.rayon?.groupe, etat.rayon?.favoris == true)) } }
+    val options = { clavier: Boolean -> etat.cible()?.let { agir(it, clavier) } }
     val annonce = etat.annonce()
     Row(
         modifier =
@@ -205,9 +250,11 @@ fun GrilleChaines(
                     when (touche.keyCode) {
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                             // Au relâchement : la même touche ne doit pas agir aussi dans l'écran suivant.
+                            if (appui && touche.repeatCount == 1) options(true)
                             if (!appui && !etat.entrer()) valider()
                             true
                         }
+                        KeyEvent.KEYCODE_MENU -> true.also { if (!appui) options(false) }
                         else -> appui && (etat.traiter(touche.keyCode) || touche.repeatCount > 0)
                     }
                 }.focusRequester(focus)
@@ -216,20 +263,33 @@ fun GrilleChaines(
                 .defilement { etat.deplacer(it) },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Colonne(etat.gauche, !etat.dansChaines, Modifier.weight(1f), "groupe", { etat.viserRayon(it) }) { index ->
+        val longGroupe: (Int) -> Unit = {
+            etat.viserRayon(it)
+            options(false)
+        }
+        Colonne(etat.gauche, !etat.dansChaines, Modifier.weight(1f), "groupe", etat::viserRayon, longGroupe) { index ->
             etat.rayons.getOrNull(index)?.let { Etiquette(it.titre(etat.rayons), Modifier.fillMaxWidth()) }
         }
         val clic: (Int) -> Unit = {
             etat.viserChaine(it)
             valider()
         }
-        Colonne(etat.droite, etat.dansChaines, Modifier.weight(2f), "chaine", clic) { rang ->
-            val chaine = etat.chaine(rang)
-            if (chaine == null) {
-                Etiquette("…")
-            } else {
-                Logo(chaine, logos)
-                Etiquette(chaine.titre(), Modifier.weight(1f))
+        val longChaine: (Int) -> Unit = {
+            etat.viserChaine(it)
+            options(false)
+        }
+        if (etat.droite.nombre == 0) {
+            val vide = if (etat.rayon?.favoris == true) R.string.favoris_vides else R.string.aucune_chaine
+            Texte(stringResource(vide), Modifier.weight(2f).testTag("colonne-vide"))
+        } else {
+            Colonne(etat.droite, etat.dansChaines, Modifier.weight(2f), "chaine", clic, longChaine) { rang ->
+                val chaine = etat.chaine(rang)
+                if (chaine == null) {
+                    Etiquette("…")
+                } else {
+                    Logo(chaine, logos)
+                    Etiquette(chaine.titre(), Modifier.weight(1f))
+                }
             }
         }
     }
@@ -255,18 +315,25 @@ private fun EtatChaines.annonce(): String {
 
 @Composable
 internal fun Rayon.titre(tous: List<Rayon>): String {
-    val seule = tous.all { it.liste.id == liste.id }
+    val seule = tous.mapNotNull { it.liste?.id }.distinct().size == 1
     val nom =
         when {
+            liste == null -> stringResource(R.string.groupe_favoris)
             groupe == null -> if (seule) stringResource(R.string.groupe_toutes) else liste.nom
             groupe.isEmpty() -> stringResource(R.string.groupe_sans_nom)
             else -> groupe
         }
-    return stringResource(R.string.groupe_nombre, nom, chaines)
+    val titre = stringResource(R.string.groupe_nombre, nom, chaines)
+    return if (verrouille) stringResource(R.string.groupe_verrouille, titre) else titre
 }
 
 @Composable
-internal fun Chaine.titre(): String = numero?.let { stringResource(R.string.chaine_numero, it, nom) } ?: nom
+internal fun Chaine.titre(): String {
+    // Avec le bon code, le vrai nom est là.
+    val lisible = if (verrouillee && nom.isEmpty()) stringResource(R.string.chaine_verrouillee) else nom
+    val titre = numero?.let { stringResource(R.string.chaine_numero, it, lisible) } ?: lisible
+    return if (favorite) stringResource(R.string.favori_marque, titre) else titre
+}
 
 @Composable
 private fun Colonne(
@@ -275,6 +342,7 @@ private fun Colonne(
     modifier: Modifier,
     nom: String,
     choisir: (Int) -> Unit,
+    appuyer: (Int) -> Unit,
     contenu: @Composable RowScope.(Int) -> Unit,
 ) {
     Column(modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -290,16 +358,38 @@ private fun Colonne(
                             .background(if (choisie) FondChoisi else FondBouton)
                             .border(3.dp, if (choisie && active) Accent else Color.Transparent, Forme)
                             .focusProperties { canFocus = false }
-                            .clickable { choisir(rang) }
+                            .combinedClickable(onLongClick = { appuyer(rang) }) { choisir(rang) }
                             .testTag(if (choisie) "$nom-choisi" else nom),
                     verticalAlignment = Alignment.CenterVertically,
-                ) { contenu(rang) }
+                ) {
+                    contenu(rang)
+                    // Pour une souris ou une télécommande sans appui long.
+                    if (choisie && active) Options { appuyer(rang) }
+                }
             }
         }
         // Les lignes gardent la même hauteur quand la liste est courte.
         val vides = fenetre.lignes - fenetre.visibles.count()
         if (vides > 0) Spacer(Modifier.weight(vides.toFloat()))
     }
+}
+
+@Composable
+private fun RowScope.Options(ouvrir: () -> Unit) {
+    val nom = stringResource(R.string.options)
+    Text(
+        "⋮",
+        modifier =
+            Modifier
+                .align(Alignment.CenterVertically)
+                .focusProperties { canFocus = false }
+                .clickable(onClick = ouvrir)
+                .padding(horizontal = 16.dp)
+                .semantics { contentDescription = nom }
+                .testTag("ligne-options"),
+        color = TexteClair,
+        fontSize = 22.sp,
+    )
 }
 
 @Composable

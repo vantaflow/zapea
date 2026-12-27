@@ -1,8 +1,6 @@
 package app.zapea.tv
 
 import android.view.KeyEvent
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
@@ -13,9 +11,6 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.essai.Constat
 import app.zapea.coeur.essai.Panne
-import app.zapea.coeur.listes.InfosListe
-import app.zapea.coeur.secrets.Acces
-import app.zapea.coeur.secrets.ChaineImportee
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,48 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-class EcranChainesTest : EssaiEcrans() {
-    /** « nom/groupe/numéro ». */
-    private fun ajouter(
-        nom: String,
-        vararg chaines: String,
-    ): Long =
-        runBlocking {
-            val liste = donnees.ajouterListe(nom, Acces.Fichier)
-            val lues =
-                chaines.asSequence().map {
-                    val (titre, groupe, numero) = it.split('/')
-                    ChaineImportee(titre, groupe, "m:|$titre", "r$titre", "a:$titre", numero.toIntOrNull())
-                }
-            donnees.importer(liste, lues) { InfosListe() }
-            liste
-        }
-
-    private fun commencer() {
-        runBlocking { donnees.regler("droits_acceptes", "oui") }
-        rouvrirEcrans()
-    }
-
-    private fun annonce(): String {
-        val noeud = regle.onNodeWithTag("chaines").fetchSemanticsNode()
-        val textes = noeud.config.getOrNull(SemanticsProperties.ContentDescription)
-        return textes.orEmpty().joinToString()
-    }
-
-    private fun attendreAnnonce(texte: String) =
-        try {
-            regle.waitUntil(20_000) { annonce().contains(texte) }
-        } catch (e: Throwable) {
-            throw AssertionError("attendu « $texte », lu « ${annonce()} »", e)
-        }
-
-    private fun attendreOuverte(adresse: String) =
-        try {
-            regle.waitUntil(20_000) { lecteur.ouvertes.lastOrNull() == adresse }
-        } catch (e: Throwable) {
-            throw AssertionError("attendu $adresse, ouvertes ${lecteur.ouvertes}", e)
-        }
-
+class EcranChainesTest : EssaiTele() {
     @Test
     fun lesFlechesVontDuGroupeALaChainePuisEnPleinEcran() {
         ajouter("Ma liste", "A/Info/1", "X/Sport/2", "B/Info/3")
@@ -99,6 +53,8 @@ class EcranChainesTest : EssaiEcrans() {
         regle.attendre("video").performClick()
         regle.cliquer("suivante")
         attendreOuverte("a:A")
+        // Le bandeau s'efface seul : un nouveau clic le rappelle.
+        regle.attendre("video").performClick()
         regle.cliquer("liste")
         regle.attendre("chaines").assertIsFocused()
     }

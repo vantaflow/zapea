@@ -54,7 +54,8 @@ class LectureTest {
 
     @Test
     fun `les chaines vues se relisent, un texte abime est ignore`() {
-        listOf(Vues(), Vues(vue("a")), Vues(vue("a", ""), vue("b", "+Info -"))).forEach {
+        val favori = vue("c").copy(favoris = true)
+        listOf(Vues(), Vues(vue("a")), Vues(vue("a", ""), vue("b", "+Info -")), Vues(favori, vue("a", "*"))).forEach {
             assertEquals(it, Vues.depuis(it.enTexte()))
         }
         listOf(null, "", "abc", "1\n-", "x\n-\na\nb").forEach { assertEquals(Vues(), Vues.depuis(it)) }

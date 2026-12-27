@@ -55,6 +55,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import app.zapea.coeur.lecture.FormatImage
 import app.zapea.coeur.lecture.Numero
+import app.zapea.coeur.listes.Genre
 import app.zapea.tv.R
 import app.zapea.tv.lecture.EtatLecture
 import app.zapea.tv.lecture.Regard
@@ -69,7 +70,10 @@ private const val AVIS_MS = 3_000L
 private val VALIDER =
     setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
-private enum class Mode { LISTE, VIDEO, COMMANDES, PAVE, CHOIX, SON_ET_IMAGE }
+private enum class Mode { LISTE, VIDEO, COMMANDES, PAVE, CHOIX, SON_ET_IMAGE, ACTIONS, CODE }
+
+/** Là, les chiffres ne sont pas un numéro de chaîne. */
+private val SANS_NUMERO = setOf(Mode.ACTIONS, Mode.CODE)
 
 private val GardePlace =
     listSaver<Place?, Any?>(
@@ -106,14 +110,24 @@ fun EcranTele(
     val listes = listes(services)
     val sousTitres by zappeur.sousTitres.collectAsState()
     val enLigne by services.enLigne.collectAsState()
+    val marquages by services.donnees.marquages.collectAsState()
     val enPanne = vision?.etat is EtatLecture.Echec
+    var cible by remember { mutableStateOf<Cible?>(null) }
+    var avantActions by remember { mutableStateOf(Mode.LISTE) }
+    // Appui long encore maintenu : il a ouvert les actions, il ne doit pas en choisir une.
+    var avaler by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) { onDispose { zappeur.fermer() } }
-    CouperEnArrierePlan(zappeur) { mode == Mode.LISTE }
-    LaunchedEffect(listes) {
+    CouperEnArrierePlan(zappeur) { mode == Mode.LISTE || (mode == Mode.ACTIONS && avantActions == Mode.LISTE) }
+    EnArrierePlan {
+        // Une saisie de code ne reste pas ouverte sans surveillance.
+        if (mode == Mode.CODE) mode = Mode.VIDEO
+        if (mode == Mode.ACTIONS) mode = avantActions
+    }
+    LaunchedEffect(listes, marquages) {
         if (listes == null) return@LaunchedEffect
         chaines.rafraichir(listes, souvenir)
-        if (reprendre && zappeur.reprendre()) mode = Mode.VIDEO
+        if (!pret && reprendre && zappeur.reprendre()) mode = Mode.VIDEO
         repris()
         pret = true
     }
@@ -122,7 +136,7 @@ fun EcranTele(
     val regarder: (Regard) -> Unit = { regard ->
         val courante = vision
         val dejaLa = courante?.regard?.chaine?.id == regard.chaine.id && courante.etat !is EtatLecture.Echec
-        if (!dejaLa) zappeur.regarder(regard.chaine, regard.groupe)
+        if (!dejaLa) zappeur.regarder(regard.chaine, regard.groupe, regard.favoris)
         mode = Mode.VIDEO
     }
     val montrerListe: () -> Unit = {
@@ -147,6 +161,27 @@ fun EcranTele(
             }
         }
     }
+    val agir: (Cible, Boolean) -> Unit = { visee, clavier ->
+        cible = visee
+        avantActions = mode
+        avaler = clavier
+        mode = Mode.ACTIONS
+    }
+    val actionFinie: (Genre?) -> Unit = { change ->
+        portee.launch {
+            mode = avantActions
+            val regardee = vision?.regard?.chaine
+            val suite = if (change == null || regardee == null) null else services.donnees.actuelle(regardee)
+            when {
+                change == null || regardee == null -> Unit
+                suite == null -> {
+                    zappeur.fermer()
+                    mode = Mode.LISTE
+                }
+                change == Genre.VERROU -> if (suite.verrouillee) zappeur.verifier() else zappeur.reessayer()
+            }
+        }
+    }
     // Chiffres d'une télécommande : validés seuls après un instant.
     LaunchedEffect(numero, mode) {
         if (numero == null || mode == Mode.PAVE) return@LaunchedEffect
@@ -160,7 +195,11 @@ fun EcranTele(
     }
     BackHandler(enabled = mode != Mode.LISTE) {
         numero = null
-        if (mode == Mode.VIDEO) montrerListe() else mode = Mode.VIDEO
+        when {
+            mode == Mode.VIDEO -> montrerListe()
+            mode == Mode.ACTIONS -> mode = avantActions
+            else -> mode = if (vision == null) Mode.LISTE else Mode.VIDEO
+        }
     }
 
     Box(
@@ -171,11 +210,13 @@ fun EcranTele(
                 gestes++
                 val touche = evenement.nativeKeyEvent.keyCode
                 val appui = evenement.type == KeyEventType.KeyDown
-                val chiffre = chiffre(touche)
+                val chiffre = chiffre(touche).takeIf { mode !in SANS_NUMERO }
                 val validee = numero != null && mode != Mode.PAVE && touche in VALIDER
                 if (chiffre != null && appui) numero = (numero ?: Numero()).ajouter(chiffre)
                 if (validee && !appui) chercher()
-                chiffre != null || validee
+                val avalee = avaler && touche in VALIDER
+                if (avalee && !appui) avaler = false
+                chiffre != null || validee || avalee
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -192,15 +233,27 @@ fun EcranTele(
                     derniereVue = zappeur::derniereVue,
                     numero = { mode = Mode.PAVE },
                     sonEtImage = { mode = Mode.SON_ET_IMAGE },
+                    options = { vision?.let { agir(Cible.UneChaine(it.regard.chaine), false) } },
                     liste = montrerListe,
                 )
             when (mode) {
-                Mode.LISTE -> Liste(chaines, services, listes.orEmpty().isNotEmpty(), enLigne, regarder, ouvrir)
+                Mode.LISTE ->
+                    Liste(chaines, services, listes.orEmpty().isNotEmpty(), enLigne, agir, regarder, ouvrir)
+                Mode.ACTIONS -> cible?.let { PanneauActions(it, services, actionFinie) }
+                Mode.CODE ->
+                    Box(Modifier.background(FondVoile).padding(24.dp)) {
+                        DemanderCode(services.parental, { mode = Mode.VIDEO }) {
+                            zappeur.autoriser(it)
+                            mode = Mode.VIDEO
+                        }
+                    }
                 Mode.VIDEO ->
                     if (enPanne) {
                         EcranPanne(commandes, zappeur::reessayer)
                     } else {
-                        PleinEcran(vision, commandes) { mode = Mode.COMMANDES }
+                        PleinEcran(vision, commandes) {
+                            mode = if (vision?.etat == EtatLecture.Verrou) Mode.CODE else Mode.COMMANDES
+                        }
                     }
                 Mode.SON_ET_IMAGE -> vision?.let { SonEtImage(it, zappeur::choisir, zappeur::changerFormat) }
                 Mode.COMMANDES -> BandeauCommandes(vision, commandes, gestes) { mode = Mode.VIDEO }
@@ -220,13 +273,6 @@ fun EcranTele(
         avis?.let { Avis(stringResource(R.string.numero_absent, it), "avis") }
     }
 }
-
-private fun chiffre(touche: Int): Int? =
-    when (touche) {
-        in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> touche - KeyEvent.KEYCODE_0
-        in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> touche - KeyEvent.KEYCODE_NUMPAD_0
-        else -> null
-    }
 
 @Composable
 private fun BoxScope.Avis(
@@ -268,6 +314,7 @@ private fun Liste(
     services: Services,
     avecListes: Boolean,
     enLigne: Boolean,
+    agir: (Cible, Boolean) -> Unit,
     regarder: (Regard) -> Unit,
     ouvrir: (Route) -> Unit,
 ) {
@@ -291,7 +338,7 @@ private fun Liste(
                 withFrameNanos { }
                 focus.requestFocus()
             }
-            GrilleChaines(chaines, services.logos, focus, Modifier.weight(1f).fillMaxWidth(), regarder)
+            GrilleChaines(chaines, services.logos, focus, Modifier.weight(1f).fillMaxWidth(), agir, regarder)
         }
     }
 }

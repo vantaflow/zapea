@@ -27,19 +27,22 @@ enum class FormatImage(
     }
 }
 
-/** Largeur et hauteur de l'image dans un écran donné. [ratio] nul ou négatif : inconnu, donc plein écran. */
+/** Largeur et hauteur de l'image dans un écran donné. [ratio] absurde ou inconnu : plein écran. */
 fun cadre(
     format: FormatImage,
     ratio: Float,
     largeur: Float,
     hauteur: Float,
 ): Pair<Float, Float> {
-    if (format == FormatImage.REMPLI || ratio <= 0f) return largeur to hauteur
+    if (format == FormatImage.REMPLI || ratio !in RATIOS) return largeur to hauteur
     val parLaLargeur = largeur to largeur / ratio
     val parLaHauteur = hauteur * ratio to hauteur
     val pleineLargeurTient = parLaLargeur.second <= hauteur
     return if (pleineLargeurTient == (format == FormatImage.AJUSTE)) parLaLargeur else parLaHauteur
 }
+
+/** Une vidéo fabriquée peut annoncer un rapport infini, ou qui n'est pas un nombre. */
+private val RATIOS = 0.1f..10f
 
 /** Rang, parmi [pistes], de celle choisie avant une reconnexion ; nul si elle n'existe plus. */
 fun retrouverPiste(

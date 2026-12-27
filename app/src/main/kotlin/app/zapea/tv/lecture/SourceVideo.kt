@@ -1,0 +1,164 @@
+package app.zapea.tv.lecture
+
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.BaseDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
+import app.zapea.coeur.listes.redirectionPermise
+import app.zapea.tv.BuildConfig
+import java.io.EOFException
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.URL
+
+private const val DELAI_MS = 8_000
+private const val REDIRECTIONS_MAX = 5
+private const val PARTIEL = 206
+private val REDIRECTIONS = setOf(301, 302, 303, 307, 308)
+internal val PROTOCOLES = setOf("http", "https")
+
+/**
+ * Une par chaîne ouverte. La première adresse donne l'origine : une chaîne d'internet ne peut ensuite
+ * envoyer la box vers la maison, ni par une redirection, ni par un morceau de vidéo.
+ */
+@OptIn(UnstableApi::class)
+internal class SourcesVideo(
+    adresse: String,
+    private val resoudre: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
+) : DataSource.Factory {
+    private val origine by lazy { resoudre(URL(adresse).host) }
+
+    override fun createDataSource(): DataSource = SourceVideo(::verifier)
+
+    private fun verifier(url: URL) {
+        if (url.protocol !in PROTOCOLES || url.host.isEmpty()) throw IOException("adresse refusée")
+        if (!redirectionPermise(origine, resoudre(url.host))) throw IOException("adresse de la maison refusée")
+    }
+}
+
+/** Lecture HTTP d'une vidéo : le lecteur fourni avec Media3 suit les redirections sans laisser les contrôler. */
+@OptIn(UnstableApi::class)
+private class SourceVideo(
+    private val verifier: (URL) -> Unit,
+) : BaseDataSource(true) {
+    private var connexion: HttpURLConnection? = null
+    private var flux: InputStream? = null
+    private var reste = C.LENGTH_UNSET.toLong()
+    private var ouverte = false
+
+    override fun open(demande: DataSpec): Long {
+        transferInitializing(demande)
+        val lien = suivre(demande)
+        connexion = lien
+        val code = lien.responseCode
+        if (code !in 200..299) {
+            val vide = ByteArray(0)
+            val entetes = lien.entetes()
+            throw HttpDataSource.InvalidResponseCodeException(code, lien.responseMessage, null, entetes, demande, vide)
+        }
+        val contenu = lien.inputStream
+        flux = contenu
+        // Un serveur qui ignore la position demandée renvoie tout depuis le début.
+        val aSauter = if (code == PARTIEL) 0 else demande.position
+        sauter(contenu, aSauter)
+        val annonce = lien.contentLengthLong
+        reste =
+            when {
+                demande.length != C.LENGTH_UNSET.toLong() -> demande.length
+                annonce >= 0 -> maxOf(0, annonce - aSauter)
+                else -> C.LENGTH_UNSET.toLong()
+            }
+        ouverte = true
+        transferStarted(demande)
+        return reste
+    }
+
+    private fun suivre(demande: DataSpec): HttpURLConnection {
+        var url = URL(demande.uri.toString())
+        repeat(REDIRECTIONS_MAX + 1) {
+            verifier(url)
+            val lien = url.openConnection() as HttpURLConnection
+            connexion = lien
+            preparer(lien, demande)
+            if (lien.responseCode !in REDIRECTIONS) return lien
+            val vers = lien.getHeaderField("Location") ?: throw IOException("redirection vide")
+            lien.disconnect()
+            url = URL(url, vers)
+        }
+        throw IOException("trop de redirections")
+    }
+
+    private fun preparer(
+        lien: HttpURLConnection,
+        demande: DataSpec,
+    ) {
+        lien.instanceFollowRedirects = false
+        lien.connectTimeout = DELAI_MS
+        lien.readTimeout = DELAI_MS
+        lien.useCaches = false
+        demande.httpRequestHeaders.forEach { (nom, valeur) -> lien.setRequestProperty(nom, valeur) }
+        // Sans cela, Android donnerait le modèle exact de la box.
+        lien.setRequestProperty("User-Agent", "Zapea/${BuildConfig.VERSION_NAME}")
+        lien.setRequestProperty("Accept-Encoding", "identity")
+        val longueur = demande.length
+        if (demande.position != 0L || longueur != C.LENGTH_UNSET.toLong()) {
+            val fin = if (longueur == C.LENGTH_UNSET.toLong()) "" else "${demande.position + longueur - 1}"
+            lien.setRequestProperty("Range", "bytes=${demande.position}-$fin")
+        }
+    }
+
+    private fun sauter(
+        contenu: InputStream,
+        nombre: Long,
+    ) {
+        val tampon = ByteArray(8 * 1024)
+        var manque = nombre
+        while (manque > 0) {
+            val lus = contenu.read(tampon, 0, minOf(manque, tampon.size.toLong()).toInt())
+            if (lus < 0) throw EOFException()
+            manque -= lus
+        }
+    }
+
+    override fun read(
+        tampon: ByteArray,
+        debut: Int,
+        longueur: Int,
+    ): Int {
+        if (longueur == 0) return 0
+        if (reste == 0L) return C.RESULT_END_OF_INPUT
+        val borne = if (reste < 0) longueur else minOf(longueur.toLong(), reste).toInt()
+        val lus = flux?.read(tampon, debut, borne) ?: -1
+        if (lus < 0) return C.RESULT_END_OF_INPUT
+        if (reste > 0) reste -= lus
+        bytesTransferred(lus)
+        return lus
+    }
+
+    /** Adresse finale : les morceaux d'une liste HLS se calculent à partir d'elle. */
+    override fun getUri(): Uri? = connexion?.let { Uri.parse(it.url.toString()) }
+
+    override fun getResponseHeaders(): Map<String, List<String>> = connexion?.entetes().orEmpty()
+
+    override fun close() {
+        connexion?.disconnect()
+        connexion = null
+        flux = null
+        if (ouverte) {
+            ouverte = false
+            transferEnded()
+        }
+    }
+}
+
+/** La ligne d'état y figure sans nom : elle n'est pas un en-tête. */
+private fun HttpURLConnection.entetes(): Map<String, List<String>> {
+    val recus: Map<String?, List<String>> = headerFields
+    return recus.entries.mapNotNull { (nom, valeurs) -> nom?.let { it to valeurs } }.toMap()
+}

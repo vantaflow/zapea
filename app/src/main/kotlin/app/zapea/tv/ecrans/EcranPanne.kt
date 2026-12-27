@@ -52,6 +52,7 @@ internal fun messageLecture(etat: EtatLecture): String =
             } else {
                 stringResource(R.string.lecture_essai, etat.numero, etat.sur)
             }
+        EtatLecture.Verrou -> stringResource(R.string.lecture_verrou)
         EtatLecture.HorsLigne -> stringResource(R.string.lecture_hors_ligne)
         else -> stringResource(R.string.lecture_attente)
     }

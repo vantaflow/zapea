@@ -28,6 +28,7 @@ import app.zapea.coeur.essai.nomCodec
 import app.zapea.tv.R
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.ecrans.Bouton
+import app.zapea.tv.ecrans.EnArrierePlan
 import app.zapea.tv.ecrans.Fond
 import app.zapea.tv.ecrans.Texte
 import app.zapea.tv.lecture.LecteurMedia3
@@ -117,6 +118,7 @@ private fun Suite(
     val lecteur = remember { LecteurMedia3(contexte) }
     BackHandler(onBack = quitter)
     DisposableEffect(Unit) { onDispose { lecteur.fermer() } }
+    EnArrierePlan(quitter)
     // Le moteur vidéo n'accepte que le fil principal.
     LaunchedEffect(cle) { withContext(Dispatchers.Main) { essayer(lecteur, surface) } }
     Box(Modifier.fillMaxSize().background(Fond)) {

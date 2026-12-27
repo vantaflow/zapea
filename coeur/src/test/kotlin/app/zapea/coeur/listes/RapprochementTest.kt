@@ -111,4 +111,18 @@ class RapprochementTest {
             assertNull(accesXtream(s, u, c))
         }
     }
+
+    @Test
+    fun `le compte se retrouve dans un lien de fournisseur`() {
+        fun lien(
+            nom: String,
+            code: String,
+        ) = "x.invalid:80/a/get.php?username=$nom&password=$code&type=m3u_plus#z"
+        val compte = compteDansLien(" http://${lien("m%26oi", "c+d")} ")!!
+        val lus = listOf(compte.serveur, compte.utilisateur, compte.motDePasse)
+        assertEquals(listOf("http://x.invalid:80/a", "m&oi", "c d"), lus)
+        assertEquals("%zz", compteDansLien(lien("a", "%zz"))!!.motDePasse)
+        val autres = listOf("", lien("a", "b").replace("get.php", "liste.m3u"), "x.invalid/get.php?username=a")
+        autres.forEach { assertNull(it, compteDansLien(it)) }
+    }
 }

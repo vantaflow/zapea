@@ -85,9 +85,10 @@ class GestionListesTest : EssaiListes() {
             reponses["/suivi"] = { texte(nouvelle) }
             verifierReussi(5, importateur.importer(liste))
             val chaines = donnees.chaines(liste, 0, 9)
-            assertEquals(listOf(chaines[4]), donnees.marquees(liste, Genre.FAVORI))
-            assertEquals(listOf(chaines[2]), donnees.marquees(liste, Genre.MASQUE))
-            // Le doublon d'une chaîne verrouillée l'est aussi.
+            // La chaîne masquée n'est plus montrée ; le doublon d'une chaîne verrouillée l'est aussi.
+            assertEquals(listOf("", "", "Un", "Un"), chaines.map { it.nom })
+            assertEquals(listOf(chaines[3]), donnees.marquees(liste, Genre.FAVORI))
+            assertEquals(listOf("Deux"), donnees.marquees(liste, Genre.MASQUE).map { it.nom })
             assertEquals(chaines.take(2), donnees.marquees(liste, Genre.VERROU))
             // Les autres listes gardent leurs marques.
             assertEquals(1, donnees.marquees(autre, Genre.FAVORI).size)
