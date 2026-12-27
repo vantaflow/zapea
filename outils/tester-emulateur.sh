@@ -2,6 +2,15 @@
 # Lancé dans l'émulateur en ligne : tests connectés, puis essai des APK signés s'ils sont là.
 set -euo pipefail
 exec > >(tee journal-emulateur.txt) 2>&1
+
+# En cas d'échec : la ligne exacte du test, et la fenêtre qui avait la main.
+diagnostic() {
+  echo "=== diagnostic"
+  find app/build/outputs/androidTest-results -name '*.xml' -exec grep -hE 'AssertionError|Exception|at app\.zapea' {} + | head -40 || true
+  adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mInTouchMode' || true
+}
+trap diagnostic ERR
+
 ./gradlew :app:connectedDebugAndroidTest
 if [ -d signes ]; then
   python3 outils/essai_apk.py signes/zapea-version-1.apk signes/zapea-version-2.apk
