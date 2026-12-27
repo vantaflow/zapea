@@ -74,6 +74,22 @@ class ServeurEssaiTest {
     }
 
     @Test
+    fun `des clients muets n'empechent pas la fermeture`() {
+        val muets = List(20) { Socket("127.0.0.1", serveur.port) }
+        serveur.close()
+        muets.forEach {
+            it.soTimeout = 3_000
+            assertEquals(-1, runCatching { it.getInputStream().read() }.getOrDefault(-1))
+            it.close()
+        }
+    }
+
+    @Test
+    fun `les parametres de l'adresse sont ignores`() {
+        assertEquals(200, ouvrir("/essais/h264.ts?username=a&password=b").responseCode)
+    }
+
+    @Test
     fun `le serveur n'ecoute que sur la box`() {
         assertTrue(serveur.adresseLocale.isLoopbackAddress)
     }

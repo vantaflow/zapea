@@ -114,6 +114,13 @@ class LectureTest {
     }
 
     @Test
+    fun uneAdresseDUnGenreInconnuEstJugeeSansArreterLApplication() {
+        val adresses = listOf("rtsp://localhost:1/direct", "http://localhost:1/direct.mpd", "nimporte quoi")
+        val resultats = runBlocking(Dispatchers.Main) { essayerChaines(adresses, LecteurMedia3(activite), surface) }
+        resultats.forEach { assertFalse(it.toString(), it.jugement.verdict == Verdict.LU) }
+    }
+
+    @Test
     fun uneChaineEssayeeNeLaisseAucuneTrace() {
         val code = "faux-code-${System.nanoTime()}"
         val bonne = serveurs.adresses(Essai.AAC).single() + "?username=quelquun&password=$code"
@@ -121,6 +128,7 @@ class LectureTest {
         val resultats =
             runBlocking(Dispatchers.Main) { essayerChaines(listOf(bonne, morte), LecteurMedia3(activite), surface) }
 
+        assertEquals(Jugement(Verdict.LU), resultats[0].jugement)
         assertEquals(Jugement(Verdict.PAS_DE_REPONSE, Cause.RESEAU), resultats[1].jugement)
         assertFalse(resultats.toString().contains(code))
         listOfNotNull(activite.dataDir, activite.externalCacheDir).forEach { dossier ->

@@ -73,7 +73,12 @@ fun EcranGuideEssai(quitter: () -> Unit) {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().keepScreenOn().background(Fond).padding(horizontal = 48.dp, vertical = 27.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .keepScreenOn()
+                .background(Fond)
+                .padding(horizontal = 48.dp, vertical = 27.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Texte(etat.annonce(), taille = 16)

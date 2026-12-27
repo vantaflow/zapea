@@ -14,7 +14,7 @@ def manifeste(attributs='', enfants='', racine='', sauvegarde='false'):
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
     <uses-feature android:name="android.software.leanback" android:required="false"/>
     <application android:allowBackup="{sauvegarde}" android:fullBackupContent="@ref/1"
-        android:dataExtractionRules="@ref/2" android:banner="@ref/3" {attributs}>
+        android:dataExtractionRules="@ref/2" android:banner="@ref/3" android:networkSecurityConfig="@ref/4" {attributs}>
       <activity android:name="app.zapea.tv.MainActivity" android:exported="true">
         <intent-filter>{ENTREE.format("LEANBACK_LAUNCHER")}</intent-filter>
         <intent-filter>{ENTREE.format("LAUNCHER")}</intent-filter>
@@ -105,6 +105,10 @@ class Reseau(unittest.TestCase):
                 self.assertTrue(self.controler(self.LOCAL.replace('localhost', domaine)))
         self.assertTrue(self.controler(self.LOCAL.replace('includeSubdomains="false"', 'includeSubdomains="true"')))
         self.assertTrue(self.controler('<base-config><trust-anchors><certificates src="@raw/essai_ac"/></trust-anchors></base-config>'))
+
+    def test_bloc_imbrique_refuse(self):
+        autre = '<domain-config><domain includeSubdomains="false">exemple.org</domain></domain-config>'
+        self.assertTrue(self.controler(self.LOCAL.replace('<trust-anchors>', autre + '<trust-anchors>')))
 
     def test_reglage_de_debogage_et_epingles_ignorees_refuses(self):
         self.assertTrue(self.controler(self.BASE + '<debug-overrides/>'))

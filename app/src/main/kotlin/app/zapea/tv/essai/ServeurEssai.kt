@@ -12,16 +12,24 @@ import java.security.KeyFactory
 import java.security.KeyStore
 import java.security.cert.CertificateFactory
 import java.security.spec.PKCS8EncodedKeySpec
-import java.util.concurrent.Executors
+import java.util.Timer
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import kotlin.concurrent.schedule
 import kotlin.concurrent.thread
 
 private const val DELAI_MS = 5_000
+private const val DUREE_MAX_MS = 60_000L
 private const val LIGNE_MAX = 4_096
 private const val LIGNES_MAX = 64
 private const val CLIENTS_MAX = 4
+private const val ATTENTE_MAX = 8
 
 /**
  * Petit serveur des vidéos d'essai, dans l'application et pour elle seule : il n'écoute que sur la box.
@@ -35,7 +43,10 @@ class ServeurEssai(
     private val boucle = InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
     private val ecoute: ServerSocket =
         tls?.serverSocketFactory?.createServerSocket(0, CLIENTS_MAX, boucle) ?: ServerSocket(0, CLIENTS_MAX, boucle)
-    private val clients = Executors.newFixedThreadPool(CLIENTS_MAX)
+    private val clients =
+        ThreadPoolExecutor(CLIENTS_MAX, CLIENTS_MAX, 0, TimeUnit.SECONDS, ArrayBlockingQueue(ATTENTE_MAX))
+    private val ouverts = ConcurrentHashMap.newKeySet<Socket>()
+    private val minuterie = Timer(true)
     private val recues = AtomicInteger()
 
     val port: Int get() = ecoute.localPort
@@ -47,10 +58,7 @@ class ServeurEssai(
     init {
         thread(isDaemon = true, name = "serveur-essai") {
             try {
-                while (true) {
-                    val client = ecoute.accept()
-                    clients.execute { servir(client) }
-                }
+                while (true) accueillir(ecoute.accept())
             } catch (_: IOException) {
                 // Fermeture demandée.
             }
@@ -60,6 +68,27 @@ class ServeurEssai(
     override fun close() {
         ecoute.close()
         clients.shutdownNow()
+        minuterie.cancel()
+        ouverts.forEach { it.close() }
+    }
+
+    /** Un client trop lent est coupé, un client de trop est refusé : aucun ne peut occuper le serveur. */
+    private fun accueillir(client: Socket) {
+        ouverts += client
+        try {
+            clients.execute { servir(client) }
+            minuterie.schedule(DUREE_MAX_MS) { client.close() }
+        } catch (_: RejectedExecutionException) {
+            abandonner(client)
+        } catch (_: IllegalStateException) {
+            // Minuterie arrêtée : le serveur se ferme.
+            abandonner(client)
+        }
+    }
+
+    private fun abandonner(client: Socket) {
+        ouverts -= client
+        client.close()
     }
 
     private fun servir(client: Socket) {
@@ -70,6 +99,8 @@ class ServeurEssai(
             }
         } catch (_: IOException) {
             // Client parti, trop lent, ou certificat refusé par le lecteur.
+        } finally {
+            ouverts -= client
         }
     }
 
@@ -82,7 +113,7 @@ class ServeurEssai(
         val enTetes = generateSequence { entree.ligne() }.take(LIGNES_MAX).takeWhile { it.isNotEmpty() }.toList()
         val mots = demande.split(' ')
         if (mots.size != 3 || mots[0] != "GET") return sortie.entete("400 Bad Request")
-        val chemin = mots[1]
+        val chemin = mots[1].substringBefore('?')
         val nom = chemin.substringAfterLast('/')
         val fichier = lire(nom)
         when {

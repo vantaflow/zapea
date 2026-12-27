@@ -19,8 +19,9 @@ import app.zapea.coeur.essai.Constat
 import app.zapea.coeur.essai.Panne
 import app.zapea.coeur.essai.Piste
 import app.zapea.coeur.essai.TypePiste
+import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateException
-import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
 
 @OptIn(UnstableApi::class)
 class LecteurMedia3(
@@ -43,18 +44,24 @@ class LecteurMedia3(
         fermer()
         constat = Constat()
         val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
-        moteur =
+        val nouveau =
             ExoPlayer
                 .Builder(contexte, fabrique)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+                // Aucune mesure de lecture transmise au système.
+                .setUsePlatformDiagnostics(false)
                 .build()
-                .apply {
-                    addListener(Ecoute(sousTitres))
-                    setVideoSurfaceView(surface)
-                    setMediaItem(MediaItem.fromUri(adresse))
-                    playWhenReady = true
-                    prepare()
-                }
+        moteur = nouveau
+        nouveau.addListener(Ecoute(sousTitres))
+        nouveau.setVideoSurfaceView(surface)
+        nouveau.playWhenReady = true
+        try {
+            nouveau.setMediaItem(MediaItem.fromUri(adresse))
+            nouveau.prepare()
+        } catch (_: IllegalStateException) {
+            // Genre d'adresse que le lecteur ne connaît pas, par exemple RTSP ou DASH.
+            constat = Constat(panne = Panne.FORMAT)
+        }
     }
 
     override fun constat(): Constat = constat.copy(positionMs = moteur?.currentPosition ?: 0)
@@ -105,12 +112,15 @@ private fun Tracks.Group.piste(): Piste? {
 
 private fun PlaybackException.panne(): Panne =
     when {
-        generateSequence<Throwable>(cause) { it.cause }.any { it is SSLException || it is CertificateException } ->
-            Panne.CERTIFICAT
+        generateSequence<Throwable>(cause) { it.cause }.any { it.certificatRefuse() } -> Panne.CERTIFICAT
         errorCode in PlaybackException.ERROR_CODE_IO_UNSPECIFIED until ERREURS_FORMAT.first -> Panne.RESEAU
         errorCode in ERREURS_FORMAT -> Panne.FORMAT
         else -> Panne.AUTRE
     }
+
+/** Une liaison chiffrée seulement coupée est une panne de réseau, pas un certificat refusé. */
+private fun Throwable.certificatRefuse() =
+    this is CertificateException || this is CertPathValidatorException || this is SSLPeerUnverifiedException
 
 /** Conteneur illisible (3000) et décodeur (4000), avant le son (5000). */
 private val ERREURS_FORMAT = 3_000 until 5_000

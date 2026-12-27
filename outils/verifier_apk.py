@@ -60,7 +60,7 @@ def controler_manifeste(texte):
         erreurs.append('sauvegarde automatique non désactivée')
     if application.get(A + 'debuggable') == 'true':
         erreurs.append('version de débogage')
-    erreurs += [f'attribut absent : {a}' for a in ('fullBackupContent', 'dataExtractionRules', 'banner')
+    erreurs += [f'attribut absent : {a}' for a in ('fullBackupContent', 'dataExtractionRules', 'banner', 'networkSecurityConfig')
                 if not application.get(A + a)]
     composants = [e.get(A + 'name') for t in ('activity', 'activity-alias', 'service', 'receiver', 'provider')
                   for e in application.iter(t)]
@@ -92,6 +92,8 @@ def controler_reseau(texte):
     erreurs = []
     if racine.find('.//debug-overrides') is not None:
         erreurs.append('réglage réseau de débogage')
+    if racine.find('.//domain-config//domain-config') is not None:
+        erreurs.append('bloc réseau imbriqué')
     for bloc in racine:
         domaines = bloc.findall('domain')
         local = (bloc.tag == 'domain-config' and bool(domaines)

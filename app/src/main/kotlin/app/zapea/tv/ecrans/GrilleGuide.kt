@@ -255,7 +255,8 @@ private fun Modifier.molette(etat: EtatGuide): Modifier =
                 val evenement = awaitPointerEvent()
                 if (evenement.type != PointerEventType.Scroll) continue
                 evenement.changes.forEach { it.consume() }
-                val crans = evenement.changes.first().scrollDelta.y
+                val pointeur = evenement.changes.first()
+                val crans = pointeur.scrollDelta.y
                 if (crans != 0f) etat.deplacer(if (crans > 0) Sens.BAS else Sens.HAUT)
             }
         }
