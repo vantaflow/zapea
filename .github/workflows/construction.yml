@@ -1,7 +1,7 @@
 name: construction
 on:
   push:
-    branches-ignore: ['rapports-ci*']
+    branches-ignore: ['rapports-ci*', 'preparation*']
     tags: ['apk-*']
 permissions:
   contents: read
@@ -50,6 +50,8 @@ jobs:
           exec > >(tee "$RUNNER_TEMP/journal.txt") 2>&1
           python3 -m unittest discover -s outils/tests
           bash outils/tests/test_creer_cle.sh
+          bash outils/tests/test_fabriquer_certificats.sh
+          bash outils/fabriquer_certificats.sh app/src/main
           python3 outils/verifier_fige.py
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             python3 outils/verifier_version.py version.properties --etiquette "$GITHUB_REF_NAME"
@@ -76,7 +78,8 @@ jobs:
             cp app/build/outputs/apk/release/app-release-unsigned.apk "$f"
             "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$f" > "$RUNNER_TEMP/manifeste.xml"
             python3 outils/verifier_apk.py "$RUNNER_TEMP/manifeste.xml" "$RUNNER_TEMP/dependances.txt" \
-              app/src/main/res/xml/regles_extraction.xml app/src/main/res/xml/regles_sauvegarde.xml
+              app/src/main/res/xml/regles_extraction.xml app/src/main/res/xml/regles_sauvegarde.xml \
+              app/src/main/res/xml/securite_reseau.xml
             codes+=("$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-code "$f")")
           done
           python3 outils/verifier_version.py version.properties --codes "${codes[@]}"
@@ -175,6 +178,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Certificats d'essai, propres à cette fabrication
+        run: bash outils/fabriquer_certificats.sh app/src/main
       - name: Tests sur l'émulateur
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:

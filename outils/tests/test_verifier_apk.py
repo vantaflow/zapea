@@ -38,6 +38,11 @@ class Manifeste(unittest.TestCase):
         m = manifeste(racine='<uses-permission-sdk-23 android:name="com.google.android.gms.permission.AD_ID"/>')
         self.assertIn('AD_ID', ' '.join(v.controler_manifeste(m)))
 
+    def test_internet_accepte_mais_pas_la_position(self):
+        permission = '<uses-permission android:name="android.permission.{}"/>'
+        self.assertEqual(v.controler_manifeste(manifeste(racine=permission.format('INTERNET'))), [])
+        self.assertTrue(v.controler_manifeste(manifeste(racine=permission.format('ACCESS_FINE_LOCATION'))))
+
     def test_composant_inconnu_refuse(self):
         m = manifeste(enfants='<service android:name="com.suivi.Envoi"/>')
         self.assertIn('com.suivi.Envoi', ' '.join(v.controler_manifeste(m)))
@@ -77,6 +82,33 @@ class Regles(unittest.TestCase):
     def test_inclusion_refusee(self):
         r = f'<full-backup-content>{exclusions()}<include domain="file" path="a"/></full-backup-content>'
         self.assertTrue(v.controler_regles(r, ['full-backup-content']))
+
+
+class Reseau(unittest.TestCase):
+    BASE = '<base-config cleartextTrafficPermitted="true"/>'
+    LOCAL = ('<domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">localhost</domain>'
+             '<trust-anchors><certificates src="@raw/essai_ac"/></trust-anchors></domain-config>')
+
+    def controler(self, contenu):
+        return v.controler_reseau(f'<network-security-config>{contenu}</network-security-config>')
+
+    def test_autorite_d_essai_limitee_a_la_box_acceptee(self):
+        self.assertEqual(self.controler(self.BASE + self.LOCAL), [])
+        self.assertEqual(self.controler(self.BASE), [])
+
+    def test_certificats_ajoutes_par_l_utilisateur_refuses(self):
+        self.assertTrue(self.controler('<base-config><trust-anchors><certificates src="user"/></trust-anchors></base-config>'))
+
+    def test_autorite_d_essai_ailleurs_refusee(self):
+        for domaine in ('exemple.org', 'localhost.exemple.org'):
+            with self.subTest(domaine):
+                self.assertTrue(self.controler(self.LOCAL.replace('localhost', domaine)))
+        self.assertTrue(self.controler(self.LOCAL.replace('includeSubdomains="false"', 'includeSubdomains="true"')))
+        self.assertTrue(self.controler('<base-config><trust-anchors><certificates src="@raw/essai_ac"/></trust-anchors></base-config>'))
+
+    def test_reglage_de_debogage_et_epingles_ignorees_refuses(self):
+        self.assertTrue(self.controler(self.BASE + '<debug-overrides/>'))
+        self.assertTrue(self.controler(self.LOCAL.replace('src=', 'overridePins="true" src=')))
 
 
 class Dependances(unittest.TestCase):

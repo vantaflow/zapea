@@ -1,0 +1,64 @@
+# Temporaire : fabrique les vidéos d'essai et relève les empreintes des bibliothèques.
+name: preparation
+on:
+  push:
+    branches: [preparation]
+permissions:
+  contents: read
+jobs:
+  fabriquer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Vidéos d'essai
+        run: |
+          set -euo pipefail
+          command -v ffmpeg >/dev/null || { sudo apt-get update -q; sudo apt-get install -qy ffmpeg; }
+          mkdir -p sortie
+          bash outils/fabriquer_essais.sh sortie/essais | tee sortie/essais.sha256
+          ffmpeg -version | head -1
+          du -ch sortie/essais/*
+      - name: Empreintes des bibliothèques
+        run: |
+          bash outils/fabriquer_certificats.sh app/src/main
+          ./gradlew --write-verification-metadata sha256 ktlintCheck :coeur:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :app:assembleDebugAndroidTest
+          ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath > sortie/dependances.txt
+          cp gradle/verification-metadata.xml sortie/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: preparation
+          path: sortie/
+          retention-days: 1
+  deposer:
+    needs: fabriquer
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: preparation
+          path: sortie
+      - env:
+          JETON: ${{ github.token }}
+          RESULTAT: ${{ needs.fabriquer.result }}
+        run: |
+          set -euo pipefail
+          cd sortie
+          echo "$RESULTAT" > resultat.txt
+          git init -q -b rapports-ci-preparation
+          git config user.name zapea-construction
+          git config user.email construction@invalid
+          git add -A
+          git commit -qm "Préparation de $GITHUB_SHA"
+          git push -qf "https://x-access-token:$JETON@github.com/$GITHUB_REPOSITORY" rapports-ci-preparation

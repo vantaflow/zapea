@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Contrôle l'APK par liste permise : ni achat, ni publicité, ni suivi, ni sauvegarde automatique.
 
-Usage : verifier_apk.py MANIFESTE DEPENDANCES REGLES_EXTRACTION REGLES_SAUVEGARDE
+Usage : verifier_apk.py MANIFESTE DEPENDANCES REGLES_EXTRACTION REGLES_SAUVEGARDE RESEAU
 MANIFESTE vient de l'APK lui-même (apkanalyzer manifest print), DEPENDANCES de
 « gradlew :app:dependencies --configuration releaseRuntimeClasspath ».
 """
@@ -13,8 +13,13 @@ from pathlib import Path
 A = '{http://schemas.android.com/apk/res/android}'
 PAQUET = 'app.zapea.tv'
 MATERIEL_FACULTATIF = ('android.hardware.touchscreen', 'android.software.leanback')
-# Ajoutée par androidx.core pour son propre usage.
-AUTORISATIONS = {f'{PAQUET}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
+AUTORISATIONS = {
+    'android.permission.INTERNET',
+    # Ajoutée par Media3, pour attendre le retour du réseau.
+    'android.permission.ACCESS_NETWORK_STATE',
+    # Ajoutée par androidx.core pour son propre usage.
+    f'{PAQUET}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION',
+}
 COMPOSANTS = {
     f'{PAQUET}.MainActivity',
     'androidx.startup.InitializationProvider',
@@ -28,7 +33,7 @@ GROUPES = {
         'activity', 'annotation', 'arch.core', 'autofill', 'collection', 'compose',
         'compose.animation', 'compose.foundation', 'compose.material', 'compose.runtime',
         'compose.ui', 'concurrent', 'core', 'customview', 'emoji2', 'graphics',
-        'interpolator', 'lifecycle', 'navigationevent', 'profileinstaller', 'savedstate',
+        'interpolator', 'lifecycle', 'media3', 'navigationevent', 'profileinstaller', 'savedstate',
         'startup', 'tracing', 'tv', 'versionedparcelable')),
 }
 MODULES = {'com.google.guava:listenablefuture'}
@@ -75,6 +80,24 @@ def controler_regles(texte, sections):
     return erreurs
 
 
+def controler_reseau(texte):
+    """HTTP en clair est voulu (D-13) ; l'autorité d'essai ne vaut que pour la box elle-même."""
+    racine = ET.fromstring(texte)
+    erreurs = []
+    if racine.find('.//debug-overrides') is not None:
+        erreurs.append('réglage réseau de débogage')
+    for bloc in racine:
+        domaines = bloc.findall('domain')
+        local = (bloc.tag == 'domain-config' and bool(domaines)
+                 and all(d.text == 'localhost' and d.get('includeSubdomains') == 'false' for d in domaines))
+        for c in bloc.iter('certificates'):
+            if c.get('overridePins') == 'true':
+                erreurs.append('épingles de certificat ignorées')
+            if c.get('src') != 'system' and not (local and c.get('src') == '@raw/essai_ac'):
+                erreurs.append(f'autorité non permise : {c.get("src")}')
+    return erreurs
+
+
 def controler_dependances(texte):
     erreurs = []
     trouvees = 0
@@ -92,13 +115,13 @@ def controler_dependances(texte):
 
 
 def main(chemins):
-    if len(chemins) != 4:
+    if len(chemins) != 5:
         print(__doc__, file=sys.stderr)
         return 2
-    manifeste, dependances, extraction, sauvegarde = (Path(c).read_text(encoding='utf-8') for c in chemins)
+    manifeste, dependances, extraction, sauvegarde, reseau = (Path(c).read_text(encoding='utf-8') for c in chemins)
     erreurs = (controler_manifeste(manifeste) + controler_dependances(dependances)
                + controler_regles(extraction, ['cloud-backup', 'device-transfer'])
-               + controler_regles(sauvegarde, ['full-backup-content']))
+               + controler_regles(sauvegarde, ['full-backup-content']) + controler_reseau(reseau))
     print('\n'.join(erreurs) or 'APK conforme : aucun achat, publicité ni suivi, sauvegarde automatique exclue')
     return 1 if erreurs else 0
 

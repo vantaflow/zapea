@@ -14,3 +14,7 @@ __pycache__/
 *.pem
 *mot-de-passe*
 *.base64
+
+# Certificats d’essai, refaits à chaque construction
+app/src/main/res/raw/essai_ac.pem
+app/src/main/assets/certificats/

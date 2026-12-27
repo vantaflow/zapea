@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Beaucoup de fournisseurs n'offrent que HTTP. L'autorité d'essai ne vaut que pour la box elle-même. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <trust-anchors>
+            <certificates src="@raw/essai_ac" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

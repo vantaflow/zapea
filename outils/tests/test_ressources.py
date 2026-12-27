@@ -34,9 +34,13 @@ class Ressources(unittest.TestCase):
         self.assertEqual(v.controler_regles(lire('regles_extraction.xml'), ['cloud-backup', 'device-transfer']), [])
         self.assertEqual(v.controler_regles(lire('regles_sauvegarde.xml'), ['full-backup-content']), [])
 
-    def test_aucune_autorisation_dans_le_manifeste(self):
+    def test_seul_internet_est_demande(self):
         racine = ET.parse(RACINE / 'app/src/main/AndroidManifest.xml').getroot()
-        self.assertEqual([e.tag for e in racine if e.tag.startswith('uses-permission')], [])
+        nom = '{http://schemas.android.com/apk/res/android}name'
+        self.assertEqual([e.get(nom) for e in racine if e.tag.startswith('uses-permission')], ['android.permission.INTERNET'])
+
+    def test_reseau(self):
+        self.assertEqual(v.controler_reseau((RES / 'xml/securite_reseau.xml').read_text(encoding='utf-8')), [])
 
 
 if __name__ == '__main__':
