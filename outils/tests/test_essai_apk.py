@@ -26,7 +26,7 @@ class FauxAppareil:
                 raise e.Echec('INSTALL_FAILED_UPDATE_INCOMPATIBLE')
             self.version += 1
             self.choix, self.bas = None, 0
-            self.ecran = 'bienvenue' if self.version == 1 or self.oublie_droits else 'listes'
+            self.ecran = 'bienvenue' if self.version == 1 or self.oublie_droits else 'chaines'
             if self.version > 1 and self.perd_temoin:
                 self.temoin = 'ZZZ999'
         commande = ' '.join(args)
@@ -40,13 +40,16 @@ class FauxAppareil:
             elif self.ecran == 'essais' and self.bas:
                 self.choix = self.bas
         if 'BACK' in commande and self.ecran == 'ajouter':
-            self.ecran = 'listes'
+            self.ecran = 'chaines'
         if 'mouse tap' in commande and self.souris:
-            if self.ecran == 'listes':
+            if self.ecran == 'chaines':
+                self.ecran = 'listes'
+            elif self.ecran == 'listes':
                 self.ecran = 'essais'
             else:
                 self.choix = (int(args[-1]) - 20) // 100
-        autres = {'bienvenue': 'J’ai compris, ajouter une liste', 'ajouter': 'Compte Xtream', 'listes': 'Écran d’essai'}
+        autres = {'bienvenue': 'J’ai compris, ajouter une liste', 'ajouter': 'Compte Xtream',
+                  'chaines': 'Vos listes', 'listes': 'Écran d’essai'}
         if 'cat' in args and self.ecran in autres:
             return f'<hierarchy>{noeud(autres[self.ecran])}</hierarchy>'
         if 'cat' in args:

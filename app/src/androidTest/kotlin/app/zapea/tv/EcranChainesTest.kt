@@ -1,0 +1,204 @@
+package app.zapea.tv
+
+import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.zapea.coeur.listes.InfosListe
+import app.zapea.coeur.secrets.Acces
+import app.zapea.coeur.secrets.ChaineImportee
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class EcranChainesTest : EssaiEcrans() {
+    /** « nom/groupe/numéro ». */
+    private fun ajouter(
+        nom: String,
+        vararg chaines: String,
+    ): Long =
+        runBlocking {
+            val liste = donnees.ajouterListe(nom, Acces.Fichier)
+            val lues =
+                chaines.asSequence().map {
+                    val (titre, groupe, numero) = it.split('/')
+                    ChaineImportee(titre, groupe, "m:|$titre", "r$titre", "a:$titre", numero.toIntOrNull())
+                }
+            donnees.importer(liste, lues) { InfosListe() }
+            liste
+        }
+
+    private fun commencer() {
+        runBlocking { donnees.regler("droits_acceptes", "oui") }
+        rouvrirEcrans()
+    }
+
+    private fun annonce(): String {
+        val noeud = regle.onNodeWithTag("chaines").fetchSemanticsNode()
+        val textes = noeud.config.getOrNull(SemanticsProperties.ContentDescription)
+        return textes.orEmpty().joinToString()
+    }
+
+    private fun attendreAnnonce(texte: String) =
+        try {
+            regle.waitUntil(20_000) { annonce().contains(texte) }
+        } catch (e: Throwable) {
+            throw AssertionError("attendu « $texte », lu « ${annonce()} »", e)
+        }
+
+    private fun attendreOuverte(adresse: String) =
+        try {
+            regle.waitUntil(20_000) { lecteur.ouvertes.lastOrNull() == adresse }
+        } catch (e: Throwable) {
+            throw AssertionError("attendu $adresse, ouvertes ${lecteur.ouvertes}", e)
+        }
+
+    @Test
+    fun lesFlechesVontDuGroupeALaChainePuisEnPleinEcran() {
+        ajouter("Ma liste", "A/Info/1", "X/Sport/2", "B/Info/3")
+        commencer()
+        regle.attendre("chaines").assertIsFocused()
+        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
+        attendreAnnonce("Info (2)")
+        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
+        attendreAnnonce("B")
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        attendreOuverte("a:B")
+        regle.attendre("bandeau").assertIsDisplayed()
+        // Le groupe affiché guide le zapping, en boucle.
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        attendreOuverte("a:A")
+        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        attendreOuverte("a:B")
+        appuyer(KeyEvent.KEYCODE_DPAD_LEFT)
+        regle.attendre("chaines").assertIsFocused()
+        attendreAnnonce("B")
+        assertFalse(lecteur.doublee)
+    }
+
+    @Test
+    fun laSourisSuffit() {
+        ajouter("Ma liste", "A/Info/1", "B/Info/2")
+        commencer()
+        regle.attendre("chaine-choisi")
+        regle.onAllNodesWithTag("chaine").onFirst().performClick()
+        attendreOuverte("a:B")
+        regle.attendre("video").performClick()
+        regle.attendre("suivante").performClick()
+        attendreOuverte("a:A")
+        regle.attendre("liste").performClick()
+        regle.attendre("chaines").assertIsFocused()
+    }
+
+    @Test
+    fun dixMilleChainesNAffichentQueNeufLignes() {
+        ajouter("Grande", *Array(10_000) { "C$it/G/$it" })
+        commencer()
+        regle.attendre("chaines")
+        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        appuyer(KeyEvent.KEYCODE_PAGE_DOWN, fois = 30)
+        attendreAnnonce("C270")
+        assertEquals(8, regle.onAllNodesWithTag("chaine").fetchSemanticsNodes().size)
+        regle.onNodeWithTag("chaine-choisi").assertIsDisplayed()
+
+        // La place est retrouvée au retour d'un autre écran.
+        regle.attendre("vos-listes").performClick()
+        regle.attendre("essais")
+        appuyer(KeyEvent.KEYCODE_BACK)
+        regle.attendre("chaines")
+        attendreAnnonce("C270")
+    }
+
+    @Test
+    fun sansChaineLEcranProposeDAjouter() {
+        commencer()
+        regle.attendre("aucune-chaine")
+        regle.attendre("ajouter").assertIsFocused()
+        val liste = ajouter("Ma liste", "A/Info/1")
+        regle.attendre("chaines")
+        runBlocking { donnees.activer(liste, false) }
+        regle.attendre("aucune-chaine")
+        reseau.value = false
+        regle.attendre("hors-ligne")
+    }
+
+    @Test
+    fun unNumeroMeneASaChaineOuDemandeLaquelle() {
+        ajouter("Ma liste", "A/Info/1", "B/Info/12", "C/Sport/12")
+        commencer()
+        regle.attendre("chaines")
+        appuyer(KeyEvent.KEYCODE_1)
+        regle.attendre("numero-tape").assertTextContains("1")
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        attendreOuverte("a:A")
+
+        appuyer(KeyEvent.KEYCODE_1)
+        appuyer(KeyEvent.KEYCODE_2)
+        regle.attendre("choix-0").assertIsFocused()
+        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        attendreOuverte("a:C")
+
+        val ouvertes = lecteur.ouvertes.size
+        appuyer(KeyEvent.KEYCODE_9)
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        regle.attendre("avis").assertTextContains(regle.activity.getString(R.string.numero_absent, 9))
+        assertEquals(ouvertes, lecteur.ouvertes.size)
+    }
+
+    @Test
+    fun lePaveSertAuxTelecommandesSansChiffres() {
+        ajouter("Ma liste", "A/Info/1", "B/Info/20")
+        commencer()
+        regle.attendre("chaine-choisi").performClick()
+        attendreOuverte("a:A")
+        regle.attendre("video").performClick()
+        regle.attendre("numero").performClick()
+        listOf("chiffre-2", "chiffre-0", "valider").forEach { regle.attendre(it).performClick() }
+        attendreOuverte("a:B")
+    }
+
+    @Test
+    fun laDerniereChaineRevientALOuverture() {
+        ajouter("Ma liste", "A/Info/1", "B/Info/2")
+        commencer()
+        regle.attendre("chaine-choisi").performClick()
+        attendreOuverte("a:A")
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        attendreOuverte("a:B")
+        regle.waitUntil(20_000) { runBlocking { donnees.reglage("vues") }?.contains("m:|B") == true }
+        val avant = lecteur.ouvertes.size
+        rouvrirEcrans()
+        regle.attendre("video")
+        regle.waitUntil(20_000) { lecteur.ouvertes.size == avant + 1 }
+        assertEquals("a:B", lecteur.ouvertes.last())
+    }
+
+    @Test
+    fun uneChaineEnPanneLeDitEtLeZappingContinue() {
+        lecteur.enPanne = { it == "a:A" }
+        ajouter("Ma liste", "A/Info/1", "B/Info/2")
+        commencer()
+        regle.attendre("chaine-choisi").performClick()
+        attendreOuverte("a:A")
+        val muette = regle.activity.getString(R.string.lecture_muette)
+        regle.attendre("message-lecture").assertTextContains(muette)
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        attendreOuverte("a:B")
+        regle.waitForIdle()
+        regle.onNodeWithTag("message-lecture").assertDoesNotExist()
+        assertTrue(lecteur.fermetures >= 1)
+    }
+}

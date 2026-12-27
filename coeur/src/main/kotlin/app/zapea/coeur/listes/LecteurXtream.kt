@@ -22,11 +22,23 @@ class CompteXtream(
         "username=${URLEncoder.encode(acces.utilisateur, "UTF-8")}" +
             "&password=${URLEncoder.encode(acces.motDePasse, "UTF-8")}"
 
+    private val chemin = "${enChemin(acces.utilisateur)}/${enChemin(acces.motDePasse)}"
+
     val compte get() = "$serveur/player_api.php?$identifiants"
     val groupes get() = "$compte&action=get_live_categories"
     val chaines get() = "$compte&action=get_live_streams"
     val guide get() = "$serveur/xmltv.php?$identifiants"
+
+    /** Adresse de lecture en direct de la chaîne [cle], ou nul si ce n'est pas une chaîne de ce genre de compte. */
+    fun direct(cle: String): String? {
+        val numero = cle.removePrefix("x:")
+        if (numero == cle || !numero.matches(IDENTIFIANT)) return null
+        return "$serveur/live/$chemin/$numero.ts"
+    }
 }
+
+/** Dans un chemin, un espace s'écrit %20 : « + » y serait un vrai plus. */
+private fun enChemin(texte: String) = URLEncoder.encode(texte, "UTF-8").replace("+", "%20")
 
 /** Accepte ce qu'un fournisseur donne souvent : sans « http », avec une page ou une barre en trop. */
 private fun serveurDe(saisi: String): String {

@@ -51,12 +51,14 @@ class Telechargement(
     private val limite: Long = LIMITE_LISTE,
     private val delais: Delais = Delais(),
 ) {
+    /** [depuis] : adresse de la liste qui a donné [adresse]. Une liste d'internet ne peut pas viser la maison. */
     suspend fun <T> lire(
         adresse: String,
+        depuis: String? = null,
         utiliser: suspend (Recu) -> T,
     ): T =
         try {
-            withContext(Dispatchers.IO) { withTimeout(delais.totalMs) { suivre(adresse, utiliser) } }
+            withContext(Dispatchers.IO) { withTimeout(delais.totalMs) { suivre(adresse, depuis, utiliser) } }
         } catch (e: TimeoutCancellationException) {
             // Une annulation demandée par l'utilisateur, elle, continue son chemin.
             currentCoroutineContext().ensureActive()
@@ -66,14 +68,15 @@ class Telechargement(
 
     private suspend fun <T> suivre(
         depart: String,
+        depuis: String?,
         utiliser: suspend (Recu) -> T,
     ): T {
         val adresses = mutableListOf(depart.trim())
-        val origine by lazy { resoudre(adresses.first()) }
+        val origine by lazy { resoudre(depuis ?: adresses.first()) }
         while (true) {
             val connexion =
                 protege {
-                    if (adresses.size > 1) verifier(origine, adresses.last())
+                    if (adresses.size > 1 || depuis != null) verifier(origine, adresses.last())
                     ouvrir(adresses.last())
                 }
             val resultat =

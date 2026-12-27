@@ -8,7 +8,6 @@ import app.zapea.tv.essai.ReponseEssai
 import app.zapea.tv.listes.Bilan
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -50,7 +49,8 @@ class CompteXtreamTest : EssaiListes() {
             val une = donnees.chaines(liste, 0, 1).single()
             val lus = listOf(une.nom, une.groupe, une.numero, une.relecture, une.relectureJours)
             assertEquals(listOf("Chaîne 1", "Info", 1, "xtream", 7), lus)
-            assertNull(donnees.adresse(une.id))
+            val identifiants = listOf("moi%20%26%20toi", "c%40de%2F%C3%A9").joinToString("/")
+            assertEquals("http://localhost:${http.port}/live/$identifiants/1.ts", donnees.adresse(une.id))
             assertEquals("http://exemple.invalid/1.png", donnees.details(une.id)!!.logo)
             val guide = donnees.guide(liste)!!
             assertEquals("Europe/Paris", guide.fuseau)

@@ -2,9 +2,11 @@ package app.zapea.tv.donnees
 
 import android.database.SQLException
 import app.zapea.coeur.listes.CauseEchec
+import app.zapea.coeur.listes.CompteXtream
 import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.listes.Historique
 import app.zapea.coeur.listes.InfosListe
+import app.zapea.coeur.listes.Trace
 import app.zapea.coeur.listes.nettoyerNom
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
@@ -177,10 +179,56 @@ class Donnees(
         liste: Long,
         depuis: Int,
         nombre: Int,
-    ): List<Chaine> = requetes.chaines(liste, depuis, nombre)
+        groupe: String? = null,
+    ): List<Chaine> = requetes.chaines(liste, depuis, nombre, groupe)
 
+    suspend fun groupes(liste: Long): List<Groupe> = requetes.groupes(liste)
+
+    /** Place de la chaîne dans son groupe, ou dans toute la liste si [groupe] est nul. */
+    suspend fun rang(
+        chaine: Chaine,
+        groupe: String?,
+    ): Int = requetes.rang(chaine.liste, groupe, chaine.ordre)
+
+    /** Suivante ou précédente du groupe, en boucle. */
+    suspend fun voisine(
+        chaine: Chaine,
+        groupe: String?,
+        suivante: Boolean,
+    ): Chaine? =
+        if (suivante) {
+            requetes.apres(chaine.liste, groupe, chaine.ordre) ?: requetes.apres(chaine.liste, groupe, -1)
+        } else {
+            requetes.avant(chaine.liste, groupe, chaine.ordre) ?: requetes.avant(chaine.liste, groupe, Int.MAX_VALUE)
+        }
+
+    /** La même chaîne telle qu'elle est maintenant, même après une mise à jour de la liste. */
+    suspend fun actuelle(chaine: Chaine): Chaine? = requetes.visible(chaine.id) ?: retrouver(chaine.liste, chaine.trace)
+
+    /** Nul si la chaîne n'existe plus, ou si sa liste est supprimée ou désactivée. */
+    suspend fun retrouver(
+        liste: Long,
+        trace: Trace,
+    ): Chaine? = requetes.retrouver(liste, trace.cle, trace.empreinte)
+
+    suspend fun parNumero(numero: Int): List<Chaine> = requetes.parNumero(numero)
+
+    suspend fun auHasard(nombre: Int): List<Long> = requetes.auHasard(nombre)
+
+    /** Adresse de lecture, demandée au moment d'ouvrir. Celle d'un compte Xtream est construite, jamais enregistrée. */
     suspend fun adresse(chaine: Long): String? =
-        withContext(Dispatchers.IO) { requetes.adresse(chaine)?.let { coffre.lire()?.dechiffrer(ADRESSE, it) } }
+        withContext(Dispatchers.IO) {
+            val ligne = requetes.adresse(chaine)
+            val chiffre = coffre.lire()
+            when {
+                ligne == null || chiffre == null -> null
+                ligne.adresse != null -> chiffre.dechiffrer(ADRESSE, ligne.adresse)
+                else -> {
+                    val compte = requetes.liste(ligne.liste)?.let { chiffre.acces(it) } as? Acces.Xtream
+                    compte?.let { CompteXtream(it).direct(ligne.cle) }
+                }
+            }
+        }
 
     suspend fun details(chaine: Long): Details? =
         withContext(Dispatchers.IO) {

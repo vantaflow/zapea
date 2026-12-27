@@ -1,6 +1,7 @@
 package app.zapea.tv.lecture
 
 import android.content.Context
+import android.os.SystemClock
 import android.view.SurfaceView
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -8,6 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
@@ -30,6 +32,7 @@ class LecteurMedia3(
 ) : Lecteur {
     private var moteur: ExoPlayer? = null
     private var constat = Constat()
+    private var ouvertA = 0L
 
     init {
         // Le journal de Media3 peut contenir des adresses.
@@ -40,9 +43,11 @@ class LecteurMedia3(
         adresse: String,
         surface: SurfaceView,
         sousTitres: (String) -> Unit,
+        changement: (Constat) -> Unit,
     ) {
         fermer()
         constat = Constat()
+        ouvertA = SystemClock.elapsedRealtime()
         val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
         val nouveau =
             ExoPlayer
@@ -52,7 +57,7 @@ class LecteurMedia3(
                 .setUsePlatformDiagnostics(false)
                 .build()
         moteur = nouveau
-        nouveau.addListener(Ecoute(sousTitres))
+        nouveau.addListener(Ecoute(sousTitres, changement))
         nouveau.setVideoSurfaceView(surface)
         nouveau.playWhenReady = true
         try {
@@ -61,6 +66,7 @@ class LecteurMedia3(
         } catch (_: IllegalStateException) {
             // Genre d'adresse que le lecteur ne connaît pas, par exemple RTSP ou DASH.
             constat = Constat(panne = Panne.FORMAT)
+            changement(constat)
         }
     }
 
@@ -73,23 +79,38 @@ class LecteurMedia3(
 
     private inner class Ecoute(
         private val sousTitres: (String) -> Unit,
+        private val changement: (Constat) -> Unit,
     ) : Player.Listener {
+        private fun observer(nouveau: Constat) {
+            constat = nouveau
+            changement(nouveau)
+        }
+
         override fun onTracksChanged(tracks: Tracks) {
-            constat = constat.copy(pistes = tracks.groups.mapNotNull { it.piste() })
+            observer(constat.copy(pistes = tracks.groups.mapNotNull { it.piste() }))
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            observer(constat.copy(enLecture = isPlaying))
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            val hauteur = videoSize.height
+            if (hauteur > 0) observer(constat.copy(ratio = videoSize.width * videoSize.pixelWidthHeightRatio / hauteur))
         }
 
         override fun onRenderedFirstFrame() {
-            constat = constat.copy(imageAffichee = true)
+            observer(constat.copy(imageAffichee = true, imageMs = SystemClock.elapsedRealtime() - ouvertA))
         }
 
         override fun onCues(cueGroup: CueGroup) {
             val texte = cueGroup.cues.mapNotNull { it.text }.joinToString("\n")
             sousTitres(texte)
-            if (texte.isNotEmpty()) constat = constat.copy(texteAffiche = true)
+            if (texte.isNotEmpty()) observer(constat.copy(texteAffiche = true))
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            constat = constat.copy(panne = error.panne())
+            observer(constat.copy(panne = error.panne()))
             noter("Lecture : ${error.errorCodeName}", error)
         }
     }

@@ -1,5 +1,6 @@
 package app.zapea.tv.ecrans
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -21,9 +22,12 @@ import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.essai.EcranEssai
+import app.zapea.tv.lecture.Lecteur
 import app.zapea.tv.listes.Importateur
+import app.zapea.tv.listes.Logos
 import app.zapea.tv.listes.MisesAJour
 import app.zapea.tv.saisie.Telephone
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 private const val DROITS = "droits_acceptes"
@@ -34,9 +38,12 @@ class Services(
     val importateur: Importateur,
     val misesAJour: MisesAJour,
     val telephone: Telephone,
+    val logos: Logos,
+    val enLigne: StateFlow<Boolean>,
+    val lecteur: (Context) -> Lecteur,
 )
 
-enum class Ecran { LISTES, LISTE, AJOUTER, TELEPHONE, SAISIE, DROITS, ESSAIS }
+enum class Ecran { CHAINES, LISTES, LISTE, AJOUTER, TELEPHONE, SAISIE, DROITS, ESSAIS }
 
 /** [liste] à 0 : nouvelle liste. Ne contient jamais de secret : Android garde la pile hors de l'application. */
 data class Route(
@@ -65,7 +72,7 @@ fun AppZapea(
 ) {
     val donnees = services.donnees
     val portee = rememberCoroutineScope()
-    val pile = rememberSaveable(saver = GardePile) { listOf(Route(Ecran.LISTES)).toMutableStateList() }
+    val pile = rememberSaveable(saver = GardePile) { listOf(Route(Ecran.CHAINES)).toMutableStateList() }
     // Rien n'est montré avant de savoir : pas d'éclair de l'écran de bienvenue.
     var droits by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(Unit) { droits = donnees.reglage(DROITS) != null }
@@ -94,6 +101,8 @@ private fun Pile(
     val garde = rememberSaveableStateHolder()
     // Identifiants reçus du téléphone et à corriger : en mémoire seulement, jamais dans la route.
     var aCorriger by remember { mutableStateOf<Acces?>(null) }
+    // Une seule reprise par ouverture : revenir d'un autre écran ne relance rien.
+    var aReprendre by rememberSaveable { mutableStateOf(pile.size == 1) }
     val route = pile.last()
     val retour: () -> Unit = {
         if (pile.size > 1) garde.removeState(pile.removeAt(pile.lastIndex).enTexte())
@@ -103,7 +112,8 @@ private fun Pile(
     BackHandler(enabled = pile.size > 1, onBack = retour)
     garde.SaveableStateProvider(route.enTexte()) {
         when (route.ecran) {
-            Ecran.LISTES -> EcranListes(services, ouvrir)
+            Ecran.CHAINES -> EcranTele(services, aReprendre, repris = { aReprendre = false }, ouvrir = ouvrir)
+            Ecran.LISTES -> EcranListes(services, ouvrir, retour)
             Ecran.LISTE -> EcranListe(route.liste, services, ouvrir, retour)
             Ecran.AJOUTER -> EcranAjouter(ouvrir, retour)
             Ecran.TELEPHONE ->
@@ -134,7 +144,7 @@ private fun Pile(
                     fini = racine,
                 )
             Ecran.DROITS -> EcranDroits(retour)
-            Ecran.ESSAIS -> EcranEssai(temoin, retour)
+            Ecran.ESSAIS -> EcranEssai(temoin, services.donnees, retour)
         }
     }
 }

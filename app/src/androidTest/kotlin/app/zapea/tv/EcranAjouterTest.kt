@@ -54,6 +54,7 @@ class EcranAjouterTest : EssaiEcrans() {
         rouvrirEcrans()
         regle.attendre("ajouter")
         regle.onNodeWithTag("compris").assertDoesNotExist()
+        regle.allerAuxListes()
         regle.cliquer("droits")
         regle.onNodeWithText(droits).assertExists()
         appuyer(KeyEvent.KEYCODE_BACK)
@@ -78,7 +79,7 @@ class EcranAjouterTest : EssaiEcrans() {
 
         regle.attendre("enregistrer").assertIsFocused()
         appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
-        regle.attendre("ajouter")
+        regle.attendre("chaines")
         assertEquals(listOf(regle.activity.getString(R.string.nom_propose, 1)), nomsDesListes())
     }
 
@@ -98,7 +99,7 @@ class EcranAjouterTest : EssaiEcrans() {
         regle.onNodeWithText("FauxCode-visible", substring = true).assertDoesNotExist()
         saisir("nom", " Salon")
         regle.cliquer("enregistrer")
-        regle.attendre("ajouter")
+        regle.attendre("chaines")
         assertEquals(1, nomsDesListes().size)
         assertTrue(nomsDesListes().single().contains("Salon"))
     }
@@ -111,7 +112,7 @@ class EcranAjouterTest : EssaiEcrans() {
         allerALaSaisie(TypeListe.FICHIER)
         regle.cliquer("fichier")
         regle.cliquer("enregistrer")
-        regle.attendre("ajouter")
+        regle.attendre("chaines")
         assertEquals(1, nomsDesListes().size)
         fichier.delete()
     }

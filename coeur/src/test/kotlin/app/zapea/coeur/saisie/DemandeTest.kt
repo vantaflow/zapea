@@ -105,6 +105,7 @@ class DemandeTest {
             listOf(
                 Carte("p2p0", listOf(ip("192.168.49.1"))),
                 Carte("rmnet0", listOf(ip("10.1.1.1")), directe = true),
+                Carte("rmnet_data1", listOf(ip("10.1.1.2"))),
                 Carte("tun0", listOf(ip("10.8.0.2")), directe = true),
                 Carte("wlan0", listOf(ip("fe80::1"), ip("192.168.1.20"))),
                 Carte("br0", listOf(ip("172.16.0.5"))),

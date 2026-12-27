@@ -154,7 +154,7 @@ private fun Tableau(
 }
 
 @Composable
-private fun Jugement.enClair(): String =
+internal fun Jugement.enClair(): String =
     when (verdict) {
         Verdict.LU -> stringResource(R.string.verdict_lu)
         Verdict.A_REVOIR -> stringResource(R.string.verdict_a_revoir)

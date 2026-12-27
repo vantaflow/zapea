@@ -33,18 +33,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.zapea.tv.BuildConfig
 import app.zapea.tv.R
+import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.ecrans.Bouton
 import app.zapea.tv.ecrans.Fond
 import app.zapea.tv.ecrans.Texte
 
 const val NOMBRE_LIGNES = 30
 
-private enum class Ecran { ACCUEIL, FORMATS, GUIDE }
+private enum class Ecran { ACCUEIL, FORMATS, GUIDE, CHAINES, ZAPPING }
 
 /** Écran provisoire de S-01 : flèches, souris, fichiers et clé USB sur la vraie box. */
 @Composable
 fun EcranEssai(
     temoin: String,
+    donnees: Donnees,
     quitter: () -> Unit,
 ) {
     var ouvert by rememberSaveable { mutableStateOf(Ecran.ACCUEIL) }
@@ -56,6 +58,8 @@ fun EcranEssai(
         }
         Ecran.FORMATS -> EcranFormats(accueil)
         Ecran.GUIDE -> EcranGuideEssai(accueil)
+        Ecran.CHAINES -> EcranEssaiChaines(donnees, accueil)
+        Ecran.ZAPPING -> EcranEssaiZapping(accueil)
     }
 }
 
@@ -132,6 +136,8 @@ private fun BoutonsFichier(
         Bouton(stringResource(R.string.cle_usb), Modifier.testTag("cle")) { message = messageCle(clesUsb(contexte)) }
         Bouton(stringResource(R.string.essai_formats), Modifier.testTag("formats")) { ouvrir(Ecran.FORMATS) }
         Bouton(stringResource(R.string.essai_guide), Modifier.testTag("guide")) { ouvrir(Ecran.GUIDE) }
+        Bouton(stringResource(R.string.essai_chaines), Modifier.testTag("mes-chaines")) { ouvrir(Ecran.CHAINES) }
+        Bouton(stringResource(R.string.essai_zapping), Modifier.testTag("zapping")) { ouvrir(Ecran.ZAPPING) }
     }
     message?.let { Texte(stringResource(it.texte, *it.valeurs.toTypedArray())) }
 }

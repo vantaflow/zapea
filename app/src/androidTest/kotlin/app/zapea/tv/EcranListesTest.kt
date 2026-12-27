@@ -34,10 +34,7 @@ class EcranListesTest : EssaiEcrans() {
 
     private fun liste(id: Long) = runBlocking { donnees.listes().first { it.id == id } }
 
-    private fun allerAuxListes() {
-        regle.cliquer("compris")
-        regle.cliquer("retour")
-    }
+    private fun allerAuxListes() = regle.allerAuxListes()
 
     @Test
     fun uneListeSeRenommeSeDesactiveEtSeSupprimeSansToucherLesAutres() {

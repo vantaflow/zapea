@@ -46,6 +46,8 @@ import app.zapea.tv.R
 
 internal val Fond = Color(0xFF101820)
 internal val FondBouton = Color(0xFF22303C)
+internal val FondVoile = Color(0xE6101820)
+internal val FondChoisi = Color(0xFF3A4C5C)
 internal val Accent = Color(0xFFFFB454)
 internal val TexteClair = Color(0xFFF2F5F7)
 internal val Forme = RoundedCornerShape(8.dp)

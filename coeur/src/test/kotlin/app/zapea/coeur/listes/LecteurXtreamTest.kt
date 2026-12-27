@@ -91,6 +91,13 @@ class LecteurXtreamTest {
     }
 
     @Test
+    fun `l'adresse de lecture encode les identifiants comme un chemin`() {
+        val compte = CompteXtream(Acces.Xtream("tele.invalid:80/sous/", "a b&é", "c/d+"))
+        assertEquals("http://tele.invalid:80/sous/live/a%20b%26%C3%A9/c%2Fd%2B/12.ts", compte.direct("x:12"))
+        listOf("12", "m:|Une", "x:", "x:../a", "x:1 2").forEach { assertNull(it, compte.direct(it)) }
+    }
+
+    @Test
     fun `les groupes gardent leur nom`() {
         val info = "{\"category_id\":\"1\",\"category_name\":\"Info\"}"
         val texte = "[$info,{\"category_id\":2,\"category_name\":\"Sport\"},{}]"

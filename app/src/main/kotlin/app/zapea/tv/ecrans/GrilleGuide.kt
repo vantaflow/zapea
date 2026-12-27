@@ -56,7 +56,6 @@ import java.util.TimeZone
 private const val MINUTE = 60_000L
 private const val SANS_TEXTE = 5 * MINUTE
 private const val LARGEUR_CHOISIE = 6 * MINUTE
-private val FondChoisi = Color(0xFF3A4C5C)
 
 /** Position courante. Deux touches reçues dans la même image partent toujours de la dernière position. */
 @Stable

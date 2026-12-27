@@ -174,6 +174,10 @@ class ServeurTelephone(
                 refuser(e.etat)
             } catch (_: SocketTimeoutException) {
                 refuser(408)
+            } finally {
+                // Sinon, chaque connexion resterait en mémoire jusqu'à son échéance.
+                limite?.cancel()
+                minuterie.purge()
             }
         }
 
@@ -219,9 +223,13 @@ class ServeurTelephone(
             val acces = lireFormulaire(String(corps, Charsets.ISO_8859_1)) ?: throw Refus(422)
             exigerCode(demande, consommer = true)
             // La réponse d'abord : l'écran suivant ferme le serveur.
-            sortie.reponse(200)
-            client.shutdownOutput()
-            livrer(Envoi(acces))
+            try {
+                sortie.reponse(200)
+                client.shutdownOutput()
+            } finally {
+                // Le code est usé : la liste compte, même si le téléphone est déjà parti.
+                livrer(Envoi(acces))
+            }
         }
 
         private fun recevoirFichier(demande: Demande) {

@@ -1,0 +1,129 @@
+package app.zapea.tv.essai
+
+import android.view.SurfaceView
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import app.zapea.coeur.essai.TypePiste
+import app.zapea.coeur.essai.nomCodec
+import app.zapea.tv.R
+import app.zapea.tv.donnees.Donnees
+import app.zapea.tv.ecrans.Bouton
+import app.zapea.tv.ecrans.Fond
+import app.zapea.tv.ecrans.Texte
+import app.zapea.tv.lecture.LecteurMedia3
+import kotlinx.coroutines.delay
+
+private const val CHAINES = 8
+private const val OUVERTURES = 10
+private const val LIMITE_MS = 3_000L
+private const val PAUSE_MS = 200L
+private const val JAMAIS_MS = 99_999L
+
+/** Quelques chaînes prises au hasard, une par une. Seuls leurs formats s'affichent : ni nom, ni adresse. */
+@Composable
+fun EcranEssaiChaines(
+    donnees: Donnees,
+    quitter: () -> Unit,
+) {
+    var tirage by remember { mutableIntStateOf(0) }
+    val resultats = remember(tirage) { mutableStateListOf<ResultatChaine>() }
+    var fini by remember(tirage) { mutableStateOf(false) }
+    val essayer: suspend (LecteurMedia3, SurfaceView) -> Unit = { lecteur, surface ->
+        val adresses = donnees.auHasard(CHAINES).mapNotNull { donnees.adresse(it)?.substringBefore('|') }
+        essayerChaines(adresses, lecteur, surface) { resultats += it }
+        fini = true
+    }
+    Suite(R.string.essai_chaines, quitter, tirage, essayer) {
+        resultats.forEachIndexed { i, resultat ->
+            val texte = stringResource(R.string.essai_chaine, i + 1, resultat.enClair())
+            Texte(texte, Modifier.testTag("resultat"), taille = 16)
+        }
+        if (fini && resultats.isEmpty()) Texte(stringResource(R.string.essai_aucune), Modifier.testTag("aucune"))
+        if (fini) Bouton(stringResource(R.string.essai_autres), Modifier.testTag("autres")) { tirage++ }
+    }
+}
+
+@Composable
+private fun ResultatChaine.enClair(): String {
+    val formats =
+        pistes.filter { it.type != TypePiste.TEXTE }.map {
+            val codec = nomCodec(it.codec)
+            if (it.hauteur > 0) stringResource(R.string.essai_format_image, codec, it.largeur, it.hauteur) else codec
+        }
+    val delai = imageMs?.let { stringResource(R.string.essai_delai, it.toInt()) }
+    return (formats + listOfNotNull(delai, jugement.enClair())).joinToString()
+}
+
+/** Dix changements de chaîne mesurés, attente comprise : la preuve à photographier sur la box. */
+@Composable
+fun EcranEssaiZapping(quitter: () -> Unit) {
+    val contexte = LocalContext.current
+    val serveurs = remember { ServeursEssai(contexte) }
+    DisposableEffect(Unit) { onDispose { serveurs.close() } }
+    val durees = remember { mutableStateListOf<Long>() }
+    val essayer: suspend (LecteurMedia3, SurfaceView) -> Unit = { lecteur, surface ->
+        repeat(OUVERTURES) { i ->
+            delay(PAUSE_MS)
+            val essai = if (i % 2 == 0) Essai.H264 else Essai.AAC
+            val constat = observer(lecteur, surface, serveurs.adresses(essai).single(), essai.attendu) { true }
+            durees += PAUSE_MS + (constat.imageMs ?: JAMAIS_MS)
+        }
+    }
+    Suite(R.string.essai_zapping, quitter, Unit, essayer) {
+        durees.forEachIndexed { i, duree ->
+            Texte(stringResource(R.string.essai_chaine, i + 1, "$duree ms"), taille = 14)
+        }
+        if (durees.size == OUVERTURES) {
+            val rapides = durees.count { it <= LIMITE_MS }
+            val bilan = stringResource(R.string.essai_zapping_bilan, rapides, OUVERTURES)
+            Texte(bilan, Modifier.testTag("bilan"), taille = 24)
+        }
+    }
+}
+
+/** Vidéo derrière, résultats devant. */
+@Composable
+private fun Suite(
+    titre: Int,
+    quitter: () -> Unit,
+    cle: Any,
+    essayer: suspend (LecteurMedia3, SurfaceView) -> Unit,
+    contenu: @Composable () -> Unit,
+) {
+    val contexte = LocalContext.current
+    val surface = remember { SurfaceView(contexte) }
+    val lecteur = remember { LecteurMedia3(contexte) }
+    BackHandler(onBack = quitter)
+    DisposableEffect(Unit) { onDispose { lecteur.fermer() } }
+    LaunchedEffect(cle) { essayer(lecteur, surface) }
+    Box(Modifier.fillMaxSize().background(Fond)) {
+        AndroidView(factory = { surface }, modifier = Modifier.fillMaxSize())
+        Column(
+            modifier = Modifier.background(Fond).padding(horizontal = 48.dp, vertical = 27.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Texte(stringResource(titre), taille = 24)
+            contenu()
+        }
+    }
+}

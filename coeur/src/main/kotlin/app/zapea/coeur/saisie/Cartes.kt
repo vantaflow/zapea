@@ -14,10 +14,13 @@ class Carte(
 /** Du plus au moins probable : câble, wifi, autres, puis wifi direct. */
 private val ORDRE = listOf("eth", "wlan", "", "p2p")
 
+/** Réseau de l'opérateur, que certains appareils ne déclarent pas comme point à point. */
+private val MOBILES = listOf("rmnet", "ccmni", "pdp")
+
 /** Adresses du réseau de la maison seulement : ni publiques, ni mobiles, ni VPN. */
 fun adressesLocales(cartes: List<Carte>): List<InetAddress> =
     cartes
-        .filter { it.active && !it.directe }
+        .filter { carte -> carte.active && !carte.directe && MOBILES.none { carte.nom.startsWith(it) } }
         .sortedBy { carte -> rang(carte.nom) }
         .flatMap { it.adresses }
         .filter { estLocale(it) }

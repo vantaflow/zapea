@@ -1,5 +1,6 @@
 package app.zapea.tv
 
+import android.content.Context
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import androidx.activity.ComponentActivity
@@ -22,6 +23,8 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import app.zapea.tv.ecrans.AppZapea
 import app.zapea.tv.ecrans.Services
+import app.zapea.tv.lecture.Lecteur
+import app.zapea.tv.listes.Logos
 import app.zapea.tv.listes.MisesAJour
 import app.zapea.tv.saisie.PageTelephone
 import app.zapea.tv.saisie.Telephone
@@ -30,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -44,6 +48,12 @@ abstract class EssaiEcrans : EssaiListes() {
     protected val claviers = mutableListOf<EditorInfo>()
     protected lateinit var services: Services
     protected lateinit var misesAJour: MisesAJour
+    protected val reseau = MutableStateFlow(true)
+    protected val lecteur = FauxLecteur()
+
+    /** Nul : [lecteur] répond à la place d'une vraie vidéo. */
+    protected open fun vraiLecteur(contexte: Context): Lecteur? = null
+
     protected var maintenant = System.currentTimeMillis()
 
     /** Réponse du faux sélecteur de fichiers. */
@@ -54,7 +64,9 @@ abstract class EssaiEcrans : EssaiListes() {
     @Before
     fun afficher() {
         misesAJour = MisesAJour(donnees, importateur, portee) { maintenant }
-        services = Services(donnees, importateur, misesAJour, telephone())
+        val logos = Logos(donnees)
+        services =
+            Services(donnees, importateur, misesAJour, telephone(), logos, reseau) { vraiLecteur(it) ?: lecteur }
         regle.setContent { key(ouverture) { Factices { AppZapea(services, "TEMOIN") } } }
     }
 

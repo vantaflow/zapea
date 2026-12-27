@@ -32,7 +32,35 @@ data class Constat(
     val texteAffiche: Boolean = false,
     val positionMs: Long = 0,
     val panne: Panne? = null,
-)
+    val enLecture: Boolean = false,
+    /** Temps entre l'ouverture et la première image. */
+    val imageMs: Long? = null,
+    /** Largeur sur hauteur de l'image, ou 0 si elle est inconnue. */
+    val ratio: Float = 0f,
+) {
+    /** Quelque chose sort vraiment : une image, ou le son d'une radio. */
+    val commencee: Boolean
+        get() {
+            val sansImage = pistes.none { it.type == TypePiste.IMAGE }
+            val avecSon = pistes.any { it.type == TypePiste.SON && it.lisible }
+            return imageAffichee || (enLecture && sansImage && avecSon)
+        }
+}
+
+private val NOMS_CODECS =
+    mapOf(
+        "avc" to "H.264",
+        "hevc" to "HEVC",
+        "mpeg2" to "MPEG-2",
+        "mp4a-latm" to "AAC",
+        "mpeg-L2" to "MP2",
+        "mpeg" to "MP3",
+        "ac3" to "AC-3",
+        "eac3" to "E-AC-3",
+    )
+
+/** Nom courant d'un format, tel qu'on le lit sur une boîte ou un site. */
+fun nomCodec(codec: String): String = NOMS_CODECS[codec] ?: codec
 
 data class Jugement(
     val verdict: Verdict,

@@ -60,7 +60,7 @@ class LigneListe(
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("liste", "generation", "ordre")],
+    indices = [Index("liste", "generation", "ordre", "groupe")],
 )
 class LigneChaine(
     @PrimaryKey(autoGenerate = true) val id: Long,
@@ -116,6 +116,23 @@ data class Chaine(
     /** Façon de revoir les programmes passés, ou nul. */
     val relecture: String?,
     @ColumnInfo(name = "relecture_jours") val relectureJours: Int,
+    val ordre: Int,
+    val cle: String,
+    val empreinte: String,
+) {
+    val trace: Trace get() = Trace(cle, empreinte)
+}
+
+data class Groupe(
+    val nom: String,
+    val chaines: Int,
+)
+
+/** De quoi retrouver l'adresse d'une chaîne : la sienne, ou le compte de sa liste. */
+class LigneAdresse(
+    val liste: Long,
+    val cle: String,
+    val adresse: ByteArray?,
 )
 
 /** Ce qui sert à la lecture et au guide, encore chiffré. */
@@ -126,9 +143,14 @@ class LigneDetails(
 )
 
 private const val MEME_CHAINE = "m.liste = c.liste AND m.cle = c.cle AND m.empreinte = c.empreinte"
-private const val VISIBLES =
-    "SELECT c.id, c.liste, c.nom, c.groupe, c.numero, c.relecture, c.relecture_jours FROM chaine c " +
-        "JOIN liste l ON l.id = c.liste AND l.generation = c.generation WHERE c.liste = :liste"
+private const val COLONNES =
+    "SELECT c.id, c.liste, c.nom, c.groupe, c.numero, c.relecture, c.relecture_jours, c.ordre, c.cle, c.empreinte "
+
+/** Seul endroit qui dit quelles chaînes se montrent. */
+private const val MONTREES =
+    "FROM chaine c JOIN liste l ON l.id = c.liste AND l.generation = c.generation WHERE l.generation > 0"
+private const val VISIBLES = "$COLONNES $MONTREES AND c.liste = :liste"
+private const val DU_GROUPE = "AND (:groupe IS NULL OR c.groupe = :groupe)"
 
 @Dao
 interface Requetes {
@@ -251,18 +273,66 @@ interface Requetes {
     @Query("SELECT COUNT(*) FROM chaine WHERE liste = :liste")
     suspend fun compter(liste: Long): Int
 
-    @Query("$VISIBLES ORDER BY c.ordre LIMIT :nombre OFFSET :depuis")
+    @Query("$VISIBLES $DU_GROUPE ORDER BY c.ordre LIMIT :nombre OFFSET :depuis")
     suspend fun chaines(
         liste: Long,
         depuis: Int,
         nombre: Int,
+        groupe: String?,
     ): List<Chaine>
+
+    /** Dans l'ordre où la liste les présente. */
+    @Query(
+        "SELECT c.groupe AS nom, COUNT(*) AS chaines $MONTREES AND c.liste = :liste " +
+            "GROUP BY c.groupe ORDER BY MIN(c.ordre)",
+    )
+    suspend fun groupes(liste: Long): List<Groupe>
+
+    @Query("SELECT COUNT(*) $MONTREES AND c.liste = :liste $DU_GROUPE AND c.ordre < :ordre")
+    suspend fun rang(
+        liste: Long,
+        groupe: String?,
+        ordre: Int,
+    ): Int
+
+    @Query("$VISIBLES $DU_GROUPE AND c.ordre > :ordre ORDER BY c.ordre LIMIT 1")
+    suspend fun apres(
+        liste: Long,
+        groupe: String?,
+        ordre: Int,
+    ): Chaine?
+
+    @Query("$VISIBLES $DU_GROUPE AND c.ordre < :ordre ORDER BY c.ordre DESC LIMIT 1")
+    suspend fun avant(
+        liste: Long,
+        groupe: String?,
+        ordre: Int,
+    ): Chaine?
+
+    @Query("$COLONNES $MONTREES AND c.id = :id")
+    suspend fun visible(id: Long): Chaine?
+
+    @Query(
+        "$VISIBLES AND l.active = 1 AND (c.cle = :cle OR (:empreinte != '' AND c.empreinte = :empreinte)) " +
+            "ORDER BY (c.cle = :cle) + (c.empreinte = :empreinte) DESC, (c.cle = :cle) DESC, c.ordre LIMIT 1",
+    )
+    suspend fun retrouver(
+        liste: Long,
+        cle: String,
+        empreinte: String,
+    ): Chaine?
+
+    @Query("$COLONNES $MONTREES AND l.active = 1 AND c.numero = :numero ORDER BY c.liste, c.ordre LIMIT 50")
+    suspend fun parNumero(numero: Int): List<Chaine>
+
+    @Query("SELECT c.id $MONTREES AND l.active = 1 ORDER BY RANDOM() LIMIT :nombre")
+    suspend fun auHasard(nombre: Int): List<Long>
 
     @Query("SELECT logo, tvg, relecture_source FROM chaine WHERE id = :chaine")
     suspend fun details(chaine: Long): LigneDetails?
 
-    @Query("SELECT adresse FROM chaine WHERE id = :chaine")
-    suspend fun adresse(chaine: Long): ByteArray?
+    @Query("SELECT liste, cle, adresse FROM chaine WHERE id = :chaine")
+    suspend fun adresse(chaine: Long): LigneAdresse?
 
     @Query("$VISIBLES AND EXISTS (SELECT 1 FROM marque m WHERE m.genre = :genre AND $MEME_CHAINE) ORDER BY c.ordre")
     suspend fun marquees(

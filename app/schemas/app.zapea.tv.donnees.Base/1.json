@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "751d3741a15c771ba248f46179e81095",
+    "identityHash": "320aaf52a56ba28bfea01014d9073315",
     "entities": [
       {
         "tableName": "coffre",
@@ -211,15 +211,16 @@
         },
         "indices": [
           {
-            "name": "index_chaine_liste_generation_ordre",
+            "name": "index_chaine_liste_generation_ordre_groupe",
             "unique": false,
             "columnNames": [
               "liste",
               "generation",
-              "ordre"
+              "ordre",
+              "groupe"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_chaine_liste_generation_ordre` ON `${TABLE_NAME}` (`liste`, `generation`, `ordre`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_chaine_liste_generation_ordre_groupe` ON `${TABLE_NAME}` (`liste`, `generation`, `ordre`, `groupe`)"
           }
         ],
         "foreignKeys": [
@@ -315,7 +316,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '751d3741a15c771ba248f46179e81095')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '320aaf52a56ba28bfea01014d9073315')"
     ]
   }
 }

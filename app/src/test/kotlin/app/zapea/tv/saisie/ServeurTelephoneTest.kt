@@ -98,6 +98,34 @@ class ServeurTelephoneTest {
         assertTrue(ferme())
     }
 
+    /** Selon l'instant de la coupure, l'envoi n'est pas arrivé et le code sert encore, ou la liste est livrée. */
+    @Test
+    fun `un telephone parti avant la reponse ne laisse pas un code mort`() {
+        val adresse = InetAddress.getByName("127.0.0.1")
+        val corps = "type=M3U&adresse=x.invalid"
+        repeat(40) { essai ->
+            ServeurTelephone(adresse, CODE, { 0L }, page, limites).use { autre ->
+                val lieu = autre.url.removePrefix("http://").removeSuffix("/")
+                val enTetes = "HTTP/1.1\r\nHost: $lieu\r\nX-Code: $CODE\r\nContent-Length:"
+                val type = "Content-Type: application/x-www-form-urlencoded\r\n"
+                Socket(adresse, lieu.substringAfter(':').toInt()).use {
+                    it.setSoLinger(true, 0)
+                    it.getOutputStream().write("POST /liste $enTetes ${corps.length}\r\n$type\r\n$corps".toByteArray())
+                    TimeUnit.MICROSECONDS.sleep(essai * 25L)
+                }
+                Thread.sleep(100)
+                val reponse =
+                    runCatching {
+                        Socket(adresse, lieu.substringAfter(':').toInt()).use {
+                            it.getOutputStream().write("POST /code $enTetes 0\r\n\r\n".toByteArray())
+                            etat(it.getInputStream().readBytes().decodeToString())
+                        }
+                    }.getOrNull()
+                assertTrue("essai $essai : $reponse", autre.etat.value is EtatServeur.Recu || reponse == "200")
+            }
+        }
+    }
+
     @Test
     fun `un gros fichier passe au fil de l'eau et attend son traitement`() {
         val taille = 60_000_000

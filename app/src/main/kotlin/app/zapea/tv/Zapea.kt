@@ -7,7 +7,10 @@ import app.zapea.tv.donnees.EnveloppeKeystore
 import app.zapea.tv.donnees.Journal
 import app.zapea.tv.donnees.ouvrirBase
 import app.zapea.tv.ecrans.Services
+import app.zapea.tv.lecture.LecteurMedia3
+import app.zapea.tv.lecture.suivreReseau
 import app.zapea.tv.listes.Importateur
+import app.zapea.tv.listes.Logos
 import app.zapea.tv.listes.MisesAJour
 import app.zapea.tv.listes.Telechargement
 import app.zapea.tv.listes.programmerMisesAJour
@@ -34,7 +37,15 @@ class Zapea : Application() {
         val reseau = getSystemService(ConnectivityManager::class.java)
         val importateur =
             Importateur(donnees, Telechargement(journal::noter), journal::noter) { reseau.activeNetwork != null }
-        Services(donnees, importateur, MisesAJour(donnees, importateur, portee), Telephone(assets))
+        Services(
+            donnees = donnees,
+            importateur = importateur,
+            misesAJour = MisesAJour(donnees, importateur, portee),
+            telephone = Telephone(assets),
+            logos = Logos(donnees),
+            enLigne = suivreReseau(reseau),
+            lecteur = { LecteurMedia3(it) },
+        )
     }
 
     override fun onCreate() {
