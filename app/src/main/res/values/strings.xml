@@ -49,4 +49,10 @@
     <string name="cause_autre">cause inconnue</string>
     <string name="appareil">%1$s, Android %2$s, Zapéa %3$s, %4$s</string>
     <string name="aide_resultats">Photographiez cet écran. OK sur une ligne refait cet essai.</string>
+    <string name="essai_guide">Essai du guide</string>
+    <string name="guide_non_communique">Programme non communiqué</string>
+    <string name="guide_selection">%1$s, %2$s, de %3$s à %4$s</string>
+    <string name="guide_mesures">Déplacements : %1$d. Pire délai : %2$d ms. Au-dessus de 200 ms : %3$d. Mémoire : %4$d %%</string>
+    <string name="guide_parcours">Parcours de 10 minutes</string>
+    <string name="guide_parcours_en_cours">Parcours : %1$d sur %2$d</string>
 </resources>

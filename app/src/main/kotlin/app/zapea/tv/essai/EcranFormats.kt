@@ -38,6 +38,9 @@ import app.zapea.coeur.essai.Jugement
 import app.zapea.coeur.essai.Verdict
 import app.zapea.tv.BuildConfig
 import app.zapea.tv.R
+import app.zapea.tv.ecrans.Bouton
+import app.zapea.tv.ecrans.Fond
+import app.zapea.tv.ecrans.Texte
 import app.zapea.tv.lecture.Lecteur
 import app.zapea.tv.lecture.LecteurMedia3
 import java.text.DateFormat
