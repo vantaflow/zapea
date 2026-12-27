@@ -98,7 +98,9 @@ private fun Tracks.Group.piste(): Piste? {
         }
     val format = getTrackFormat(0)
     val codec = format.sampleMimeType.orEmpty().substringAfter('/')
-    return Piste(type, codec, isSupported, maxOf(format.width, 0), maxOf(format.height, 0))
+    // Au-dessus des capacités annoncées, un appareil lit souvent quand même : seule la lecture réelle tranche.
+    val lisible = isSupported(true)
+    return Piste(type, codec, lisible, maxOf(format.width, 0), maxOf(format.height, 0))
 }
 
 private fun PlaybackException.panne(): Panne =

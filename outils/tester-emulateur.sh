@@ -6,7 +6,7 @@ exec > >(tee journal-emulateur.txt) 2>&1
 # En cas d'échec : la ligne exacte du test, et la fenêtre qui avait la main.
 diagnostic() {
   echo "=== diagnostic"
-  find app/build/outputs/androidTest-results -name '*.xml' -exec grep -hE 'AssertionError|Exception|at app\.zapea' {} + | head -40 || true
+  find app/build/outputs/androidTest-results -name '*.xml' -exec grep -hE 'AssertionError|Exception|Constat|at app\.zapea' {} + | head -40 || true
   adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mInTouchMode' || true
 }
 trap diagnostic ERR

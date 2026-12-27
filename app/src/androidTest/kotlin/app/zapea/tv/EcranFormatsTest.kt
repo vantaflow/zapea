@@ -1,5 +1,6 @@
 package app.zapea.tv
 
+import android.content.pm.PackageManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -29,13 +30,21 @@ class EcranFormatsTest {
         regle.onNodeWithTag("consigne").performClick()
         attendreTableau()
 
-        Essai.entries.forEach { regle.onNodeWithTag("resultat-${it.name}").assertIsDisplayed() }
+        // Sur une télé, tout tient sur un écran, à photographier. Ailleurs, on peut défiler.
+        val tele = regle.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        Essai.entries.forEach {
+            val ligne = regle.onNodeWithTag("resultat-${it.name}")
+            if (!tele) ligne.performScrollTo()
+            ligne.assertIsDisplayed()
+        }
         val lu = regle.activity.getString(R.string.verdict_lu)
         val nom = regle.activity.getString(R.string.essai_h264)
         val attendu = regle.activity.getString(R.string.ligne_resultat, nom, lu)
         regle.onNodeWithTag("resultat-H264").assertTextContains(attendu)
 
-        regle.onNodeWithTag("resultat-CERTIFICATS").performClick()
+        val certificats = regle.onNodeWithTag("resultat-CERTIFICATS")
+        if (!tele) certificats.performScrollTo()
+        certificats.performClick()
         regle.onNodeWithTag("consigne").assertExists()
         attendreTableau()
     }

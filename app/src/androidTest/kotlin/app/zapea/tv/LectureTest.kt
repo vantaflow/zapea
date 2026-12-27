@@ -50,8 +50,12 @@ class LectureTest {
         scene.close()
     }
 
-    private fun juge(essai: Essai): Jugement =
-        runBlocking(Dispatchers.Main) { essayer(essai, serveurs, LecteurMedia3(activite), surface) { true } }
+    private fun juge(essai: Essai): Jugement {
+        val lecteur = LecteurMedia3(activite)
+        val jugement = runBlocking(Dispatchers.Main) { essayer(essai, serveurs, lecteur, surface) { true } }
+        if (jugement.verdict != Verdict.LU) throw AssertionError("$essai : $jugement, ${lecteur.constat()}")
+        return jugement
+    }
 
     @Test
     fun h264EtAacSontLus() {
