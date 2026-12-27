@@ -1,8 +1,10 @@
 package app.zapea.tv
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.zapea.coeur.listes.InfosListe
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
+import app.zapea.coeur.secrets.Relecture
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -20,8 +22,18 @@ class SecretsTest : EssaiBase() {
             val adresse = "http://$serveur/live/quelquun/$code/1.ts"
             val m3u = donnees.ajouterListe("Ma liste", Acces.M3u("http://$serveur/get.php" + parametres))
             val xtream = donnees.ajouterListe("Mon compte", Acces.Xtream("http://$serveur", "quelquun", code))
-            val chaine = ChaineImportee("Chaîne témoin visible", "Groupe", "m:1", "http://$serveur/1.ts", adresse)
-            donnees.importer(m3u, sequenceOf(chaine))
+            val chaine =
+                ChaineImportee(
+                    nom = "Chaîne témoin visible",
+                    groupe = "Groupe",
+                    cle = "m:1",
+                    repere = "$serveur/1?",
+                    adresse = adresse,
+                    logo = "http://$serveur/$code.png",
+                    relecture = Relecture("append", 3, "http://$serveur/$code/{utc}"),
+                )
+            val infos = InfosListe(listOf("http://$serveur/$code.xml"), "Europe/Paris")
+            donnees.importer(m3u, sequenceOf(chaine)) { infos }
 
             assertEquals(code, (donnees.acces(xtream) as Acces.Xtream).motDePasse)
             assertEquals(adresse, donnees.adresse(donnees.chaines(m3u, 0, 10).single().id))

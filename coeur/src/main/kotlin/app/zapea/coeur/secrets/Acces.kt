@@ -53,6 +53,20 @@ class ChaineImportee(
     val cle: String,
     val repere: String? = null,
     val adresse: String? = null,
+    val numero: Int? = null,
+    val logo: String? = null,
+    /** Identifiant de la chaîne dans les guides. */
+    val tvg: String = "",
+    val relecture: Relecture? = null,
 ) {
     override fun toString(): String = "ChaineImportee($nom)"
+}
+
+/** Façon de revoir les programmes passés ; [jours] à 0 : durée inconnue. [source] est un modèle d'adresse. */
+class Relecture(
+    val mode: String,
+    val jours: Int,
+    val source: String? = null,
+) {
+    override fun toString(): String = "Relecture($mode, $jours)"
 }

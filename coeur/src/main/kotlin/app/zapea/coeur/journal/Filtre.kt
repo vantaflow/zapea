@@ -5,7 +5,9 @@ private val SUSPECT =
     Regex(
         listOf(
             "[a-z][a-z0-9+.-]*(?:://|%3A%2F%2F)",
-            "\\S*\\b(?:user(?:name)?|pass(?:word)?|token|mac)=",
+            "\\b(?:user(?:name)?|pass(?:word)?|pwd|token|mac)[\"']?\\s*(?:=|:|%3D)",
+            "(?:/[^/\\s]+){2,}",
+            "\\b[a-z][\\w.-]*:\\d{2,5}\\b",
             "\\S+@\\S",
             "\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b",
             "\\[?[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){3,}",
@@ -14,11 +16,9 @@ private val SUSPECT =
         RegexOption.IGNORE_CASE,
     )
 
-/** Coupe chaque ligne dès qu'une adresse, un serveur ou un identifiant peut commencer. */
+/** Retire en entier chaque ligne où une adresse, un serveur ou un identifiant peut se trouver. */
 fun sansAdresses(texte: String): String =
-    texte.lines().joinToString("\n") { ligne ->
-        SUSPECT.find(ligne)?.let { ligne.substring(0, it.range.first) + "[retiré]" } ?: ligne
-    }
+    texte.lines().joinToString("\n") { if (SUSPECT.containsMatchIn(it)) "[retiré]" else it }
 
 /** Genre et lieu d'une erreur et de ses causes. Jamais son message : il contient souvent l'adresse. */
 fun decrire(erreur: Throwable): String =

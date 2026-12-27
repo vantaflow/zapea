@@ -39,6 +39,8 @@ class ServeurEssai(
     private val lire: (String) -> ByteArray?,
     private val rediriger: (String) -> String? = { null },
     tls: SSLContext? = null,
+    /** Réponse fabriquée pour une adresse complète, avant toute autre règle. */
+    private val dynamique: (String) -> ReponseEssai? = { null },
 ) : Closeable {
     private val boucle = InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
     private val ecoute: ServerSocket =
@@ -113,6 +115,7 @@ class ServeurEssai(
         val enTetes = generateSequence { entree.ligne() }.take(LIGNES_MAX).takeWhile { it.isNotEmpty() }.toList()
         val mots = demande.split(' ')
         if (mots.size != 3 || mots[0] != "GET") return sortie.entete("400 Bad Request")
+        dynamique(mots[1])?.let { return sortie.reponse(it) }
         val chemin = mots[1].substringBefore('?')
         val nom = chemin.substringAfterLast('/')
         val fichier = lire(nom)
@@ -124,6 +127,14 @@ class ServeurEssai(
         }
     }
 }
+
+/** [longueur] peut mentir, pour imiter une réponse coupée. */
+class ReponseEssai(
+    val etat: String = "200 OK",
+    val corps: InputStream = ByteArray(0).inputStream(),
+    val longueur: Long? = null,
+    val vers: String? = null,
+)
 
 /** Certificat et clé d'essai, fabriqués à chaque construction, en DER. */
 fun contexteTls(
@@ -162,6 +173,12 @@ private fun OutputStream.entete(
 ) {
     val tout = listOf("HTTP/1.1 $etat", *lignes, "Connection: close")
     write(tout.joinToString("\r\n", postfix = "\r\n\r\n").toByteArray())
+}
+
+private fun OutputStream.reponse(reponse: ReponseEssai) {
+    val lignes = listOfNotNull(reponse.longueur?.let { "Content-Length: $it" }, reponse.vers?.let { "Location: $it" })
+    entete(reponse.etat, *lignes.toTypedArray())
+    reponse.corps.use { it.copyTo(this) }
 }
 
 private fun OutputStream.fichier(

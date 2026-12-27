@@ -1,0 +1,124 @@
+package app.zapea.tv
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.zapea.coeur.essai.xtreamFabrique
+import app.zapea.coeur.listes.CauseEchec
+import app.zapea.coeur.secrets.Acces
+import app.zapea.tv.essai.ReponseEssai
+import app.zapea.tv.listes.Bilan
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val COMPTE =
+    "{\"user_info\":{\"auth\":1,\"status\":\"Active\"}," +
+        "\"server_info\":{\"timezone\":\"Europe/Paris\"}}"
+private const val GROUPES = "[{\"category_id\":\"1\",\"category_name\":\"Info\"}]"
+
+@RunWith(AndroidJUnit4::class)
+class CompteXtreamTest : EssaiListes() {
+    private val appels = mutableMapOf<String?, () -> ReponseEssai>()
+    private val vus = mutableListOf<String>()
+    private val acces get() = Acces.Xtream("localhost:${http.port}", "moi & toi", "c@de/é")
+
+    @Before
+    fun fournisseur() {
+        appels[null] = { texte(COMPTE) }
+        appels["get_live_categories"] = { texte(GROUPES) }
+        appels["get_live_streams"] = { ReponseEssai(corps = xtreamFabrique(300)) }
+        reponses["/player_api.php"] = { adresse ->
+            vus += adresse
+            val action = adresse.substringAfter("&action=", "").ifEmpty { null }
+            appels.getValue(action)()
+        }
+    }
+
+    private suspend fun comptePret(): Long {
+        val liste = donnees.ajouterListe("Mon compte", acces)
+        verifierReussi(300, importateur.importer(liste))
+        return liste
+    }
+
+    @Test
+    fun unCompteValableEstImporteEnEntier() =
+        runBlocking {
+            val liste = comptePret()
+            val une = donnees.chaines(liste, 0, 1).single()
+            val lus = listOf(une.nom, une.groupe, une.numero, une.relecture, une.relectureJours)
+            assertEquals(listOf("Chaîne 1", "Info", 1, "xtream", 7), lus)
+            assertNull(donnees.adresse(une.id))
+            assertEquals("http://exemple.invalid/1.png", donnees.details(une.id)!!.logo)
+            val guide = donnees.guide(liste)!!
+            assertEquals("Europe/Paris", guide.fuseau)
+            assertTrue(guide.adresses.single().startsWith("http://localhost:${http.port}/xmltv.php?"))
+            assertTrue(vus.all { it.contains("name=moi+%26+toi&") && it.contains("word=c%40de%2F%C3%A9") })
+        }
+
+    @Test
+    fun unMauvaisMotDePasseEstReconnuEtNeChangeRien() =
+        runBlocking {
+            val liste = comptePret()
+            val refus =
+                listOf(
+                    { texte("{\"user_info\":{\"auth\":0}}") },
+                    { texte("{\"user_info\":{\"auth\":1,\"status\":\"Expired\"}}") },
+                    { ReponseEssai("401 Unauthorized") },
+                )
+            refus.forEach { refuse ->
+                appels[null] = refuse
+                assertEquals(Bilan.Echec(CauseEchec.REFUSE), importateur.tester(acces))
+                assertEquals(Bilan.Echec(CauseEchec.REFUSE), importateur.importer(liste))
+                assertEquals(300, donnees.chaines(liste, 0, 1_000).size)
+            }
+        }
+
+    @Test
+    fun uneReponseCoupeeOuInutilisableGardeLAncienneListe() =
+        runBlocking {
+            val liste = comptePret()
+            appels.keys.toList().forEach { action ->
+                val bonne = appels.getValue(action)
+                listOf("<html>", "[{\"a\":1},").forEach { mauvaise ->
+                    appels[action] = { texte(mauvaise) }
+                    assertTrue("$action $mauvaise", importateur.importer(liste) is Bilan.Echec)
+                    assertEquals(300, donnees.chaines(liste, 0, 1_000).size)
+                }
+                appels[action] = bonne
+            }
+        }
+
+    @Test
+    fun quelquesEntreesAbimeesSontIgnoreesEtComptees() =
+        runBlocking {
+            val bonnes = List(97) { "{\"stream_id\":$it,\"name\":\"C$it\"}" }
+            appels["get_live_streams"] = { texte((bonnes + List(3) { "{abime}" }).joinToString(",", "[", "]")) }
+            val liste = donnees.ajouterListe("Mon compte", acces)
+            verifierReussi(97, importateur.importer(liste), ignorees = 3)
+        }
+
+    @Test
+    fun lesRedirectionsGardentLesIdentifiantsEtLesMauvaisCertificatsSontRefuses() =
+        runBlocking {
+            val api = reponses.getValue("/player_api.php")
+            var deplacer = true
+            reponses["/player_api.php"] = { adresse ->
+                val vers = "https://localhost:${https.port}/ailleurs$adresse"
+                if (deplacer) ReponseEssai("302 Found", vers = vers) else api(adresse)
+            }
+            reponses["/ailleurs/player_api.php"] = api
+            verifierReussi(300, importateur.tester(acces))
+            assertEquals(3, vus.size)
+            deplacer = false
+            listOf("inconnu", "nom", "expire").forEach { nom ->
+                serveurTls(nom).use { mauvais ->
+                    val compte = Acces.Xtream("https://localhost:${mauvais.port}", "moi", "code")
+                    assertEquals(nom, Bilan.Echec(CauseEchec.CERTIFICAT), importateur.tester(compte))
+                    assertEquals(nom, 0, mauvais.demandes)
+                }
+            }
+        }
+}

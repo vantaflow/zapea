@@ -1,5 +1,7 @@
 package app.zapea.tv.donnees
 
+import android.database.SQLException
+import app.zapea.coeur.listes.InfosListe
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
 import app.zapea.coeur.secrets.Chiffre
@@ -14,6 +16,9 @@ import kotlinx.coroutines.withContext
 
 private const val ACCES = "acces"
 private const val ADRESSE = "adresse"
+private const val LOGO = "logo"
+private const val GUIDE = "guide"
+private const val RELECTURE = "relecture"
 private const val LOT_AJOUT = 200
 private const val LOT_PURGE = 500
 
@@ -23,6 +28,18 @@ data class Liste(
     val nom: String,
     val type: TypeListe,
     val aRessaisir: Boolean,
+)
+
+/** Adresses à ne demander qu'au moment de s'en servir. */
+class Details(
+    val logo: String?,
+    val tvg: String,
+    val relectureSource: String?,
+)
+
+class Guide(
+    val adresses: List<String>,
+    val fuseau: String?,
 )
 
 /** Seul accès aux données gardées sur la box. Aucune adresse n'en sort sans être demandée. */
@@ -58,17 +75,19 @@ class Donnees(
         acces: Acces,
     ) {
         withContext(Dispatchers.IO) {
-            requetes.changerAcces(liste, acces.type, coffre.ecrire().chiffrer(ACCES, acces.enTexte()))
+            requetes.changerAcces(liste, acces.type, coffre.ecrire(ressaisie = true).chiffrer(ACCES, acces.enTexte()))
         }
     }
 
     /**
      * Importe par petits lots dans une nouvelle génération, puis bascule d'un coup.
      * Erreur, annulation ou liste vide : l'ancienne reste en place. Rend le nombre de chaînes.
+     * [infos] est lu une fois toutes les chaînes passées.
      */
     suspend fun importer(
         liste: Long,
         chaines: Sequence<ChaineImportee>,
+        infos: () -> InfosListe = { InfosListe() },
     ): Int =
         withContext(Dispatchers.IO) {
             unSeulImport.withLock {
@@ -76,10 +95,10 @@ class Donnees(
                 purger(liste, active)
                 try {
                     val nombre = ecrire(liste, active + 1, chaines)
-                    if (nombre > 0) check(requetes.basculer(liste, active + 1) == 1) { "liste supprimée" }
+                    if (nombre > 0) basculer(liste, active + 1, infos())
                     nombre
                 } finally {
-                    withContext(NonCancellable) { requetes.liste(liste)?.let { purger(liste, it.generation) } }
+                    withContext(NonCancellable) { nettoyer(liste) }
                 }
             }
         }
@@ -92,6 +111,24 @@ class Donnees(
 
     suspend fun adresse(chaine: Long): String? =
         withContext(Dispatchers.IO) { requetes.adresse(chaine)?.let { coffre.lire()?.dechiffrer(ADRESSE, it) } }
+
+    suspend fun details(chaine: Long): Details? =
+        withContext(Dispatchers.IO) {
+            val ligne = requetes.details(chaine)
+            val chiffre = coffre.lire()
+            ligne?.let {
+                val logo = it.logo?.let { secret -> chiffre?.dechiffrer(LOGO, secret) }
+                val source = it.relectureSource?.let { secret -> chiffre?.dechiffrer(RELECTURE, secret) }
+                Details(logo, it.tvg, source)
+            }
+        }
+
+    suspend fun guide(liste: Long): Guide? =
+        withContext(Dispatchers.IO) {
+            val ligne = requetes.liste(liste)
+            val texte = ligne?.guide?.let { coffre.lire()?.dechiffrer(GUIDE, it) }
+            ligne?.let { Guide(texte?.lines().orEmpty(), it.fuseau) }
+        }
 
     suspend fun marquerFavori(
         chaine: Long,
@@ -110,6 +147,16 @@ class Donnees(
 
     fun fermer() = base.close()
 
+    private suspend fun basculer(
+        liste: Long,
+        generation: Int,
+        infos: InfosListe,
+    ) {
+        val adresses = infos.guides.joinToString("\n").ifEmpty { null }
+        val guide = adresses?.let { coffre.ecrire().chiffrer(GUIDE, it) }
+        check(requetes.basculer(liste, generation, guide, infos.fuseau) == 1) { "liste supprimée" }
+    }
+
     private suspend fun ecrire(
         liste: Long,
         generation: Int,
@@ -124,6 +171,15 @@ class Donnees(
             requetes.ajouterChaines(lignes)
         }
         return ordre
+    }
+
+    /** Un échec ici ne doit pas masquer le résultat de l'import : le suivant nettoiera. */
+    private suspend fun nettoyer(liste: Long) {
+        try {
+            requetes.liste(liste)?.let { purger(liste, it.generation) }
+        } catch (_: SQLException) {
+            Unit
+        }
     }
 
     private suspend fun purger(
@@ -151,4 +207,10 @@ private fun ChaineImportee.enLigne(
     cle = cle,
     empreinte = repere?.let(chiffre::empreinte).orEmpty(),
     adresse = adresse?.let { chiffre.chiffrer(ADRESSE, it) },
+    numero = numero,
+    logo = logo?.let { chiffre.chiffrer(LOGO, it) },
+    tvg = tvg,
+    relecture = relecture?.mode,
+    relectureJours = relecture?.jours ?: 0,
+    relectureSource = relecture?.source?.let { chiffre.chiffrer(RELECTURE, it) },
 )

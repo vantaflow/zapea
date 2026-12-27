@@ -34,10 +34,10 @@ class Ressources(unittest.TestCase):
         self.assertEqual(v.controler_regles(lire('regles_extraction.xml'), ['cloud-backup', 'device-transfer']), [])
         self.assertEqual(v.controler_regles(lire('regles_sauvegarde.xml'), ['full-backup-content']), [])
 
-    def test_seul_internet_est_demande(self):
+    def test_seul_le_reseau_est_demande(self):
         racine = ET.parse(RACINE / 'app/src/main/AndroidManifest.xml').getroot()
         nom = '{http://schemas.android.com/apk/res/android}name'
-        self.assertEqual([e.get(nom) for e in racine if e.tag.startswith('uses-permission')], ['android.permission.INTERNET'])
+        self.assertEqual([e.get(nom) for e in racine if e.tag.startswith('uses-permission')], ['android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'])
 
     def test_un_seul_reglage_reseau_celui_que_l_on_controle(self):
         fichiers = [f.relative_to(RACINE).as_posix() for f in (RACINE / 'app/src').rglob('securite_reseau*.xml')]

@@ -2,6 +2,7 @@ package app.zapea.tv
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.secrets.Acces
+import app.zapea.tv.donnees.CoffreIndisponible
 import app.zapea.tv.donnees.Enveloppe
 import app.zapea.tv.donnees.EnveloppeKeystore
 import kotlinx.coroutines.runBlocking
@@ -9,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,14 +83,59 @@ class CoffreTest : EssaiBase() {
             val vraie = EnveloppeKeystore(alias)
             val fragile =
                 object : Enveloppe by vraie {
-                    override fun ouvrir(protegee: ByteArray) = if (panne) null else vraie.ouvrir(protegee)
+                    override fun ouvrir(protegee: ByteArray) =
+                        if (panne) throw CoffreIndisponible(IllegalStateException()) else vraie.ouvrir(protegee)
                 }
             val liste = preparer()
             rouvrir(fragile)
             assertTrue(donnees.listes().single().aRessaisir)
+            // Ni un ajout ni un import ne remplacent une clé qui pourrait revenir.
+            assertThrows(CoffreIndisponible::class.java) {
+                runBlocking { donnees.ajouterListe("Autre", Acces.M3u("adresse-3")) }
+            }
+            assertThrows(CoffreIndisponible::class.java) { runBlocking { donnees.importer(liste, chaines(5)) } }
             panne = false
             assertFalse(donnees.listes().single().aRessaisir)
             assertEquals("adresse-1", (donnees.acces(liste) as Acces.M3u).adresse)
+        }
+
+    @Test
+    fun unePanneBrevePendantUnAjoutGardeLaMemeCle() =
+        runBlocking {
+            var pannes = 2
+            val vraie = EnveloppeKeystore(alias)
+            val fragile =
+                object : Enveloppe by vraie {
+                    override fun ouvrir(protegee: ByteArray): ByteArray? {
+                        if (pannes-- > 0) throw CoffreIndisponible(IllegalStateException())
+                        return vraie.ouvrir(protegee)
+                    }
+                }
+            val liste = preparer()
+            rouvrir(fragile)
+            donnees.ajouterListe("Autre", Acces.M3u("adresse-3"))
+            rouvrir()
+            assertEquals("adresse-1", (donnees.acces(liste) as Acces.M3u).adresse)
+            assertTrue(donnees.listes().none { it.aRessaisir })
+        }
+
+    @Test
+    fun uneRessaisieAbandonneUneCleQuiNeSOuvrePlus() =
+        runBlocking {
+            val vraie = EnveloppeKeystore(alias)
+            var ancienne: ByteArray? = null
+            val bloquee =
+                object : Enveloppe by vraie {
+                    override fun ouvrir(protegee: ByteArray): ByteArray? {
+                        val bloquee = ancienne ?: protegee.also { ancienne = it }
+                        if (bloquee.contentEquals(protegee)) throw CoffreIndisponible(IllegalStateException())
+                        return vraie.ouvrir(protegee)
+                    }
+                }
+            val liste = preparer()
+            rouvrir(bloquee)
+            donnees.remplacerAcces(liste, Acces.M3u("adresse-2"))
+            assertEquals("adresse-2", (donnees.acces(liste) as Acces.M3u).adresse)
         }
 
     @Test

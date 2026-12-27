@@ -11,7 +11,7 @@ class FiltreTest {
     private val serveur = "tele.exemple.invalid"
 
     @Test
-    fun `toute forme d'adresse est coupee jusqu'au bout de la ligne`() {
+    fun `toute forme d'adresse ou d'identifiant retire la ligne`() {
         listOf(
             "http://$serveur:8080/live/moi/SECRET/1.ts",
             "HTTPS://$serveur/a?username=moi&password=SECRET mot SECRET",
@@ -22,16 +22,21 @@ class FiltreTest {
             "$serveur a refusé SECRET",
             "192.0.2.7:8080 SECRET",
             "[2001:db8::1:2]:80 SECRET",
+            "GET /live/moi/SECRET/12.m3u8",
+            "serveur:8080 SECRET",
+            "{\"password\":\"SECRET\"}",
+            "password: SECRET",
+            "pwd=SECRET",
+            "password%3DSECRET",
+            "code SECRET par http://x.invalid",
         ).forEach {
-            val filtre = sansAdresses("Échec de $it")
-            assertFalse(filtre, filtre.contains("SECRET") || filtre.contains("exemple") || filtre.contains("192"))
-            assertTrue(filtre, filtre.startsWith("Échec de "))
+            assertEquals(it, "[retiré]", sansAdresses("Échec de $it"))
         }
     }
 
     @Test
     fun `un texte sans adresse n'est pas touche, ligne par ligne`() {
-        val texte = "Lecture arrêtée à 20:35\nformat h264, 1920x1080"
+        val texte = "Lecture arrêtée à 20:35\nformat h264, 1920x1080\nImport : 12 chaînes, 3 ignorées, 4 s"
         assertEquals(texte, sansAdresses(texte))
         assertEquals("a\n[retiré]\nb", sansAdresses("a\nhttp://x/SECRET\nb"))
     }

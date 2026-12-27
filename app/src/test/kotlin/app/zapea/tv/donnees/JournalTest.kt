@@ -19,7 +19,7 @@ class JournalTest {
         assertEquals("", journal.lire())
         journal.noter("Lecture de http://exemple.invalid/SECRET", IOException("http://exemple.invalid/SECRET"))
         val texte = journal.lire()
-        assertTrue(texte, texte.contains("Lecture de [retiré] : IOException"))
+        assertTrue(texte, texte.contains(" [retiré] : IOException"))
         assertFalse(texte, texte.contains("SECRET") || texte.contains("exemple"))
     }
 

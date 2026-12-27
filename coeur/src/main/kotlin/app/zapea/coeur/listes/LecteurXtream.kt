@@ -1,0 +1,112 @@
+package app.zapea.coeur.listes
+
+import app.zapea.coeur.secrets.Acces
+import app.zapea.coeur.secrets.ChaineImportee
+import app.zapea.coeur.secrets.Relecture
+import java.io.InputStream
+import java.net.URLEncoder
+
+private const val JOURS_MAX = 365
+private val ETATS_REFUSES = setOf("expired", "banned", "disabled")
+private val PAGES = listOf("/player_api.php", "/get.php", "/xmltv.php", "/panel_api.php")
+
+/** Adresses d'appel d'un compte Xtream. Elles contiennent les identifiants : à ne jamais garder en clair. */
+class CompteXtream(
+    acces: Acces.Xtream,
+) {
+    private val serveur = serveurDe(acces.serveur)
+    private val identifiants =
+        "username=${URLEncoder.encode(acces.utilisateur, "UTF-8")}" +
+            "&password=${URLEncoder.encode(acces.motDePasse, "UTF-8")}"
+
+    val compte get() = "$serveur/player_api.php?$identifiants"
+    val groupes get() = "$compte&action=get_live_categories"
+    val chaines get() = "$compte&action=get_live_streams"
+    val guide get() = "$serveur/xmltv.php?$identifiants"
+}
+
+/** Accepte ce qu'un fournisseur donne souvent : sans « http », avec une page ou une barre en trop. */
+private fun serveurDe(saisi: String): String {
+    val texte = saisi.trim().substringBefore('?').substringBefore('#')
+    val complet = if ("://" in texte) texte else "http://$texte"
+    val page = PAGES.firstOrNull { complet.trimEnd('/').endsWith(it, ignoreCase = true) }.orEmpty()
+    return complet.trimEnd('/').dropLast(page.length).trimEnd('/')
+}
+
+/** Fuseau du serveur, ou nul. Lève [EchecLecture] si le compte est refusé. */
+fun lireCompte(flux: InputStream): String? {
+    val reponse =
+        try {
+            lireJson(flux) as? Map<*, *>
+        } catch (_: JsonInvalide) {
+            null
+        }
+    val compte = reponse?.get("user_info") as? Map<*, *> ?: throw EchecLecture(CauseEchec.PAS_UNE_LISTE)
+    val refuse = compte.texte("auth") in setOf("0", "false") || compte.texte("status")?.lowercase() in ETATS_REFUSES
+    if (refuse) throw EchecLecture(CauseEchec.REFUSE)
+    return (reponse["server_info"] as? Map<*, *>)?.texte("timezone")?.take(64)
+}
+
+/** Nom de chaque groupe, par identifiant. */
+fun lireGroupes(flux: InputStream): Map<String, String> {
+    val groupes = mutableMapOf<String, String>()
+    for (objet in objetsJson(flux)) {
+        val id = objet?.texte("category_id") ?: continue
+        groupes[id] = nettoyerNom(objet.texte("category_name").orEmpty())
+    }
+    return groupes
+}
+
+class LecteurXtream(
+    private val flux: InputStream,
+    private val groupes: Map<String, String>,
+    private val guide: String,
+    private val fuseau: String?,
+) {
+    private var lues = 0
+    private var ignorees = 0
+
+    /** Valable une fois [chaines] entièrement lue. */
+    fun infos() = InfosListe(listOf(guide), fuseau, ignorees)
+
+    /** Lève [EchecLecture] si la réponse n'est pas une liste de chaînes. */
+    fun chaines(): Sequence<ChaineImportee> =
+        sequence {
+            for (objet in objetsJson(flux)) {
+                val chaine = objet?.let(::chaine)
+                if (chaine == null) {
+                    ignorees++
+                } else {
+                    lues++
+                    yield(chaine)
+                }
+            }
+            if (ignorees > lues) throw EchecLecture(CauseEchec.PAS_UNE_LISTE)
+            if (lues == 0) throw EchecLecture(CauseEchec.VIDE)
+        }
+
+    private fun chaine(objet: Map<String, Any?>): ChaineImportee? {
+        val id = objet.texte("stream_id") ?: return null
+        val nom = nettoyerNom(objet.texte("name").orEmpty()).ifEmpty { return null }
+        val groupe = objet.texte("category_id") ?: (objet["category_ids"] as? List<*>)?.firstOrNull()?.enTexte()
+        val jours = objet.texte("tv_archive_duration")?.toIntOrNull() ?: 0
+        val relecture = Relecture("xtream", jours.coerceIn(0, JOURS_MAX))
+        return ChaineImportee(
+            nom = nom,
+            groupe = groupes[groupe].orEmpty(),
+            cle = "x:$id",
+            numero = objet.texte("num")?.toIntOrNull(),
+            logo = objet.texte("stream_icon")?.takeIf(::estUneImage),
+            tvg = nettoyerNom(objet.texte("epg_channel_id").orEmpty()),
+            relecture = relecture.takeIf { objet.texte("tv_archive") == "1" },
+        )
+    }
+}
+
+private fun estUneImage(adresse: String) =
+    adresse.length <= 8 * 1024 && (adresse.startsWith("http://") || adresse.startsWith("https://"))
+
+private fun Map<*, *>.texte(cle: String): String? = this[cle]?.enTexte()?.ifBlank { null }
+
+/** Les serveurs écrivent les nombres tantôt en nombres, tantôt en texte. */
+private fun Any.enTexte(): String = if (this is Double && this % 1.0 == 0.0) toLong().toString() else toString().trim()

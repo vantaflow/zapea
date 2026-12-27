@@ -30,6 +30,9 @@ class LigneListe(
     @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val acces: ByteArray,
     /** Import visible ; 0 : jamais importée. */
     val generation: Int,
+    /** Adresses de guide, une par ligne. */
+    @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val guide: ByteArray? = null,
+    val fuseau: String? = null,
 )
 
 /** [id] change à chaque import : ne jamais le retenir. [cle] et [empreinte] reconnaissent la chaîne. */
@@ -55,6 +58,12 @@ class LigneChaine(
     val cle: String,
     val empreinte: String,
     @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val adresse: ByteArray?,
+    val numero: Int?,
+    @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val logo: ByteArray?,
+    val tvg: String,
+    val relecture: String?,
+    @ColumnInfo(name = "relecture_jours") val relectureJours: Int,
+    @ColumnInfo(name = "relecture_source", typeAffinity = ColumnInfo.BLOB) val relectureSource: ByteArray?,
 )
 
 @Entity(
@@ -87,11 +96,22 @@ data class Chaine(
     val liste: Long,
     val nom: String,
     val groupe: String,
+    val numero: Int?,
+    /** Façon de revoir les programmes passés, ou nul. */
+    val relecture: String?,
+    @ColumnInfo(name = "relecture_jours") val relectureJours: Int,
+)
+
+/** Ce qui sert à la lecture et au guide, encore chiffré. */
+class LigneDetails(
+    val logo: ByteArray?,
+    val tvg: String,
+    @ColumnInfo(name = "relecture_source") val relectureSource: ByteArray?,
 )
 
 private const val MEME_CHAINE = "(c.cle = f.cle OR (c.empreinte != '' AND c.empreinte = f.empreinte))"
 private const val VISIBLES =
-    "SELECT c.id, c.liste, c.nom, c.groupe FROM chaine c " +
+    "SELECT c.id, c.liste, c.nom, c.groupe, c.numero, c.relecture, c.relecture_jours FROM chaine c " +
         "JOIN liste l ON l.id = c.liste AND l.generation = c.generation WHERE c.liste = :liste"
 
 @Dao
@@ -118,10 +138,13 @@ interface Requetes {
         acces: ByteArray,
     ): Int
 
-    @Query("UPDATE liste SET generation = :generation WHERE id = :liste")
+    /** D'un coup : chaînes, guide et fuseau du même import. */
+    @Query("UPDATE liste SET generation = :generation, guide = :guide, fuseau = :fuseau WHERE id = :liste")
     suspend fun basculer(
         liste: Long,
         generation: Int,
+        guide: ByteArray?,
+        fuseau: String?,
     ): Int
 
     @Insert
@@ -146,6 +169,9 @@ interface Requetes {
         depuis: Int,
         nombre: Int,
     ): List<Chaine>
+
+    @Query("SELECT logo, tvg, relecture_source FROM chaine WHERE id = :chaine")
+    suspend fun details(chaine: Long): LigneDetails?
 
     @Query("SELECT adresse FROM chaine WHERE id = :chaine")
     suspend fun adresse(chaine: Long): ByteArray?

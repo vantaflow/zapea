@@ -1,12 +1,11 @@
 package app.zapea.tv.donnees
 
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
-import java.io.IOException
-import java.security.GeneralSecurityException
 import java.security.Key
 import java.security.KeyStore
-import java.security.ProviderException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
@@ -25,7 +24,7 @@ class EnveloppeKeystore(
         try {
             envelopper(maitresse() ?: creer(), cle)
         } catch (_: Exception) {
-            // Clé maîtresse présente mais inutilisable : on la refait, une seule fois.
+            // Appelé seulement quand l'ancienne clé est abandonnée : refaire la clé maîtresse ne perd rien.
             try {
                 envelopper(creer(), cle)
             } catch (e: Exception) {
@@ -35,20 +34,19 @@ class EnveloppeKeystore(
 
     override fun ouvrir(protegee: ByteArray): ByteArray? {
         if (protegee.size <= DEBUT || protegee[0] != VERSION) return null
-        // Les erreurs du Keystore changent d'un Android à l'autre : toutes veulent dire « illisible ».
         return try {
             val moteur = Cipher.getInstance(TRANSFORMATION)
             val nonce = GCMParameterSpec(BITS_SCEAU, protegee, 1, NONCE)
             moteur.init(Cipher.DECRYPT_MODE, maitresse() ?: return null, nonce)
             moteur.doFinal(protegee, DEBUT, protegee.size - DEBUT)
-        } catch (_: GeneralSecurityException) {
+        } catch (_: AEADBadTagException) {
+            // Autre clé, ou enveloppe abîmée : perdue.
             null
-        } catch (_: ProviderException) {
+        } catch (_: KeyPermanentlyInvalidatedException) {
             null
-        } catch (_: IOException) {
-            null
-        } catch (_: IllegalStateException) {
-            null
+        } catch (e: Exception) {
+            // Les autres erreurs changent d'un Android à l'autre et peuvent être passagères.
+            throw CoffreIndisponible(e)
         }
     }
 

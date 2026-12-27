@@ -1,0 +1,110 @@
+package app.zapea.coeur.listes
+
+import app.zapea.coeur.essai.xtreamFabrique
+import app.zapea.coeur.secrets.Acces
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LecteurXtreamTest {
+    private fun flux(texte: String) = texte.toByteArray().inputStream()
+
+    private fun lecteur(texte: String) = LecteurXtream(flux(texte), mapOf("4" to "Info"), "guide", "Europe/Paris")
+
+    private fun lire(texte: String) = lecteur(texte).chaines().toList()
+
+    @Test
+    fun `le json courant et ses pieges sont lus`() {
+        val texte = "{\"a\":[1,-2.5,true,null],\"b\":\"\\u00e9\\/\\n\\\"\",\"c\":{}}"
+        val attendu = mapOf("a" to listOf(1L, -2.5, true, null), "b" to "é/\n\"", "c" to emptyMap<String, Any>())
+        assertEquals(attendu, analyserJson(texte))
+        listOf("", "{", "{\"a\"}", "[1,]", "\"\\x\"", "tru", "1 2", "\"\\u12\"", "[".repeat(100)).forEach {
+            assertThrows(it, JsonInvalide::class.java) { analyserJson(it) }
+        }
+    }
+
+    @Test
+    fun `un tableau ou un objet indexe rend les memes objets, abimes compris`() {
+        val attendu = listOf(mapOf("a" to "}{\\\""), null, mapOf("a" to 2L))
+        val objets = "{\"a\":\"}{\\\\\\\"\"}|{abime}|{\"a\":2}".split('|')
+        assertEquals(attendu, objetsJson(flux(objets.joinToString(",", " [", "]"))).toList())
+        val indexe = objets.withIndex().joinToString(",", "{", "}") { "\"${it.index}\":${it.value}" }
+        assertEquals(attendu, objetsJson(flux(indexe)).toList())
+        assertEquals(CauseEchec.COUPEE, cause { objetsJson(flux("[{\"a\":1},{\"a\"")).toList() })
+        assertEquals(CauseEchec.PAS_UNE_LISTE, cause { objetsJson(flux("<html>")).toList() })
+    }
+
+    @Test
+    fun `un objet demesure est saute sans remplir la memoire`() {
+        val grand = "{\"a\":\"${"x".repeat(300_000)}\"}"
+        assertEquals(listOf(null, mapOf("a" to 1L)), objetsJson(flux("[$grand,{\"a\":1}]")).toList())
+    }
+
+    @Test
+    fun `les chaines sont lues avec nombres en texte et champs absents`() {
+        val une =
+            "{\"num\":\"3\",\"name\":\" Cha\\u00eene \",\"stream_id\":\"12\"," +
+                "\"stream_icon\":\"http:\\/\\/x.invalid\\/1.png\",\"category_id\":4," +
+                "\"epg_channel_id\":\"un.fr\",\"tv_archive\":\"1\",\"tv_archive_duration\":7}"
+        val deux = "{\"name\":\"Deux\",\"stream_id\":13,\"stream_icon\":\"\",\"category_ids\":[4,5],\"tv_archive\":0}"
+        val (a, b) = lire("[$une,$deux]")
+        assertEquals(listOf("Chaîne", "Info", "x:12", 3, "un.fr"), listOf(a.nom, a.groupe, a.cle, a.numero, a.tvg))
+        assertEquals("xtream" to 7, a.relecture!!.mode to a.relecture!!.jours)
+        assertEquals(listOf("Deux", "Info", "x:13", null, null), listOf(b.nom, b.groupe, b.cle, b.logo, b.relecture))
+        assertNull(a.adresse ?: a.repere)
+    }
+
+    @Test
+    fun `quelques entrees abimees sont comptees, trop d'entrees abimees refusent la reponse`() {
+        val bonnes = List(97) { "{\"stream_id\":$it,\"name\":\"C$it\"}" }
+        val abimees = listOf("{abime}", "{\"name\":\"sans numéro\"}", "{\"stream_id\":5,\"name\":\"\"}")
+        val lecteur = lecteur((bonnes + abimees).joinToString(",", "[", "]"))
+        assertEquals(97, lecteur.chaines().count())
+        assertEquals(3, lecteur.infos().ignorees)
+        assertEquals(CauseEchec.PAS_UNE_LISTE, cause { lire("{\"user_info\":{\"auth\":1}}") })
+        assertEquals(CauseEchec.VIDE, cause { lire("[]") })
+    }
+
+    @Test
+    fun `un compte refuse ou expire est reconnu sous toutes ses formes`() {
+        listOf("\"auth\":0", "\"auth\":\"0\"", "\"auth\":false", "\"auth\":1,\"status\":\"Expired\"").forEach {
+            assertEquals(it, CauseEchec.REFUSE, cause { lireCompte(flux("{\"user_info\":{$it}}")) })
+        }
+        val bon = "{\"user_info\":{\"auth\":1,\"status\":\"Active\"},\"server_info\":{\"timezone\":\"Europe\\/Paris\"}}"
+        assertEquals("Europe/Paris", lireCompte(flux(bon)))
+        listOf("[]", "{}", "<html>", "{\"user_info\"").forEach {
+            assertEquals(it, CauseEchec.PAS_UNE_LISTE, cause { lireCompte(flux(it)) })
+        }
+        assertEquals(CauseEchec.VIDE, cause { lireCompte(flux("")) })
+    }
+
+    @Test
+    fun `le serveur est accepte comme les fournisseurs l'ecrivent`() {
+        val attendu = "http://tele.invalid:8080/sous/player_api.php?user" + "name=a%26b&pass" + "word=c+d%2F"
+        val base = "http://tele.invalid:8080/sous"
+        listOf("tele.invalid:8080/sous", "$base/", " $base/get.php?x=y ")
+            .forEach { assertEquals(attendu, CompteXtream(Acces.Xtream(it, "a&b", "c d/")).compte) }
+        assertTrue(CompteXtream(Acces.Xtream("https://x", "a", "b")).guide.startsWith("https://x/xmltv.php?"))
+    }
+
+    @Test
+    fun `les groupes gardent leur nom`() {
+        val info = "{\"category_id\":\"1\",\"category_name\":\"Info\"}"
+        val texte = "[$info,{\"category_id\":2,\"category_name\":\"Sport\"},{}]"
+        assertEquals(mapOf("1" to "Info", "2" to "Sport"), lireGroupes(flux(texte)))
+        assertEquals(CauseEchec.COUPEE, cause { lireGroupes(flux(texte.dropLast(3))) })
+    }
+
+    @Test
+    fun `une grande reponse est lue au fil de l'eau`() {
+        val grande = xtreamFabrique(500_000)
+        val chaines = LecteurXtream(ouvrirFlux(grande), emptyMap(), "guide", null).chaines().iterator()
+        assertEquals("Chaîne 1", chaines.next().nom)
+        assertTrue(grande.fournis < 1_000_000)
+        val infos = LecteurXtream(flux("[]"), emptyMap(), "guide-secret", null).infos()
+        assertFalse(infos.toString().contains("guide-secret"))
+    }
+}

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "fcdb3aed335587098f643f228249ab66",
+    "identityHash": "500c5436f97083ddd9dab552074bbd8f",
     "entities": [
       {
         "tableName": "coffre",
@@ -30,7 +30,7 @@
       },
       {
         "tableName": "liste",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `nom` TEXT NOT NULL, `type` TEXT NOT NULL, `acces` BLOB NOT NULL, `generation` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `nom` TEXT NOT NULL, `type` TEXT NOT NULL, `acces` BLOB NOT NULL, `generation` INTEGER NOT NULL, `guide` BLOB, `fuseau` TEXT)",
         "fields": [
           {
             "fieldPath": "id",
@@ -61,6 +61,16 @@
             "columnName": "generation",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "guide",
+            "columnName": "guide",
+            "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "fuseau",
+            "columnName": "fuseau",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -72,7 +82,7 @@
       },
       {
         "tableName": "chaine",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `liste` INTEGER NOT NULL, `generation` INTEGER NOT NULL, `ordre` INTEGER NOT NULL, `nom` TEXT NOT NULL, `groupe` TEXT NOT NULL, `cle` TEXT NOT NULL, `empreinte` TEXT NOT NULL, `adresse` BLOB, FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `liste` INTEGER NOT NULL, `generation` INTEGER NOT NULL, `ordre` INTEGER NOT NULL, `nom` TEXT NOT NULL, `groupe` TEXT NOT NULL, `cle` TEXT NOT NULL, `empreinte` TEXT NOT NULL, `adresse` BLOB, `numero` INTEGER, `logo` BLOB, `tvg` TEXT NOT NULL, `relecture` TEXT, `relecture_jours` INTEGER NOT NULL, `relecture_source` BLOB, FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -125,6 +135,38 @@
           {
             "fieldPath": "adresse",
             "columnName": "adresse",
+            "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "numero",
+            "columnName": "numero",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "logo",
+            "columnName": "logo",
+            "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "tvg",
+            "columnName": "tvg",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "relecture",
+            "columnName": "relecture",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "relectureJours",
+            "columnName": "relecture_jours",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "relectureSource",
+            "columnName": "relecture_source",
             "affinity": "BLOB"
           }
         ],
@@ -233,7 +275,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fcdb3aed335587098f643f228249ab66')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '500c5436f97083ddd9dab552074bbd8f')"
     ]
   }
 }
