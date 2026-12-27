@@ -11,6 +11,9 @@ private const val ALIGNEMENT = 22
 private const val MASQUE_FORMAT = 0x5412
 private const val MASQUES = 8
 
+/** Plus grave que tous les autres défauts réunis. */
+private const val FAUX_CENTRE = 100_000
+
 /** Suite qui ressemble à un coin, et tromperait un lecteur. */
 private val FAUX_COINS = listOf("10111010000", "00001011101")
 
@@ -23,7 +26,7 @@ fun codeQr(texte: String): Array<BooleanArray> {
     require(octets.size <= QR_MAX) { "texte trop long" }
     val donnees = remplir(octets)
     val tout = donnees + correction(donnees)
-    return List(MASQUES) { Dessin(it).tracer(tout) }.minBy { penalite(it) }
+    return List(MASQUES) { Dessin(it).tracer(tout) }.minBy { fauxCentres(it) * FAUX_CENTRE + penalite(it) }
 }
 
 private fun remplir(octets: ByteArray): IntArray {
@@ -66,6 +69,46 @@ private fun produit(
         total = total xor (((b ushr i) and 1) * a)
     }
     return total
+}
+
+/**
+ * Endroits qu'un lecteur prendrait pour le centre d'un coin : bandes 1-1-3-1-1, dans les deux sens, à moitié près.
+ * Les trois vrais coins y sont comptés aussi, donc de la même façon pour chaque motif.
+ */
+private fun fauxCentres(noirs: Array<BooleanArray>): Int {
+    var total = 0
+    for (y in 0 until COTE) {
+        for (x in 0 until COTE) {
+            if (noirs[y][x] && bandes(x) { noirs[y][it] } && bandes(y) { noirs[it][x] }) total++
+        }
+    }
+    return total
+}
+
+/** Longueurs des cinq bandes autour de [centre], sur une ligne ou une colonne, comparées à celles d'un coin. */
+private fun bandes(
+    centre: Int,
+    noir: (Int) -> Boolean,
+): Boolean {
+    fun compter(
+        depart: Int,
+        sens: Int,
+        couleur: Boolean,
+    ): Int {
+        var i = depart
+        while (i in 0 until COTE && noir(i) == couleur) i += sens
+        return (i - depart) * sens
+    }
+    val avant = compter(centre, -1, true)
+    val apres = compter(centre, 1, true)
+    val blancAvant = compter(centre - avant, -1, false)
+    val blancApres = compter(centre + apres, 1, false)
+    val bordAvant = compter(centre - avant - blancAvant, -1, true)
+    val bordApres = compter(centre + apres + blancApres, 1, true)
+    val cotes = listOf(blancAvant, blancApres, bordAvant, bordApres)
+    val milieu = avant + apres - 1
+    val unite = (cotes.sum() + milieu) / 7.0
+    return cotes.all { it > unite / 2 && it < unite * 3 / 2 } && milieu > unite * 3 / 2 && milieu < unite * 9 / 2
 }
 
 /** Défauts de lisibilité, selon les quatre règles de la norme. */

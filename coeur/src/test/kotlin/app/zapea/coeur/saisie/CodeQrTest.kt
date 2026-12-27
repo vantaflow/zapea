@@ -39,7 +39,7 @@ class CodeQrTest {
         val limites = listOf("http://10.0.0.1:1/#000000", longue, "x".repeat(QR_MAX))
         val hasard = Random(3)
         val adresses =
-            List(200) {
+            List(600) {
                 val (a, b) = List(2) { hasard.nextInt(256) }
                 "http://192.168.$a.$b:${hasard.nextInt(65_536)}/#${hasard.nextInt(100_000, 1_000_000)}"
             }

@@ -30,8 +30,10 @@ class MisesAJour(
     private val horloge: () -> Long = System::currentTimeMillis,
 ) {
     private val travaux = ConcurrentHashMap<Long, Job>()
+
     /** Listes dont les identifiants changent : le rattrapage ne doit pas les relancer avec les anciens. */
     private val enRessaisie = ConcurrentHashMap.newKeySet<Long>()
+
     private val lues = MutableStateFlow(emptyMap<Long, Int>())
 
     /** Nombre de chaînes déjà lues, pour chaque liste en cours de mise à jour. */

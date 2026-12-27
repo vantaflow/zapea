@@ -8,8 +8,8 @@ fun estPrivee(adresse: InetAddress): Boolean {
     val octets = adresse.address.map { it.toInt() and 0xff }
     val uniqueLocale = adresse is Inet6Address && octets[0] and 0xfe == 0xfc
     val partagee = octets.size == 4 && octets[0] == 100 && octets[1] and 0xc0 == 64
-    return adresse.isLoopbackAddress || adresse.isAnyLocalAddress || adresse.isLinkLocalAddress ||
-        adresse.isSiteLocalAddress || uniqueLocale || partagee
+    val connue = adresse.isLoopbackAddress || adresse.isLinkLocalAddress || adresse.isSiteLocalAddress
+    return connue || adresse.isAnyLocalAddress || uniqueLocale || partagee
 }
 
 /** Un serveur d'internet ne doit pas renvoyer la box vers la maison. Une adresse locale saisie reste permise. */
