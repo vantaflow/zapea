@@ -65,6 +65,41 @@ class Importateur(
         liste: Long,
         fichier: (() -> InputStream)? = null,
         avancement: (Int) -> Unit = {},
+    ): Bilan {
+        val bilan = importerSansNoter(liste, fichier, avancement)
+        if (bilan is Bilan.Echec) donnees.noterEchec(liste, bilan.raison)
+        return bilan
+    }
+
+    /** Enregistre une nouvelle liste seulement si son premier import réussit. */
+    suspend fun ajouter(
+        nom: String,
+        acces: Acces,
+        fichier: (() -> InputStream)? = null,
+        avancement: (Int) -> Unit = {},
+    ): Bilan {
+        val liste =
+            try {
+                donnees.ajouterListe(nom, acces)
+            } catch (e: CoffreIndisponible) {
+                return echec("Ajout", e)
+            } catch (e: SQLException) {
+                return echec("Ajout", e)
+            }
+        var reussi = false
+        try {
+            val bilan = importerSansNoter(liste, fichier, avancement)
+            reussi = bilan is Bilan.Reussi
+            return bilan
+        } finally {
+            if (!reussi) donnees.supprimer(liste)
+        }
+    }
+
+    private suspend fun importerSansNoter(
+        liste: Long,
+        fichier: (() -> InputStream)?,
+        avancement: (Int) -> Unit,
     ): Bilan =
         bilan("Import") {
             val acces = donnees.acces(liste) ?: throw EchecLecture(CauseEchec.A_RESSAISIR)

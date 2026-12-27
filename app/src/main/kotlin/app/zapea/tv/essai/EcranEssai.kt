@@ -1,6 +1,7 @@
 package app.zapea.tv.essai
 
 import android.content.ActivityNotFoundException
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,21 +45,23 @@ private enum class Ecran { ACCUEIL, FORMATS, GUIDE }
 @Composable
 fun EcranEssai(
     temoin: String,
-    aRessaisir: List<String> = emptyList(),
+    quitter: () -> Unit,
 ) {
     var ouvert by rememberSaveable { mutableStateOf(Ecran.ACCUEIL) }
-    val quitter = { ouvert = Ecran.ACCUEIL }
+    val accueil = { ouvert = Ecran.ACCUEIL }
     when (ouvert) {
-        Ecran.ACCUEIL -> Accueil(temoin, aRessaisir, ouvrir = { ouvert = it })
-        Ecran.FORMATS -> EcranFormats(quitter)
-        Ecran.GUIDE -> EcranGuideEssai(quitter)
+        Ecran.ACCUEIL -> {
+            BackHandler(onBack = quitter)
+            Accueil(temoin, ouvrir = { ouvert = it })
+        }
+        Ecran.FORMATS -> EcranFormats(accueil)
+        Ecran.GUIDE -> EcranGuideEssai(accueil)
     }
 }
 
 @Composable
 private fun Accueil(
     temoin: String,
-    aRessaisir: List<String>,
     ouvrir: (Ecran) -> Unit,
 ) {
     var choisie by rememberSaveable { mutableIntStateOf(0) }
@@ -76,7 +79,6 @@ private fun Accueil(
             Texte(stringResource(R.string.temoin, temoin))
         }
         BoutonsFichier(Modifier.focusRequester(depart), ouvrir)
-        if (aRessaisir.isNotEmpty()) Texte(stringResource(R.string.a_ressaisir, aRessaisir.joinToString()))
         if (choisie > 0) Texte(stringResource(R.string.ligne_choisie, choisie))
         LazyColumn(
             contentPadding = PaddingValues(8.dp),

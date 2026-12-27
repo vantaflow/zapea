@@ -13,6 +13,12 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import app.zapea.coeur.listes.CauseEchec
+import app.zapea.coeur.listes.Genre
+import app.zapea.coeur.listes.Marque
+import app.zapea.coeur.listes.Trace
+import app.zapea.coeur.listes.rapprocher
 import app.zapea.coeur.secrets.TypeListe
 
 /** Clé de données, elle-même protégée par le coffre d'Android. Une seule ligne. */
@@ -33,6 +39,14 @@ class LigneListe(
     /** Adresses de guide, une par ligne. */
     @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val guide: ByteArray? = null,
     val fuseau: String? = null,
+    /** Désactivée : ni montrée, ni mise à jour. */
+    val active: Boolean = true,
+    /** Dernier import réussi, dernier essai, et sa cause d'échec. */
+    val importee: Long? = null,
+    val tentative: Long? = null,
+    val echec: CauseEchec? = null,
+    val chaines: Int = 0,
+    val ignorees: Int = 0,
 )
 
 /** [id] change à chaque import : ne jamais le retenir. [cle] et [empreinte] reconnaissent la chaîne. */
@@ -66,9 +80,10 @@ class LigneChaine(
     @ColumnInfo(name = "relecture_source", typeAffinity = ColumnInfo.BLOB) val relectureSource: ByteArray?,
 )
 
+/** Favori, masqué ou verrouillé. Suit la chaîne d'un import à l'autre, et l'attend si elle disparaît. */
 @Entity(
-    tableName = "favori",
-    primaryKeys = ["liste", "cle", "empreinte"],
+    tableName = "marque",
+    primaryKeys = ["liste", "genre", "cle", "empreinte"],
     foreignKeys = [
         ForeignKey(
             entity = LigneListe::class,
@@ -78,8 +93,9 @@ class LigneChaine(
         ),
     ],
 )
-class LigneFavori(
+class LigneMarque(
     val liste: Long,
+    val genre: Genre,
     val cle: String,
     val empreinte: String,
 )
@@ -109,7 +125,7 @@ class LigneDetails(
     @ColumnInfo(name = "relecture_source") val relectureSource: ByteArray?,
 )
 
-private const val MEME_CHAINE = "(c.cle = f.cle OR (c.empreinte != '' AND c.empreinte = f.empreinte))"
+private const val MEME_CHAINE = "m.liste = c.liste AND m.cle = c.cle AND m.empreinte = c.empreinte"
 private const val VISIBLES =
     "SELECT c.id, c.liste, c.nom, c.groupe, c.numero, c.relecture, c.relecture_jours FROM chaine c " +
         "JOIN liste l ON l.id = c.liste AND l.generation = c.generation WHERE c.liste = :liste"
@@ -138,14 +154,86 @@ interface Requetes {
         acces: ByteArray,
     ): Int
 
-    /** D'un coup : chaînes, guide et fuseau du même import. */
-    @Query("UPDATE liste SET generation = :generation, guide = :guide, fuseau = :fuseau WHERE id = :liste")
+    @Query("UPDATE liste SET nom = :nom WHERE id = :id")
+    suspend fun renommer(
+        id: Long,
+        nom: String,
+    )
+
+    @Query("UPDATE liste SET active = :active WHERE id = :id")
+    suspend fun activer(
+        id: Long,
+        active: Boolean,
+    )
+
+    @Query("UPDATE liste SET tentative = :quand, echec = :echec WHERE id = :id")
+    suspend fun noterEchec(
+        id: Long,
+        quand: Long,
+        echec: CauseEchec,
+    )
+
+    /** Rend tout invisible d'un coup, avant une suppression par lots. */
+    @Query("UPDATE liste SET generation = 0 WHERE id = :id")
+    suspend fun retirer(id: Long)
+
+    @Query("DELETE FROM liste WHERE id = :id")
+    suspend fun effacer(id: Long)
+
+    @Query(
+        "UPDATE liste SET generation = :generation, guide = :guide, fuseau = :fuseau, importee = :quand, " +
+            "tentative = :quand, echec = NULL, chaines = :chaines, ignorees = :ignorees WHERE id = :liste",
+    )
+    suspend fun montrer(
+        liste: Long,
+        generation: Int,
+        guide: ByteArray?,
+        fuseau: String?,
+        quand: Long,
+        chaines: Int,
+        ignorees: Int,
+    ): Int
+
+    /** Chaînes d'un import qui ressemblent à une chaîne marquée, dans l'ordre de la liste. */
+    @Query(
+        "SELECT cle, empreinte FROM chaine WHERE liste = :liste AND generation = :generation AND " +
+            "(cle IN (SELECT cle FROM marque WHERE liste = :liste) OR (empreinte != '' AND " +
+            "empreinte IN (SELECT empreinte FROM marque WHERE liste = :liste))) ORDER BY ordre",
+    )
+    suspend fun ressemblantes(
+        liste: Long,
+        generation: Int,
+    ): List<Trace>
+
+    @Query("SELECT * FROM marque WHERE liste = :liste")
+    suspend fun marques(liste: Long): List<LigneMarque>
+
+    @Query("DELETE FROM marque WHERE liste = :liste")
+    suspend fun oublierMarques(liste: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun garderMarques(marques: List<LigneMarque>)
+
+    /** D'un coup : chaînes, marques suivies, guide, fuseau et dates du même import. Faux si la liste n'existe plus. */
+    @Transaction
     suspend fun basculer(
         liste: Long,
         generation: Int,
         guide: ByteArray?,
         fuseau: String?,
-    ): Int
+        quand: Long,
+        chaines: Int,
+        ignorees: Int,
+    ): Boolean {
+        val ancienne = liste(liste)?.generation ?: return false
+        val marques = marques(liste).map { Marque(it.genre, Trace(it.cle, it.empreinte)) }
+        if (marques.isNotEmpty()) {
+            val suivies = rapprocher(marques, ressemblantes(liste, ancienne), ressemblantes(liste, generation))
+            oublierMarques(liste)
+            garderMarques(suivies.map { LigneMarque(liste, it.genre, it.trace.cle, it.trace.empreinte) })
+        }
+        return montrer(liste, generation, guide, fuseau, quand, chaines, ignorees) == 1
+    }
 
     @Insert
     suspend fun ajouterChaines(chaines: List<LigneChaine>)
@@ -176,20 +264,29 @@ interface Requetes {
     @Query("SELECT adresse FROM chaine WHERE id = :chaine")
     suspend fun adresse(chaine: Long): ByteArray?
 
-    @Query("$VISIBLES AND EXISTS (SELECT 1 FROM favori f WHERE f.liste = c.liste AND $MEME_CHAINE) ORDER BY c.ordre")
-    suspend fun favoris(liste: Long): List<Chaine>
+    @Query("$VISIBLES AND EXISTS (SELECT 1 FROM marque m WHERE m.genre = :genre AND $MEME_CHAINE) ORDER BY c.ordre")
+    suspend fun marquees(
+        liste: Long,
+        genre: Genre,
+    ): List<Chaine>
 
     @Query(
-        "INSERT OR REPLACE INTO favori (liste, cle, empreinte) " +
-            "SELECT liste, cle, empreinte FROM chaine WHERE id = :chaine",
+        "INSERT OR REPLACE INTO marque (liste, genre, cle, empreinte) " +
+            "SELECT liste, :genre, cle, empreinte FROM chaine WHERE id = :chaine",
     )
-    suspend fun ajouterFavori(chaine: Long)
+    suspend fun marquer(
+        chaine: Long,
+        genre: Genre,
+    )
 
     @Query(
-        "DELETE FROM favori WHERE rowid IN (SELECT f.rowid FROM favori f " +
-            "JOIN chaine c ON c.liste = f.liste AND $MEME_CHAINE WHERE c.id = :chaine)",
+        "DELETE FROM marque WHERE rowid IN (SELECT m.rowid FROM marque m " +
+            "JOIN chaine c ON $MEME_CHAINE WHERE c.id = :chaine AND m.genre = :genre)",
     )
-    suspend fun retirerFavori(chaine: Long)
+    suspend fun demarquer(
+        chaine: Long,
+        genre: Genre,
+    )
 
     @Query("SELECT valeur FROM reglage WHERE cle = :cle")
     suspend fun reglage(cle: String): String?
@@ -206,7 +303,7 @@ interface Requetes {
         LigneCoffre::class,
         LigneListe::class,
         LigneChaine::class,
-        LigneFavori::class,
+        LigneMarque::class,
         LigneReglage::class,
     ],
     version = 1,

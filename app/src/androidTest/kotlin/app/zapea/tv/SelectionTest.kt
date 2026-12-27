@@ -26,6 +26,7 @@ class SelectionTest {
     fun laSelectionResteApresLaSouris() {
         outils.setInTouchMode(true)
         ActivityScenario.launch(MainActivity::class.java).use {
+            regle.allerAuxEssais()
             regle.onNodeWithTag("ouvrir").assertIsFocused()
             outils.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT)
             regle.onNodeWithTag("creer").assertIsFocused()

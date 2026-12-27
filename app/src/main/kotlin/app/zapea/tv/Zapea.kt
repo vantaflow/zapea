@@ -6,15 +6,39 @@ import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.EnveloppeKeystore
 import app.zapea.tv.donnees.Journal
 import app.zapea.tv.donnees.ouvrirBase
+import app.zapea.tv.ecrans.Services
 import app.zapea.tv.listes.Importateur
+import app.zapea.tv.listes.MisesAJour
 import app.zapea.tv.listes.Telechargement
+import app.zapea.tv.listes.programmerMisesAJour
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 
 class Zapea : Application() {
     val journal by lazy { Journal(File(filesDir, "journal.txt")) }
-    val donnees by lazy { Donnees(ouvrirBase(this), EnveloppeKeystore()) }
-    val importateur by lazy {
+
+    /** Travaux qui continuent quand un écran se ferme. Une erreur y est notée, sans fermer l'application. */
+    val portee =
+        CoroutineScope(
+            SupervisorJob() + Dispatchers.Default +
+                CoroutineExceptionHandler { _, erreur -> journal.noter("Erreur imprévue", erreur) },
+        )
+
+    val services by lazy {
+        val donnees = Donnees(ouvrirBase(this), EnveloppeKeystore())
         val reseau = getSystemService(ConnectivityManager::class.java)
-        Importateur(donnees, Telechargement(journal::noter), journal::noter) { reseau.activeNetwork != null }
+        val importateur =
+            Importateur(donnees, Telechargement(journal::noter), journal::noter) { reseau.activeNetwork != null }
+        Services(donnees, importateur, MisesAJour(donnees, importateur, portee))
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        programmerMisesAJour(this)
+        portee.launch { services.donnees.retirerInachevees() }
     }
 }

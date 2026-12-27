@@ -47,6 +47,11 @@ class Manifeste(unittest.TestCase):
         m = manifeste(enfants='<service android:name="com.suivi.Envoi"/>')
         self.assertIn('com.suivi.Envoi', ' '.join(v.controler_manifeste(m)))
 
+    def test_service_des_mises_a_jour_accepte_mais_ferme(self):
+        service = '<service android:name="app.zapea.tv.listes.ServiceMiseAJour" android:exported="{}"/>'
+        self.assertEqual(v.controler_manifeste(manifeste(enfants=service.format('false'))), [])
+        self.assertIn('ouvert', ' '.join(v.controler_manifeste(manifeste(enfants=service.format('true')))))
+
     def test_sauvegarde_automatique_refusee(self):
         self.assertTrue(v.controler_manifeste(manifeste(sauvegarde='true')))
 

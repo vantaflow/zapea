@@ -33,6 +33,7 @@ class EcranEssaiTest {
 
     @Test
     fun lesFlechesParcourentBoutonsPuisListe() {
+        regle.allerAuxEssais()
         regle.onNodeWithTag("ouvrir").assertIsFocused()
         appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
         regle.onNodeWithTag("creer").assertIsFocused()
@@ -45,6 +46,7 @@ class EcranEssaiTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun laSourisChoisitUneLigne() {
+        regle.allerAuxEssais()
         regle.onNodeWithTag("ligne-2").performMouseInput { click() }
         verifierChoix(2)
     }

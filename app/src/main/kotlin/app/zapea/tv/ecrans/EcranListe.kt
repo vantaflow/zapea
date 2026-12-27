@@ -1,0 +1,119 @@
+package app.zapea.tv.ecrans
+
+import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import app.zapea.coeur.secrets.Acces
+import app.zapea.coeur.secrets.TypeListe
+import app.zapea.tv.R
+import app.zapea.tv.donnees.Liste
+import kotlinx.coroutines.launch
+
+@Composable
+fun EcranListe(
+    id: Long,
+    services: Services,
+    ouvrir: (Route) -> Unit,
+    retour: () -> Unit,
+) {
+    val listes = listes(services) ?: return
+    val liste = listes.firstOrNull { it.id == id }
+    if (liste == null) {
+        LaunchedEffect(Unit) { retour() }
+        return
+    }
+    var suppression by remember { mutableStateOf(false) }
+    if (suppression) {
+        Suppression(liste, services) { suppression = false }
+    } else {
+        Actions(liste, services, ouvrir, retour) { suppression = true }
+    }
+}
+
+@Composable
+private fun Actions(
+    liste: Liste,
+    services: Services,
+    ouvrir: (Route) -> Unit,
+    retour: () -> Unit,
+    supprimer: () -> Unit,
+) {
+    val portee = rememberCoroutineScope()
+    val lues by services.misesAJour.enCours.collectAsState()
+    val selection = rememberSelection("mettre-a-jour")
+    var nom by remember(liste.nom) { mutableStateOf(liste.nom) }
+    Page(liste.nom, selection, retour) {
+        Texte(liste.enClair(lues[liste.id]))
+        val echec = liste.historique.echec
+        if (echec != null) Texte(stringResource(R.string.cause, stringResource(texteEchec(echec))))
+        if (liste.ignorees > 0) Texte(stringResource(R.string.ignorees, liste.ignorees))
+        MiseAJour(liste, liste.id in lues, services, selection)
+        val renommer: () -> Unit = { portee.launch { services.donnees.renommer(liste.id, nom) } }
+        Champ(ReglageChamp("nom", R.string.renommer, "active"), nom, selection, renommer) { nom = it }
+        val bascule = if (liste.active) R.string.desactiver else R.string.activer
+        Bouton(stringResource(bascule), selection.de("active")) {
+            portee.launch { services.donnees.activer(liste.id, !liste.active) }
+        }
+        if (liste.type != TypeListe.FICHIER) {
+            Bouton(stringResource(R.string.ressaisir), selection.de("ressaisir")) {
+                ouvrir(Route(Ecran.SAISIE, liste.id, liste.type))
+            }
+        }
+        Bouton(stringResource(R.string.supprimer), selection.de("supprimer"), action = supprimer)
+    }
+}
+
+@Composable
+private fun MiseAJour(
+    liste: Liste,
+    enCours: Boolean,
+    services: Services,
+    selection: Selection,
+) {
+    val contexte = LocalContext.current
+    val portee = rememberCoroutineScope()
+    when {
+        enCours ->
+            Bouton(stringResource(R.string.arreter), selection.de("mettre-a-jour")) {
+                portee.launch { services.misesAJour.annuler(liste.id) }
+            }
+        // Un fichier n'a pas d'adresse où retourner : il est redemandé.
+        liste.type == TypeListe.FICHIER ->
+            ChoixFichier(choisi = false, selection) { uri: Uri? ->
+                if (uri != null) {
+                    // Répare aussi une liste dont la clé a été perdue.
+                    portee.launch {
+                        services.misesAJour.ressaisir(liste.id, Acces.Fichier) { ouvrirFichier(contexte, uri) }
+                    }
+                }
+            }
+        else ->
+            Bouton(stringResource(R.string.mettre_a_jour), selection.de("mettre-a-jour")) {
+                services.misesAJour.lancer(liste.id)
+            }
+    }
+}
+
+@Composable
+private fun Suppression(
+    liste: Liste,
+    services: Services,
+    annuler: () -> Unit,
+) {
+    val portee = rememberCoroutineScope()
+    val selection = rememberSelection("annuler")
+    Page(stringResource(R.string.confirmer_suppression, liste.nom), selection) {
+        Bouton(stringResource(R.string.annuler), selection.de("annuler"), action = annuler)
+        Bouton(stringResource(R.string.supprimer), selection.de("confirmer")) {
+            portee.launch { services.misesAJour.supprimer(liste.id) }
+        }
+    }
+}

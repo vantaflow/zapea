@@ -12,6 +12,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import java.io.File
+import java.io.InputStream
+import java.io.InterruptedIOException
 
 /** Faux fournisseur dans l'appareil : chaque adresse a sa réponse, en HTTP comme en HTTPS. */
 abstract class EssaiListes : EssaiBase() {
@@ -20,12 +22,13 @@ abstract class EssaiListes : EssaiBase() {
     protected lateinit var importateur: Importateur
     protected lateinit var http: ServeurEssai
     protected lateinit var https: ServeurEssai
+    protected var enLigne = true
 
     @Before
     fun demarrer() {
         journal = Journal(File(contexte.cacheDir, "essai-journal.txt"))
         val telechargement = Telechargement(journal::noter, delais = Delais(5_000, 10_000))
-        importateur = Importateur(donnees, telechargement, journal::noter) { true }
+        importateur = Importateur(donnees, telechargement, journal::noter) { enLigne }
         http = ServeurEssai({ null }, dynamique = ::repondre)
         https = serveurTls("bon")
     }
@@ -44,6 +47,17 @@ abstract class EssaiListes : EssaiBase() {
     }
 
     private fun repondre(adresse: String): ReponseEssai? = reponses[adresse.substringBefore('?')]?.invoke(adresse)
+
+    /** Réponse qui n'arrive jamais, jusqu'à la fermeture. */
+    protected class Lent : InputStream() {
+        override fun read(): Int =
+            try {
+                Thread.sleep(20_000)
+                -1
+            } catch (_: InterruptedException) {
+                throw InterruptedIOException()
+            }
+    }
 
     protected fun texte(contenu: String) = ReponseEssai(corps = contenu.toByteArray().inputStream())
 

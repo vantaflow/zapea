@@ -5,20 +5,40 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import app.zapea.tv.R
 
 internal val Fond = Color(0xFF101820)
 internal val FondBouton = Color(0xFF22303C)
@@ -61,4 +81,71 @@ internal fun Texte(
     taille: Int = 18,
 ) {
     Text(texte, modifier = modifier, color = TexteClair, fontSize = taille.sp)
+}
+
+/** Élément choisi d'un écran, retrouvé au retour. Chaque élément a un nom, qui sert aussi aux essais. */
+@Stable
+class Selection(
+    premier: String,
+) {
+    private val demandeurs = mutableMapOf<String, FocusRequester>()
+    internal var courant by mutableStateOf(premier)
+        private set
+    internal var demandes by mutableIntStateOf(0)
+        private set
+    private var cible: String? = null
+
+    fun de(nom: String): Modifier =
+        Modifier
+            .testTag(nom)
+            .focusRequester(demandeurs.getOrPut(nom) { FocusRequester() })
+            .onFocusChanged { if (it.isFocused) courant = nom }
+
+    fun viser(nom: String) {
+        // Gardé à part : la disparition d'un bouton déplace la sélection avant notre demande.
+        cible = nom
+        demandes++
+    }
+
+    internal fun demander() {
+        try {
+            demandeurs[cible ?: courant]?.requestFocus()
+            cible = null
+        } catch (_: IllegalStateException) {
+            // Élément retiré entre-temps : la prochaine flèche en choisira un autre.
+        }
+    }
+}
+
+@Composable
+fun rememberSelection(premier: String): Selection {
+    val garde = Saver<Selection, String>(save = { it.courant }, restore = { Selection(it) })
+    val selection = rememberSaveable(saver = garde) { Selection(premier) }
+    LaunchedEffect(selection.demandes) {
+        withFrameNanos { }
+        selection.demander()
+    }
+    return selection
+}
+
+/** Titre, contenu qui défile, et bouton « Retour » pour la souris. Marges de 5 % : certaines télés rognent. */
+@Composable
+internal fun Page(
+    titre: String,
+    selection: Selection,
+    retour: (() -> Unit)? = null,
+    contenu: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 48.dp, vertical = 27.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Texte(titre, taille = 28)
+        contenu()
+        if (retour != null) Bouton(stringResource(R.string.retour), selection.de("retour"), action = retour)
+    }
 }

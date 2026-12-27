@@ -22,6 +22,7 @@ AUTORISATIONS = {
 }
 COMPOSANTS = {
     f'{PAQUET}.MainActivity',
+    f'{PAQUET}.listes.ServiceMiseAJour',
     'androidx.startup.InitializationProvider',
     'androidx.profileinstaller.ProfileInstallReceiver',
 }
@@ -65,6 +66,8 @@ def controler_manifeste(texte):
     composants = [e.get(A + 'name') for t in ('activity', 'activity-alias', 'service', 'receiver', 'provider')
                   for e in application.iter(t)]
     erreurs += [f'composant non permis : {c}' for c in composants if c not in COMPOSANTS]
+    erreurs += [f'service ouvert aux autres applications : {e.get(A + "name")}' for e in application.iter('service')
+                if e.get(A + 'exported') == 'true']
     categories = {e.get(A + 'name') for e in application.iter('category')}
     erreurs += [f'entrée absente : {c}' for c in ('LEANBACK_LAUNCHER', 'LAUNCHER')
                 if f'android.intent.category.{c}' not in categories]

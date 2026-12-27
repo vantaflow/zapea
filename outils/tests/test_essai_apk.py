@@ -13,10 +13,12 @@ def noeud(texte, y=0):
 class FauxAppareil:
     """Joue la box : garde le témoin entre deux versions, sauf si on demande une panne."""
 
-    def __init__(self, perd_temoin=False, souris=True, fleches=True, entree=True, refuse_maj=False):
+    def __init__(self, perd_temoin=False, souris=True, fleches=True, entree=True, refuse_maj=False,
+                 oublie_droits=False):
         self.perd_temoin, self.souris, self.fleches = perd_temoin, souris, fleches
         self.entree, self.refuse_maj = entree, refuse_maj
         self.version, self.temoin, self.choix, self.bas = 0, 'ABC234', None, 0
+        self.oublie_droits, self.ecran = oublie_droits, 'bienvenue'
 
     def __call__(self, *args):
         if args[0] == 'install':
@@ -24,6 +26,7 @@ class FauxAppareil:
                 raise e.Echec('INSTALL_FAILED_UPDATE_INCOMPATIBLE')
             self.version += 1
             self.choix, self.bas = None, 0
+            self.ecran = 'bienvenue' if self.version == 1 or self.oublie_droits else 'listes'
             if self.version > 1 and self.perd_temoin:
                 self.temoin = 'ZZZ999'
         commande = ' '.join(args)
@@ -31,10 +34,21 @@ class FauxAppareil:
             return 'app.zapea.tv/.MainActivity' if self.entree else 'No activity found'
         if 'DPAD_DOWN' in commande and self.fleches:
             self.bas += 1
-        if 'DPAD_CENTER' in commande and self.bas:
-            self.choix = self.bas
+        if 'DPAD_CENTER' in commande:
+            if self.ecran == 'bienvenue':
+                self.ecran = 'ajouter'
+            elif self.ecran == 'essais' and self.bas:
+                self.choix = self.bas
+        if 'BACK' in commande and self.ecran == 'ajouter':
+            self.ecran = 'listes'
         if 'mouse tap' in commande and self.souris:
-            self.choix = (int(args[-1]) - 20) // 100
+            if self.ecran == 'listes':
+                self.ecran = 'essais'
+            else:
+                self.choix = (int(args[-1]) - 20) // 100
+        autres = {'bienvenue': 'J’ai compris, ajouter une liste', 'ajouter': 'Compte Xtream', 'listes': 'Écran d’essai'}
+        if 'cat' in args and self.ecran in autres:
+            return f'<hierarchy>{noeud(autres[self.ecran])}</hierarchy>'
         if 'cat' in args:
             n = [noeud(f'Version 0.1.0 ({self.version})'), noeud(f'Témoin : {self.temoin}')]
             n += [noeud(f'Ligne {i}', i * 100) for i in range(1, 5)]
@@ -53,7 +67,8 @@ class Essai(unittest.TestCase):
         self.assertEqual(lancer(), 'ABC234')
 
     def test_pannes_detectees(self):
-        for panne in ({'perd_temoin': True}, {'souris': False}, {'fleches': False}, {'entree': False}, {'refuse_maj': True}):
+        for panne in ({'perd_temoin': True}, {'souris': False}, {'fleches': False}, {'entree': False}, {'refuse_maj': True},
+                      {'oublie_droits': True}):
             with self.subTest(panne), self.assertRaises(e.Echec):
                 lancer(**panne)
 

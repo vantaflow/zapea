@@ -1,0 +1,119 @@
+package app.zapea.tv.ecrans
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Modifier
+import app.zapea.coeur.secrets.TypeListe
+import app.zapea.tv.donnees.Donnees
+import app.zapea.tv.essai.EcranEssai
+import app.zapea.tv.listes.Importateur
+import app.zapea.tv.listes.MisesAJour
+import kotlinx.coroutines.launch
+
+private const val DROITS = "droits_acceptes"
+
+/** Tout ce dont les écrans ont besoin. Donné en paramètre, pour être remplacé dans les essais. */
+class Services(
+    val donnees: Donnees,
+    val importateur: Importateur,
+    val misesAJour: MisesAJour,
+)
+
+enum class Ecran { LISTES, LISTE, AJOUTER, SAISIE, DROITS, ESSAIS }
+
+/** [liste] à 0 : nouvelle liste. Ne contient jamais de secret : Android garde la pile hors de l'application. */
+data class Route(
+    val ecran: Ecran,
+    val liste: Long = 0,
+    val type: TypeListe = TypeListe.M3U,
+) {
+    fun enTexte() = "$ecran $liste $type"
+}
+
+private fun routeDepuis(texte: String): Route {
+    val (ecran, liste, type) = texte.split(' ')
+    return Route(Ecran.valueOf(ecran), liste.toLong(), TypeListe.valueOf(type))
+}
+
+private val GardePile =
+    listSaver<SnapshotStateList<Route>, String>(
+        save = { pile -> pile.map { it.enTexte() } },
+        restore = { textes -> textes.map(::routeDepuis).toMutableStateList() },
+    )
+
+@Composable
+fun AppZapea(
+    services: Services,
+    temoin: String,
+) {
+    val donnees = services.donnees
+    val portee = rememberCoroutineScope()
+    val pile = rememberSaveable(saver = GardePile) { listOf(Route(Ecran.LISTES)).toMutableStateList() }
+    // Rien n'est montré avant de savoir : pas d'éclair de l'écran de bienvenue.
+    var droits by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) { droits = donnees.reglage(DROITS) != null }
+    Box(Modifier.fillMaxSize().background(Fond)) {
+        when (droits) {
+            null -> Unit
+            true -> Pile(pile, services, temoin)
+            false ->
+                EcranBienvenue {
+                    portee.launch {
+                        donnees.regler(DROITS, "oui")
+                        pile += Route(Ecran.AJOUTER)
+                        droits = true
+                    }
+                }
+        }
+    }
+}
+
+@Composable
+private fun Pile(
+    pile: SnapshotStateList<Route>,
+    services: Services,
+    temoin: String,
+) {
+    val garde = rememberSaveableStateHolder()
+    val route = pile.last()
+    val retour: () -> Unit = {
+        if (pile.size > 1) garde.removeState(pile.removeAt(pile.lastIndex).enTexte())
+    }
+    val racine: () -> Unit = { while (pile.size > 1) retour() }
+    val ouvrir: (Route) -> Unit = { if (it != pile.last()) pile += it }
+    BackHandler(enabled = pile.size > 1, onBack = retour)
+    garde.SaveableStateProvider(route.enTexte()) {
+        when (route.ecran) {
+            Ecran.LISTES -> EcranListes(services, ouvrir)
+            Ecran.LISTE -> EcranListe(route.liste, services, ouvrir, retour)
+            Ecran.AJOUTER -> EcranAjouter(ouvrir, retour)
+            Ecran.SAISIE ->
+                EcranSaisie(
+                    route = route,
+                    services = services,
+                    changerType = {
+                        retour()
+                        ouvrir(route.copy(type = it))
+                    },
+                    retour = retour,
+                    fini = racine,
+                )
+            Ecran.DROITS -> EcranDroits(retour)
+            Ecran.ESSAIS -> EcranEssai(temoin, retour)
+        }
+    }
+}

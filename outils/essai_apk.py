@@ -15,6 +15,8 @@ VERSION = re.compile(r'Version \S+ \((\d+)\)')
 TEMOIN = re.compile(r'(?:Témoin|Marker) ?: (\S+)')
 CHOIX = re.compile(r'(?:Ligne|Line) (\d+) (?:choisie|selected)')
 ESSAIS = 15
+COMPRIS = r'(?:J’ai compris, ajouter une liste|I understand, add a list)'
+ESSAI = r'(?:Écran d’essai|Test screen)'
 
 
 class Echec(Exception):
@@ -55,6 +57,22 @@ def centre(appareil, motif):
     raise Echec(f'élément absent de l\'écran : {motif}')
 
 
+def cliquer(appareil, motif):
+    x, y = centre(appareil, motif)
+    appareil('shell', 'input', 'mouse', 'tap', str(x), str(y))
+
+
+def aller_aux_essais(appareil, attendre, premiere_fois):
+    if premiere_fois:
+        attendre_texte(appareil, re.compile(f'({COMPRIS})'), attendre)
+        appareil('shell', 'input', 'keyevent', 'DPAD_CENTER')
+        attendre_texte(appareil, re.compile('(Compte Xtream|Xtream account)'), attendre)
+        appareil('shell', 'input', 'keyevent', 'BACK')
+    # Après la mise à jour, l'écran de bienvenue ne doit pas revenir : la base a été gardée.
+    attendre_texte(appareil, re.compile(f'({ESSAI})'), attendre)
+    cliquer(appareil, ESSAI)
+
+
 def ouvrir(appareil, categorie):
     nom = f'android.intent.category.{categorie}'
     trouve = appareil('shell', 'cmd', 'package', 'resolve-activity', '--brief',
@@ -68,6 +86,7 @@ def essayer(appareil, premiere, seconde, attendre=time.sleep):
     appareil('install', premiere)
     for categorie in ('LEANBACK_LAUNCHER', 'LAUNCHER'):
         ouvrir(appareil, categorie)
+    aller_aux_essais(appareil, attendre, premiere_fois=True)
     avant = int(attendre_texte(appareil, VERSION, attendre))
     temoin = attendre_texte(appareil, TEMOIN, attendre)
 
@@ -75,12 +94,12 @@ def essayer(appareil, premiere, seconde, attendre=time.sleep):
     appareil('shell', 'input', 'keyevent', 'DPAD_CENTER')
     choisie = attendre_texte(appareil, CHOIX, attendre)
     visee = '3' if choisie != '3' else '2'
-    x, y = centre(appareil, f'(?:Ligne|Line) {visee}')
-    appareil('shell', 'input', 'mouse', 'tap', str(x), str(y))
+    cliquer(appareil, f'(?:Ligne|Line) {visee}')
     attendre_texte(appareil, CHOIX, attendre, visee)
 
     appareil('install', '-r', seconde)
     ouvrir(appareil, 'LAUNCHER')
+    aller_aux_essais(appareil, attendre, premiere_fois=False)
     attendre_texte(appareil, VERSION, attendre, str(avant + 1))
     apres = attendre_texte(appareil, TEMOIN, attendre)
     if apres != temoin:

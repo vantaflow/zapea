@@ -26,6 +26,7 @@ class EcranFormatsTest {
 
     @Test
     fun leParcoursFinitParUnTableauCompletEtRelancable() {
+        regle.allerAuxEssais()
         regle.onNodeWithTag("formats").performScrollTo().performClick()
         regle.onNodeWithTag("consigne").performClick()
         attendreTableau()

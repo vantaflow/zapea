@@ -17,7 +17,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.InputStream
 
 private const val IMPORT_MAX_MS = 30_000L
 
@@ -137,11 +136,4 @@ class ListeM3uTest : EssaiListes() {
             reponses["/liste.m3u"] = { texte(petite) }
             verifierReussi(2, importateur.importer(liste), ignorees = 1)
         }
-
-    private class Lent : InputStream() {
-        override fun read(): Int {
-            Thread.sleep(8_000)
-            return -1
-        }
-    }
 }

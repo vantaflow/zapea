@@ -1,0 +1,116 @@
+package app.zapea.tv
+
+import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performTextInput
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.platform.app.InstrumentationRegistry
+import app.zapea.tv.ecrans.AppZapea
+import app.zapea.tv.ecrans.Services
+import app.zapea.tv.listes.MisesAJour
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+
+/** L'application entière, sur une base neuve et un faux fournisseur, avec un clavier et un sélecteur factices. */
+abstract class EssaiEcrans : EssaiListes() {
+    @get:Rule
+    val regle = createAndroidComposeRule<ComponentActivity>()
+
+    /** Réglages demandés au clavier, champ après champ. */
+    protected val claviers = mutableListOf<EditorInfo>()
+    protected lateinit var services: Services
+    protected lateinit var misesAJour: MisesAJour
+    protected var maintenant = System.currentTimeMillis()
+
+    /** Réponse du faux sélecteur de fichiers. */
+    protected var selecteur: () -> Any? = { null }
+    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var ouverture by mutableIntStateOf(0)
+
+    @Before
+    fun afficher() {
+        misesAJour = MisesAJour(donnees, importateur, portee) { maintenant }
+        services = Services(donnees, importateur, misesAJour)
+        regle.setContent { key(ouverture) { Factices { AppZapea(services, "TEMOIN") } } }
+    }
+
+    @After
+    fun arreterLesTravaux() = portee.cancel()
+
+    /** Comme une nouvelle ouverture : aucun état d'écran n'est gardé. */
+    protected fun rouvrirEcrans() {
+        ouverture++
+        regle.waitForIdle()
+    }
+
+    protected fun saisir(
+        champ: String,
+        texte: String,
+    ) {
+        regle.cliquer(champ)
+        regle.attendre("$champ-saisie").performTextInput(texte)
+        regle.waitForIdle()
+        appuyer(KeyEvent.KEYCODE_BACK)
+    }
+
+    protected fun appuyer(
+        touche: Int,
+        fois: Int = 1,
+    ) = repeat(fois) {
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(touche)
+        regle.waitForIdle()
+    }
+
+    protected fun verifierMessage(texte: Int) {
+        regle.attendre("message").assertTextContains(regle.activity.getString(texte))
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Composable
+    private fun Factices(contenu: @Composable () -> Unit) {
+        val fichiers =
+            object : ActivityResultRegistryOwner {
+                override val activityResultRegistry =
+                    object : ActivityResultRegistry() {
+                        override fun <I, O> onLaunch(
+                            requestCode: Int,
+                            contract: ActivityResultContract<I, O>,
+                            input: I,
+                            options: ActivityOptionsCompat?,
+                        ) {
+                            dispatchResult(requestCode, selecteur())
+                        }
+                    }
+            }
+        CompositionLocalProvider(LocalActivityResultRegistryOwner provides fichiers) {
+            InterceptPlatformTextInput(
+                interceptor = { demande, _ ->
+                    claviers += EditorInfo().also { demande.createInputConnection(it) }
+                    awaitCancellation()
+                },
+                content = contenu,
+            )
+        }
+    }
+}

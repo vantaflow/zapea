@@ -1,7 +1,11 @@
 package app.zapea.tv.donnees
 
 import android.database.SQLException
+import app.zapea.coeur.listes.CauseEchec
+import app.zapea.coeur.listes.Genre
+import app.zapea.coeur.listes.Historique
 import app.zapea.coeur.listes.InfosListe
+import app.zapea.coeur.listes.nettoyerNom
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
 import app.zapea.coeur.secrets.Chiffre
@@ -10,6 +14,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -22,12 +29,21 @@ private const val RELECTURE = "relecture"
 private const val LOT_AJOUT = 200
 private const val LOT_PURGE = 500
 
+/** Aucune génération à garder. */
+private const val AUCUNE = -1
+
 /** [aRessaisir] : les identifiants ne se lisent plus, mais favoris et réglages sont intacts. */
 data class Liste(
     val id: Long,
     val nom: String,
     val type: TypeListe,
     val aRessaisir: Boolean,
+    /** Fausse tant que le premier import n'a pas réussi, ou pendant une suppression. */
+    val prete: Boolean,
+    val active: Boolean,
+    val chaines: Int,
+    val ignorees: Int,
+    val historique: Historique,
 )
 
 /** Adresses à ne demander qu'au moment de s'en servir. */
@@ -46,10 +62,15 @@ class Guide(
 class Donnees(
     private val base: Base,
     enveloppe: Enveloppe,
+    private val horloge: () -> Long = System::currentTimeMillis,
 ) {
     private val requetes = base.requetes()
     private val coffre = Coffre(requetes, enveloppe)
     private val unSeulImport = Mutex()
+    private val ecritures = MutableStateFlow(0)
+
+    /** Change à chaque écriture qui touche les listes : à observer pour rafraîchir un écran. */
+    val changements: StateFlow<Int> = ecritures
 
     suspend fun ajouterListe(
         nom: String,
@@ -57,14 +78,60 @@ class Donnees(
     ): Long =
         withContext(Dispatchers.IO) {
             val secret = coffre.ecrire().chiffrer(ACCES, acces.enTexte())
-            requetes.ajouterListe(LigneListe(0, nom, acces.type, secret, generation = 0))
+            val ligne = LigneListe(0, nettoyerNom(nom), acces.type, secret, generation = 0)
+            requetes.ajouterListe(ligne).also { signaler() }
         }
+
+    suspend fun renommer(
+        liste: Long,
+        nom: String,
+    ) {
+        val propre = nettoyerNom(nom)
+        if (propre.isNotEmpty()) requetes.renommer(liste, propre)
+        signaler()
+    }
+
+    suspend fun activer(
+        liste: Long,
+        active: Boolean,
+    ) {
+        requetes.activer(liste, active)
+        signaler()
+    }
+
+    /** Invisible tout de suite, puis effacée par lots avec ses favoris. */
+    suspend fun supprimer(liste: Long) {
+        withContext(Dispatchers.IO + NonCancellable) {
+            requetes.retirer(liste)
+            signaler()
+            unSeulImport.withLock { purger(liste, AUCUNE) }
+            requetes.effacer(liste)
+            signaler()
+        }
+    }
+
+    /** Finit ce qu'une coupure a interrompu : premier import jamais réussi, ou suppression à moitié faite. */
+    suspend fun retirerInachevees() {
+        requetes.listes().filter { it.generation == 0 }.forEach { supprimer(it.id) }
+    }
+
+    suspend fun noterEchec(
+        liste: Long,
+        raison: CauseEchec,
+    ) {
+        try {
+            requetes.noterEchec(liste, horloge(), raison)
+        } catch (_: SQLException) {
+            // Mémoire pleine : l'échec est déjà rendu à l'appelant.
+        }
+        signaler()
+    }
 
     suspend fun listes(): List<Liste> =
         withContext(Dispatchers.IO) {
             val lignes = requetes.listes()
             val chiffre = if (lignes.isEmpty()) null else coffre.lire()
-            lignes.map { Liste(it.id, it.nom, it.type, aRessaisir = chiffre?.acces(it) == null) }
+            lignes.map { it.enListe(aRessaisir = chiffre?.acces(it) == null) }
         }
 
     suspend fun acces(liste: Long): Acces? =
@@ -76,6 +143,7 @@ class Donnees(
     ) {
         withContext(Dispatchers.IO) {
             requetes.changerAcces(liste, acces.type, coffre.ecrire(ressaisie = true).chiffrer(ACCES, acces.enTexte()))
+            signaler()
         }
     }
 
@@ -91,11 +159,11 @@ class Donnees(
     ): Int =
         withContext(Dispatchers.IO) {
             unSeulImport.withLock {
-                val active = requireNotNull(requetes.liste(liste)) { "liste absente" }.generation
+                val active = checkNotNull(requetes.liste(liste)) { "liste absente" }.generation
                 purger(liste, active)
                 try {
                     val nombre = ecrire(liste, active + 1, chaines)
-                    if (nombre > 0) basculer(liste, active + 1, infos())
+                    if (nombre > 0) basculer(liste, active + 1, nombre, infos())
                     nombre
                 } finally {
                     withContext(NonCancellable) { nettoyer(liste) }
@@ -133,9 +201,20 @@ class Donnees(
     suspend fun marquerFavori(
         chaine: Long,
         favori: Boolean,
-    ) = if (favori) requetes.ajouterFavori(chaine) else requetes.retirerFavori(chaine)
+    ) = marquer(chaine, Genre.FAVORI, favori)
 
-    suspend fun favoris(liste: Long): List<Chaine> = requetes.favoris(liste)
+    suspend fun favoris(liste: Long): List<Chaine> = marquees(liste, Genre.FAVORI)
+
+    suspend fun marquer(
+        chaine: Long,
+        genre: Genre,
+        oui: Boolean,
+    ) = if (oui) requetes.marquer(chaine, genre) else requetes.demarquer(chaine, genre)
+
+    suspend fun marquees(
+        liste: Long,
+        genre: Genre,
+    ): List<Chaine> = requetes.marquees(liste, genre)
 
     suspend fun reglage(cle: String): String? = requetes.reglage(cle)
 
@@ -147,14 +226,19 @@ class Donnees(
 
     fun fermer() = base.close()
 
+    private fun signaler() = ecritures.update { it + 1 }
+
     private suspend fun basculer(
         liste: Long,
         generation: Int,
+        nombre: Int,
         infos: InfosListe,
     ) {
         val adresses = infos.guides.joinToString("\n").ifEmpty { null }
         val guide = adresses?.let { coffre.ecrire().chiffrer(GUIDE, it) }
-        check(requetes.basculer(liste, generation, guide, infos.fuseau) == 1) { "liste supprimée" }
+        val faite = requetes.basculer(liste, generation, guide, infos.fuseau, horloge(), nombre, infos.ignorees)
+        check(faite) { "liste supprimée" }
+        signaler()
     }
 
     private suspend fun ecrire(
@@ -189,6 +273,19 @@ class Donnees(
         while (requetes.purger(liste, garder, LOT_PURGE) == LOT_PURGE) Unit
     }
 }
+
+private fun LigneListe.enListe(aRessaisir: Boolean) =
+    Liste(
+        id = id,
+        nom = nom,
+        type = type,
+        aRessaisir = aRessaisir,
+        prete = generation > 0,
+        active = active,
+        chaines = chaines,
+        ignorees = ignorees,
+        historique = Historique(importee, tentative, echec),
+    )
 
 private fun Chiffre.acces(ligne: LigneListe): Acces? = dechiffrer(ACCES, ligne.acces)?.let(Acces::depuis)
 
