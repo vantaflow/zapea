@@ -1,0 +1,11 @@
+{
+  "ref": "refs/heads/s-01-dependances",
+  "commit": "bd91c449053996a2b1420c5f0060e0adc46a9a72",
+  "resultats": {
+    "secrets": "success",
+    "controle": "success",
+    "signature": "skipped",
+    "emulateurs": "failure",
+    "remise": "skipped"
+  }
+}
