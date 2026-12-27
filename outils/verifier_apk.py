@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Contrôle l'APK par liste permise : ni achat, ni publicité, ni suivi, ni sauvegarde automatique.
+
+Usage : verifier_apk.py MANIFESTE DEPENDANCES REGLES_EXTRACTION REGLES_SAUVEGARDE
+MANIFESTE vient de l'APK lui-même (apkanalyzer manifest print), DEPENDANCES de
+« gradlew :app:dependencies --configuration releaseRuntimeClasspath ».
+"""
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+A = '{http://schemas.android.com/apk/res/android}'
+PAQUET = 'app.zapea.tv'
+MATERIEL_FACULTATIF = ('android.hardware.touchscreen', 'android.software.leanback')
+# Ajoutée par androidx.core pour son propre usage.
+AUTORISATIONS = {f'{PAQUET}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
+COMPOSANTS = {
+    f'{PAQUET}.MainActivity',
+    'androidx.startup.InitializationProvider',
+    'androidx.profileinstaller.ProfileInstallReceiver',
+}
+DOMAINES = ('root', 'file', 'database', 'sharedpref', 'external',
+            'device_root', 'device_file', 'device_database', 'device_sharedpref')
+GROUPES = {
+    'org.jetbrains', 'org.jetbrains.kotlin', 'org.jetbrains.kotlinx', 'org.jspecify',
+    *(f'androidx.{g}' for g in (
+        'activity', 'annotation', 'arch.core', 'autofill', 'collection', 'compose',
+        'compose.animation', 'compose.foundation', 'compose.material', 'compose.runtime',
+        'compose.ui', 'concurrent', 'core', 'customview', 'emoji2', 'graphics',
+        'interpolator', 'lifecycle', 'navigationevent', 'profileinstaller', 'savedstate',
+        'startup', 'tracing', 'tv', 'versionedparcelable')),
+}
+MODULES = {'com.google.guava:listenablefuture'}
+DEPENDANCE = re.compile(r'--- ([\w.-]+):([\w.-]+)(?::| ->|$)')
+
+
+def controler_manifeste(texte):
+    racine = ET.fromstring(texte)
+    erreurs = [f'autorisation non permise : {e.get(A + "name")}'
+               for e in racine if e.tag.startswith('uses-permission') and e.get(A + 'name') not in AUTORISATIONS]
+    facultatif = {e.get(A + 'name') for e in racine.iter('uses-feature') if e.get(A + 'required') == 'false'}
+    erreurs += [f'matériel à déclarer facultatif : {m}' for m in MATERIEL_FACULTATIF if m not in facultatif]
+
+    application = racine.find('application')
+    if application is None:
+        return erreurs + ['application absente du manifeste']
+    if application.get(A + 'allowBackup') != 'false':
+        erreurs.append('sauvegarde automatique non désactivée')
+    if application.get(A + 'debuggable') == 'true':
+        erreurs.append('version de débogage')
+    erreurs += [f'attribut absent : {a}' for a in ('fullBackupContent', 'dataExtractionRules', 'banner')
+                if not application.get(A + a)]
+    composants = [e.get(A + 'name') for t in ('activity', 'activity-alias', 'service', 'receiver', 'provider')
+                  for e in application.iter(t)]
+    erreurs += [f'composant non permis : {c}' for c in composants if c not in COMPOSANTS]
+    categories = {e.get(A + 'name') for e in application.iter('category')}
+    erreurs += [f'entrée absente : {c}' for c in ('LEANBACK_LAUNCHER', 'LAUNCHER')
+                if f'android.intent.category.{c}' not in categories]
+    return erreurs
+
+
+def controler_regles(texte, sections):
+    racine = ET.fromstring(texte)
+    erreurs = []
+    for nom in sections:
+        section = racine if racine.tag == nom else racine.find(nom)
+        if section is None:
+            erreurs.append(f'section absente : {nom}')
+            continue
+        if section.find('include') is not None:
+            erreurs.append(f'inclusion interdite dans {nom}')
+        exclus = {e.get('domain') for e in section.findall('exclude') if e.get('path') == '.'}
+        erreurs += [f'domaine non exclu dans {nom} : {d}' for d in DOMAINES if d not in exclus]
+    return erreurs
+
+
+def controler_dependances(texte):
+    erreurs = []
+    trouvees = 0
+    for ligne in texte.splitlines():
+        if 'FAILED' in ligne:
+            erreurs.append(f'dépendance non résolue : {ligne.strip()}')
+        m = DEPENDANCE.search(ligne)
+        if m:
+            trouvees += 1
+            if m[1] not in GROUPES and f'{m[1]}:{m[2]}' not in MODULES:
+                erreurs.append(f'bibliothèque non permise : {m[1]}:{m[2]}')
+    if not trouvees:
+        erreurs.append('aucune dépendance lue : mauvais fichier ?')
+    return sorted(set(erreurs))
+
+
+def main(chemins):
+    if len(chemins) != 4:
+        print(__doc__, file=sys.stderr)
+        return 2
+    manifeste, dependances, extraction, sauvegarde = (Path(c).read_text(encoding='utf-8') for c in chemins)
+    erreurs = (controler_manifeste(manifeste) + controler_dependances(dependances)
+               + controler_regles(extraction, ['cloud-backup', 'device-transfer'])
+               + controler_regles(sauvegarde, ['full-backup-content']))
+    print('\n'.join(erreurs) or 'APK conforme : aucun achat, publicité ni suivi, sauvegarde automatique exclue')
+    return 1 if erreurs else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

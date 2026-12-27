@@ -1,0 +1,43 @@
+import re
+import struct
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parents[2]
+RES = RACINE / 'app/src/main/res'
+sys.path.insert(0, str(RACINE / 'outils'))
+import verifier_apk as v
+
+
+def textes(dossier):
+    racine = ET.parse(RES / dossier / 'strings.xml').getroot()
+    return {e.get('name'): e.text for e in racine if e.get('translatable') != 'false'}
+
+
+class Ressources(unittest.TestCase):
+    def test_memes_textes_et_memes_valeurs_dans_les_deux_langues(self):
+        fr, en = textes('values'), textes('values-en')
+        self.assertEqual(fr.keys(), en.keys())
+        for cle in fr:
+            with self.subTest(cle):
+                self.assertEqual(*(sorted(re.findall(r'%\d\$[sd]', t[cle])) for t in (fr, en)))
+
+    def test_dimensions_des_images(self):
+        for chemin, taille in (('drawable-xhdpi/banniere.png', (320, 180)), ('mipmap-xxxhdpi/icone.png', (192, 192))):
+            with self.subTest(chemin):
+                self.assertEqual(struct.unpack('>II', (RES / chemin).read_bytes()[16:24]), taille)
+
+    def test_rien_ne_part_en_sauvegarde_automatique(self):
+        lire = lambda n: (RES / 'xml' / n).read_text(encoding='utf-8')
+        self.assertEqual(v.controler_regles(lire('regles_extraction.xml'), ['cloud-backup', 'device-transfer']), [])
+        self.assertEqual(v.controler_regles(lire('regles_sauvegarde.xml'), ['full-backup-content']), [])
+
+    def test_aucune_autorisation_dans_le_manifeste(self):
+        racine = ET.parse(RACINE / 'app/src/main/AndroidManifest.xml').getroot()
+        self.assertEqual([e.tag for e in racine if e.tag.startswith('uses-permission')], [])
+
+
+if __name__ == '__main__':
+    unittest.main()

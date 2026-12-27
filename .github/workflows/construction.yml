@@ -1,0 +1,236 @@
+name: construction
+on:
+  push:
+    branches-ignore: [rapports-ci, 'amorce*']
+    tags: ['apk-*']
+permissions:
+  contents: read
+concurrency:
+  group: construction-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: A_FIGER
+      GITLEAKS_SHA256: A_FIGER
+    steps:
+      - uses: actions/checkout@A_FIGER
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Chercher des secrets dans tout l'historique
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/$f"
+          echo "$GITLEAKS_SHA256  $f" | sha256sum -c -
+          tar xzf "$f" gitleaks
+          ./gitleaks git --redact --no-banner -c "$GITHUB_WORKSPACE/.gitleaks.toml" "$GITHUB_WORKSPACE"
+
+  controle:
+    needs: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@A_FIGER
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@A_FIGER
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Outils, versions figées et numéro
+        run: |
+          set -euo pipefail
+          exec > >(tee "$RUNNER_TEMP/journal.txt") 2>&1
+          python3 -m unittest discover -s outils/tests
+          bash outils/tests/test_creer_cle.sh
+          python3 outils/verifier_fige.py
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            python3 outils/verifier_version.py version.properties --etiquette "$GITHUB_REF_NAME"
+            git merge-base --is-ancestor HEAD origin/main
+          else
+            python3 outils/verifier_version.py version.properties
+          fi
+      - name: Style, tests et analyse
+        run: |
+          set -euo pipefail
+          exec > >(tee -a "$RUNNER_TEMP/journal.txt") 2>&1
+          ./gradlew --no-daemon ktlintCheck
+          ./gradlew --no-daemon :coeur:test :app:testDebugUnitTest
+          ./gradlew --no-daemon :app:lintDebug
+      - name: Construire les deux APK et les contrôler
+        run: |
+          set -euo pipefail
+          exec > >(tee -a "$RUNNER_TEMP/journal.txt") 2>&1
+          mkdir apk
+          codes=()
+          ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/dependances.txt"
+          for plus in 0 1; do
+            ./gradlew --no-daemon :app:assembleRelease "-PnumeroEnPlus=$plus"
+            f="apk/version-$plus.apk"
+            cp app/build/outputs/apk/release/app-release-unsigned.apk "$f"
+            "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$f" > "$RUNNER_TEMP/manifeste.xml"
+            python3 outils/verifier_apk.py "$RUNNER_TEMP/manifeste.xml" "$RUNNER_TEMP/dependances.txt" \
+              app/src/main/res/xml/regles_extraction.xml app/src/main/res/xml/regles_sauvegarde.xml
+            codes+=("$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-code "$f")")
+          done
+          python3 outils/verifier_version.py version.properties --codes "${codes[@]}"
+      - uses: actions/upload-artifact@A_FIGER
+        if: github.ref_type == 'tag'
+        with:
+          name: apk-non-signes
+          path: apk/
+          retention-days: 1
+      - uses: actions/upload-artifact@A_FIGER
+        if: always()
+        with:
+          name: journal-controle
+          path: ${{ runner.temp }}/journal.txt
+          retention-days: 1
+
+  signature:
+    needs: controle
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@A_FIGER
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@A_FIGER
+        with:
+          name: apk-non-signes
+          path: apk
+      - name: Signer puis vérifier l'empreinte
+        env:
+          ZAPEA_CLE_BASE64: ${{ secrets.ZAPEA_CLE_BASE64 }}
+          ZAPEA_CLE_MOT_DE_PASSE: ${{ secrets.ZAPEA_CLE_MOT_DE_PASSE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$RUNNER_TEMP/cle"
+          mkdir "$d"
+          trap 'rm -rf "$d"' EXIT
+          printf '%s' "$ZAPEA_CLE_BASE64" | base64 -d > "$d/zapea.p12"
+          outils_android="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)"
+          attendue="$(cat signature/empreinte-certificat.txt)"
+          mkdir signes
+          for plus in 0 1; do
+            "$outils_android/zipalign" -P 16 4 "apk/version-$plus.apk" "$d/aligne.apk"
+            "$outils_android/apksigner" sign --ks "$d/zapea.p12" --ks-type PKCS12 --ks-key-alias zapea \
+              --ks-pass env:ZAPEA_CLE_MOT_DE_PASSE --out "signes/zapea-version-$((plus + 1)).apk" "$d/aligne.apk"
+            obtenue="$("$outils_android/apksigner" verify --print-certs "signes/zapea-version-$((plus + 1)).apk" \
+              | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)"
+            [ "$obtenue" = "$attendue" ] || { echo "empreinte inattendue : $obtenue"; exit 1; }
+            rm "$d/aligne.apk"
+          done
+          chmod a+r signes/*.apk
+      - uses: actions/upload-artifact@A_FIGER
+        with:
+          name: apk-signes
+          path: signes/*.apk
+          retention-days: 1
+
+  emulateurs:
+    needs: [controle, signature]
+    if: >-
+      !cancelled() && needs.controle.result == 'success' &&
+      (github.ref == 'refs/heads/main' || needs.signature.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: tele, api: 34, cible: android-tv, profil: tv_1080p, puce: x86 }
+          - { nom: classique, api: 25, cible: default, profil: pixel, puce: x86_64 }
+    steps:
+      - uses: actions/checkout@A_FIGER
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@A_FIGER
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@A_FIGER
+        if: github.ref_type == 'tag'
+        with:
+          name: apk-signes
+          path: signes
+      - name: Autoriser l'accélération
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Tests sur l'émulateur
+        uses: ReactiveCircus/android-emulator-runner@A_FIGER
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.cible }}
+          arch: ${{ matrix.puce }}
+          profile: ${{ matrix.profil }}
+          disable-animations: true
+          script: bash outils/tester-emulateur.sh
+      - uses: actions/upload-artifact@A_FIGER
+        if: always()
+        with:
+          name: journal-emulateur-${{ matrix.nom }}
+          path: journal-emulateur.txt
+          retention-days: 1
+
+  remise:
+    needs: [signature, emulateurs]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@A_FIGER
+        with:
+          name: apk-signes
+          path: zapea
+      - uses: actions/upload-artifact@A_FIGER
+        with:
+          name: zapea-apk
+          path: zapea/
+          retention-days: 14
+
+  compte-rendu:
+    needs: [secrets, controle, signature, emulateurs, remise]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: compte-rendu
+    steps:
+      - uses: actions/download-artifact@A_FIGER
+        continue-on-error: true
+        with:
+          pattern: journal-*
+          path: journaux
+      - name: Déposer le compte rendu dans la branche rapports-ci
+        env:
+          JETON: ${{ github.token }}
+          RESULTATS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          mkdir -p journaux rapport
+          jq --arg ref "$GITHUB_REF" --arg commit "$GITHUB_SHA" \
+            '{ref: $ref, commit: $commit, resultats: map_values(.result)}' <<<"$RESULTATS" > rapport/resultat.json
+          find journaux -type f -name '*.txt' | while read -r f; do
+            tail -n 400 "$f" > "rapport/$(basename "$(dirname "$f")").txt"
+          done
+          cd rapport
+          git init -q -b rapports-ci
+          git config user.name zapea-construction
+          git config user.email construction@invalid
+          git add -A
+          git commit -qm "Compte rendu de $GITHUB_SHA"
+          git push -qf "https://x-access-token:$JETON@github.com/$GITHUB_REPOSITORY" rapports-ci

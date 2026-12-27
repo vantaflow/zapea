@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nom_application" translatable="false">Zapéa</string>
+    <string name="titre_essai">Zapéa : écran d’essai</string>
+    <string name="version">Version %1$s (%2$d)</string>
+    <string name="temoin">Témoin : %1$s</string>
+    <string name="ouvrir_fichier">Ouvrir un fichier</string>
+    <string name="creer_fichier">Créer un fichier</string>
+    <string name="cle_usb">Clé USB</string>
+    <string name="ligne">Ligne %1$d</string>
+    <string name="ligne_choisie">Ligne %1$d choisie</string>
+    <string name="fichier_ouvert">Fichier ouvert : %1$s, %2$d octets</string>
+    <string name="fichier_cree">Fichier créé : %1$s</string>
+    <string name="fichier_annule">Aucun fichier choisi</string>
+    <string name="selecteur_absent">Cette box n’a pas de sélecteur de fichiers</string>
+    <string name="fichier_erreur">Fichier illisible : %1$s</string>
+    <string name="cle_absente">Aucune clé USB vue</string>
+    <string name="cle_presente">Clé USB vue : %1$s</string>
+</resources>

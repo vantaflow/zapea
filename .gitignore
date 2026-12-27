@@ -1,0 +1,16 @@
+# Construction
+build/
+.gradle/
+.kotlin/
+local.properties
+*.apk
+__pycache__/
+
+# Clés de signature : jamais dans le dépôt
+*.p12
+*.jks
+*.keystore
+*.pfx
+*.pem
+*mot-de-passe*
+*.base64

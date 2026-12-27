@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <rect width="320" height="180" fill="#101820"/>
+  <path d="M36 62h56L40 118h52" fill="none" stroke="#FFB454" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="116" y="107" font-family="DejaVu Sans, sans-serif" font-size="50" font-weight="700" fill="#F2F5F7">Zapéa</text>
+</svg>
