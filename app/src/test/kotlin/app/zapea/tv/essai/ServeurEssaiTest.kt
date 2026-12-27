@@ -33,7 +33,8 @@ class ServeurEssaiTest {
     private fun brut(demande: String): String =
         Socket("127.0.0.1", serveur.port).use {
             it.getOutputStream().write(demande.toByteArray())
-            it.getInputStream().bufferedReader().readLine().orEmpty()
+            val reponse = it.getInputStream().bufferedReader()
+            reponse.readLine().orEmpty()
         }
 
     @Test
