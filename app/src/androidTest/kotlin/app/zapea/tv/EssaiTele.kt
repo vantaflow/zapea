@@ -15,16 +15,20 @@ abstract class EssaiTele : EssaiEcrans() {
         nom: String,
         vararg chaines: String,
     ): Long =
-        runBlocking {
-            val liste = donnees.ajouterListe(nom, Acces.Fichier)
-            val lues =
-                chaines.asSequence().map {
-                    val (titre, groupe, numero) = it.split('/')
-                    ChaineImportee(titre, groupe, "m:|$titre", "r$titre", "a:$titre", numero.toIntOrNull())
-                }
-            donnees.importer(liste, lues) { InfosListe() }
-            liste
-        }
+        runBlocking { donnees.ajouterListe(nom, Acces.Fichier) }.also { remplir(it, *chaines) }
+
+    /** Comme une mise à jour de la liste. */
+    protected fun remplir(
+        liste: Long,
+        vararg chaines: String,
+    ) {
+        val lues =
+            chaines.asSequence().map {
+                val (titre, groupe, numero) = it.split('/')
+                ChaineImportee(titre, groupe, "m:|$titre", "r$titre", "a:$titre", numero.toIntOrNull())
+            }
+        runBlocking { donnees.importer(liste, lues) { InfosListe() } }
+    }
 
     protected fun commencer() {
         runBlocking { donnees.regler("droits_acceptes", "oui") }

@@ -19,6 +19,7 @@ import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.listes.Marque
 import app.zapea.coeur.listes.Trace
+import app.zapea.coeur.listes.famille
 import app.zapea.coeur.listes.rapprocher
 import app.zapea.coeur.secrets.TypeListe
 
@@ -163,6 +164,12 @@ class LigneAdresse(
     val verrouillee: Boolean,
 )
 
+class LigneTrace(
+    val liste: Long,
+    val cle: String,
+    val empreinte: String,
+)
+
 /** Ce qui sert à la lecture et au guide, encore chiffré. */
 class LigneDetails(
     val logo: ByteArray?,
@@ -192,6 +199,8 @@ private const val MARQUE_DU_GROUPE =
 private const val EST_FAVORITE = "$SA_MARQUE 'FAVORI')"
 private const val EST_MASQUEE = "($SA_MARQUE 'MASQUE') OR $MARQUE_DU_GROUPE 'MASQUE'))"
 private const val EST_VERROUILLEE = "($SA_MARQUE 'VERROU') OR $MARQUE_DU_GROUPE 'VERROU'))"
+/** Au-delà, les verrous sont étendus en mémoire. */
+private const val TOURS_MAX = 5
 private const val D_UN_IMPORT = "FROM chaine WHERE liste = :liste AND generation = :generation"
 private const val VISIBLES = "$COLONNES $MONTREES AND c.liste = :liste"
 private const val DU_GROUPE = "AND (:groupe IS NULL OR c.groupe = :groupe)"
@@ -351,11 +360,46 @@ interface Requetes {
         if (nombreVerrous() == 0) return
         etendreVerrous(liste, ancienne, generation)
         etiqueter(liste, generation)
-        do {
+        repeat(TOURS_MAX) {
             val avant = verrouillees(liste, generation)
             etendreVerrous(liste, generation, generation)
             etiqueter(liste, generation)
-        } while (verrouillees(liste, generation) != avant)
+            if (verrouillees(liste, generation) == avant) return
+        }
+        // Liste fabriquée où chaque doublon en cache un autre : tout est suivi d'un coup, en mémoire.
+        val verrouillees = tracesVerrouillees(liste, generation).toSet()
+        val ajoutees = famille(verrouillees, toutesLesTraces(liste, generation)) - verrouillees
+        garderMarques(ajoutees.map { LigneMarque(liste, Genre.VERROU, it.cle, it.empreinte) })
+        etiqueter(liste, generation)
+    }
+
+    @Query("SELECT cle, empreinte $D_UN_IMPORT AND verrouillee = 1")
+    suspend fun tracesVerrouillees(
+        liste: Long,
+        generation: Int,
+    ): List<Trace>
+
+    @Query("SELECT cle, empreinte $D_UN_IMPORT")
+    suspend fun toutesLesTraces(
+        liste: Long,
+        generation: Int,
+    ): List<Trace>
+
+    /** Masquée comprise, mais seulement dans l'import visible. */
+    @Query("SELECT c.liste, c.cle, c.empreinte $PRESENTES AND c.id = :chaine")
+    suspend fun presente(chaine: Long): LigneTrace?
+
+    /** Faux si la liste a changé entre-temps : rien n'est alors écrit. */
+    @Transaction
+    suspend fun changerMarque(
+        chaine: Long,
+        genre: Genre,
+        oui: Boolean,
+    ): Boolean {
+        val ligne = presente(chaine) ?: return false
+        val marque = listOf(LigneMarque(ligne.liste, genre, ligne.cle, ligne.empreinte))
+        changerMarques(ligne.liste, if (oui) marque else emptyList(), if (oui) emptyList() else marque)
+        return true
     }
 
     @Transaction
@@ -445,9 +489,6 @@ interface Requetes {
         liste: Long,
         ordre: Int,
     ): Chaine?
-
-    @Query("SELECT cle, empreinte FROM chaine WHERE id = :chaine")
-    suspend fun trace(chaine: Long): Trace?
 
     @Query("SELECT nom FROM chaine WHERE id = :chaine")
     suspend fun vraiNom(chaine: Long): String?

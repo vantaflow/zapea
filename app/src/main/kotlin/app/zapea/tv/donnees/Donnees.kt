@@ -326,18 +326,24 @@ class Donnees(
     /** Change à chaque favori, masquage ou verrou : à observer pour rafraîchir un écran. */
     val marquages: StateFlow<Int> = marques
 
-    /** Un verrou se pose ici, mais ne se retire qu'avec [deverrouiller]. */
+    /** Un verrou se pose ici, mais ne se retire qu'avec [deverrouiller]. Faux si rien n'a été écrit. */
     suspend fun marquer(
         chaine: Long,
         genre: Genre,
         oui: Boolean,
-    ) {
+    ): Boolean {
         require(oui || genre != Genre.VERROU)
-        val ligne = requetes.adresse(chaine) ?: return
-        val trace = requetes.trace(chaine) ?: return
-        val marque = listOf(LigneMarque(ligne.liste, genre, trace.cle, trace.empreinte))
-        changerMarques(ligne.liste, if (oui) marque else emptyList(), if (oui) emptyList() else marque)
+        val faite = withContext(NonCancellable) { requetes.changerMarque(chaine, genre, oui) }
+        marques.update { it + 1 }
+        return faite
     }
+
+    /** Une mise à jour a pu changer la liste depuis que [chaine] a été lue. Faux si elle n'existe plus. */
+    suspend fun marquer(
+        chaine: Chaine,
+        genre: Genre,
+        oui: Boolean,
+    ): Boolean = actuelle(chaine)?.let { marquer(it.id, genre, oui) } ?: false
 
     /** Vaut aussi pour les chaînes ajoutées plus tard dans ce groupe. */
     suspend fun marquerGroupe(
@@ -362,9 +368,8 @@ class Donnees(
         chaine: Long,
         @Suppress("UNUSED_PARAMETER") accord: Accord,
     ): Boolean {
-        val liste = requetes.adresse(chaine)?.liste ?: return false
-        val trace = requetes.trace(chaine) ?: return false
-        retirerVerrous(liste, setOf(trace))
+        val ligne = requetes.presente(chaine) ?: return false
+        retirerVerrous(ligne.liste, setOf(Trace(ligne.cle, ligne.empreinte)))
         return requetes.visible(chaine)?.verrouillee == false
     }
 

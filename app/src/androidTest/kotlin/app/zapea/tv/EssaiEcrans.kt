@@ -20,6 +20,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.platform.app.InstrumentationRegistry
@@ -146,6 +147,20 @@ abstract class EssaiEcrans : EssaiListes() {
         }
         clavier.sendKeySync(KeyEvent(debut, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, touche, 0))
         regle.waitForIdle()
+    }
+
+    /** Un bouton du bandeau. Il s'efface seul, parfois entre la recherche du bouton et le clic : on le rappelle. */
+    protected fun commander(bouton: String) {
+        repeat(3) {
+            try {
+                regle.attendre("video").performClick()
+                regle.cliquer(bouton)
+                return
+            } catch (_: AssertionError) {
+                regle.waitForIdle()
+            }
+        }
+        throw AssertionError("bouton $bouton introuvable dans le bandeau")
     }
 
     protected fun verifierMessage(texte: Int) {

@@ -53,8 +53,7 @@ class PistesTest : EssaiEcrans() {
         rouvrirEcrans()
         regle.attendre("chaine-choisi").performClick()
         regle.waitUntil(20_000) { constat().imageAffichee }
-        regle.attendre("video").performClick()
-        regle.cliquer("reglages")
+        commander("reglages")
         regle.attendre("son-et-image").assertIsDisplayed()
     }
 

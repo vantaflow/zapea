@@ -15,6 +15,9 @@ data class Marque(
     val trace: Trace,
 )
 
+/** Une liste fabriquée peut répéter le même nom des milliers de fois. */
+private const val DOUBLONS_MAX = 500
+
 /** Clé d'une marque posée sur un groupe entier. Celles des chaînes commencent autrement. */
 fun cleGroupe(nom: String): String = "g:$nom"
 
@@ -41,8 +44,9 @@ fun rapprocher(
         trace: Trace,
         prises: Set<Trace>,
     ): Trace? {
-        val memeCle = parCle[trace.cle].orEmpty().filter { it !in prises }
-        val candidates = memeCle.ifEmpty { parEmpreinte[trace.empreinte].orEmpty().filter { it !in prises } }
+        val memeCle = parCle[trace.cle].orEmpty().take(DOUBLONS_MAX).filter { it !in prises }
+        val memeAdresse = parEmpreinte[trace.empreinte].orEmpty().take(DOUBLONS_MAX)
+        val candidates = memeCle.ifEmpty { memeAdresse.filter { it !in prises } }
         return rangs[trace]?.let { candidates.getOrNull(it) } ?: candidates.firstOrNull()
     }
     return marques.groupBy { it.genre }.flatMap { (genre, duGenre) ->
@@ -54,7 +58,9 @@ fun rapprocher(
                 (suite ?: trace).also { prises += it }
             }
         val connues = traces + suivies
-        val doublons = connues.flatMap { parCle[it.cle].orEmpty() + parEmpreinte[it.empreinte].orEmpty() }
+        val cles = connues.mapTo(mutableSetOf()) { it.cle }
+        val adresses = connues.mapTo(mutableSetOf()) { it.empreinte }
+        val doublons = cles.flatMap { parCle[it].orEmpty() } + adresses.flatMap { parEmpreinte[it].orEmpty() }
         (if (genre == Genre.VERROU) suivies + doublons else suivies).distinct().map { Marque(genre, it) }
     }
 }

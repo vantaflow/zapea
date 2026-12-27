@@ -50,12 +50,9 @@ class EcranChainesTest : EssaiTele() {
         regle.attendre("chaine-choisi")
         regle.onAllNodesWithTag("chaine").onFirst().performClick()
         attendreOuverte("a:B")
-        regle.attendre("video").performClick()
-        regle.cliquer("suivante")
+        commander("suivante")
         attendreOuverte("a:A")
-        // Le bandeau s'efface seul : un nouveau clic le rappelle.
-        regle.attendre("video").performClick()
-        regle.cliquer("liste")
+        commander("liste")
         regle.attendre("chaines").assertIsFocused()
     }
 
@@ -121,8 +118,7 @@ class EcranChainesTest : EssaiTele() {
         commencer()
         regle.attendre("chaine-choisi").performClick()
         attendreOuverte("a:A")
-        regle.attendre("video").performClick()
-        regle.cliquer("numero")
+        commander("numero")
         listOf("chiffre-2", "chiffre-0", "valider").forEach { regle.attendre(it).performClick() }
         attendreOuverte("a:B")
     }

@@ -268,7 +268,7 @@ fun GrilleChaines(
             options(false)
         }
         Colonne(etat.gauche, !etat.dansChaines, Modifier.weight(1f), "groupe", etat::viserRayon, longGroupe) { index ->
-            etat.rayons.getOrNull(index)?.let { Etiquette(it.titre(etat.rayons), Modifier.fillMaxWidth()) }
+            etat.rayons.getOrNull(index)?.let { Etiquette(it.titre(etat.rayons), Modifier.weight(1f)) }
         }
         val clic: (Int) -> Unit = {
             etat.viserChaine(it)

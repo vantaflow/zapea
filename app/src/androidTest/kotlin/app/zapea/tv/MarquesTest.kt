@@ -140,6 +140,31 @@ class MarquesTest : EssaiBase() {
         }
 
     @Test
+    fun uneLongueSuiteDeDoublonsSeVerrouilleEnEntierEtVite() =
+        runBlocking {
+            // Chaque chaîne partage son nom avec la précédente, et son adresse avec la suivante.
+            val liste = nouvelle(*Array(6_000) { "N${(it + 1) / 2}/G/x${it / 2}" })
+            val debut = System.nanoTime()
+            donnees.marquer(donnees.chaines(liste, 0, 1).single().id, Genre.VERROU, true)
+            val duree = (System.nanoTime() - debut) / 1_000_000
+            assertEquals(0, donnees.auHasard(9).size)
+            assertTrue("$duree ms", duree < 10_000)
+        }
+
+    @Test
+    fun uneMarquePoseeApresUneMiseAJourNEstPasPerdue() =
+        runBlocking {
+            val liste = nouvelle("A/Info/x", "B/Info")
+            val vue = chaine(liste, "A")
+            importer(liste, "B/Info", "A/Info/y")
+            assertFalse(donnees.marquer(vue.id, Genre.VERROU, true))
+            assertTrue(donnees.marquer(vue, Genre.VERROU, true))
+            assertEquals(listOf(2), verrouillees(liste))
+            importer(liste, "B/Info")
+            assertFalse(donnees.marquer(vue, Genre.FAVORI, true))
+        }
+
+    @Test
     fun deverrouillerTientApresUneMiseAJour() =
         runBlocking {
             val chaines = arrayOf("A/Info/x", "A/Info/y", "C/Nuit", "D/Nuit")

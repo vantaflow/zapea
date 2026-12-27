@@ -83,8 +83,7 @@ class FormatImageTest : EssaiEcrans() {
             }
         rouvrirEcrans()
         regle.attendre("chaine-choisi").performClick()
-        regle.attendre("video").performClick()
-        regle.cliquer("reglages")
+        commander("reglages")
         regle.attendre("image-ajuste").assertIsFocused()
 
         // La liste a été mise à jour pendant la lecture : le choix ne doit pas se perdre.
@@ -98,14 +97,12 @@ class FormatImageTest : EssaiEcrans() {
         regle.waitUntil(20_000) { runBlocking { format(liste, "A") } == FormatImage.ZOOM }
 
         rouvrirEcrans()
-        regle.attendre("video").performClick()
-        regle.cliquer("reglages")
+        commander("reglages")
         verifierZoom()
         appuyer(KeyEvent.KEYCODE_BACK)
         appuyer(KeyEvent.KEYCODE_DPAD_UP)
         regle.waitUntil(20_000) { lecteur.ouvertes.last() == "a:2" }
-        regle.attendre("video").performClick()
-        regle.cliquer("reglages")
+        commander("reglages")
         val ajuste = regle.activity.getString(R.string.format_ajuste)
         regle.attendre("image-ajuste").assertTextContains(regle.activity.getString(R.string.choix_actif, ajuste))
     }

@@ -39,6 +39,7 @@ class VerrouTest : EssaiBase() {
     private var maintenant = 1_000_000L
     private lateinit var zappeur: Zappeur
     private var liste = 0L
+    private val enLigne = MutableStateFlow(true)
 
     private fun parental() = Parental(donnees) { maintenant }
 
@@ -63,7 +64,7 @@ class VerrouTest : EssaiBase() {
         }
 
     private fun nouveauZappeur() {
-        zappeur = Zappeur(donnees, lecteur, SurfaceView(contexte), portee, MutableStateFlow(true))
+        zappeur = Zappeur(donnees, lecteur, SurfaceView(contexte), portee, enLigne)
     }
 
     private suspend fun lue(rang: Int): Chaine = donnees.chaines(liste, rang, 1).single()
@@ -131,6 +132,26 @@ class VerrouTest : EssaiBase() {
             lecteur.ouvertes.clear()
             zappeur.suspendre()
             zappeur.continuer()
+            attendreVerrou()
+        }
+
+    @Test
+    fun leVraiNomNeResteNiHorsLigneNiEnArrierePlan() =
+        essai { accord ->
+            zappeur.regarder(lue(1), "G")
+            attendreVerrou()
+            zappeur.autoriser(accord)
+            attendreImage(2)
+            zappeur.suspendre()
+            // Un code validé trop tard ne compte pas.
+            zappeur.autoriser(accord)
+            enLigne.value = false
+            zappeur.continuer()
+            attendre(2) { it == EtatLecture.HorsLigne }
+            val vision = zappeur.etat.value!!
+            assertEquals("", vision.regard.chaine.nom)
+            lecteur.ouvertes.clear()
+            enLigne.value = true
             attendreVerrou()
         }
 

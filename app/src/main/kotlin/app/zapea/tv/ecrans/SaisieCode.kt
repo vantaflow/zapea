@@ -46,6 +46,7 @@ internal fun DemanderCode(
     bon: (Accord) -> Unit,
 ) {
     val portee = rememberCoroutineScope()
+    val activite = LocalActivity.current as? LifecycleOwner
     var restantes by remember { mutableIntStateOf(0) }
     var attente by remember { mutableLongStateOf(0) }
     var aide by remember { mutableStateOf(false) }
@@ -77,7 +78,11 @@ internal fun DemanderCode(
         ) { code ->
             portee.launch {
                 when (val reponse = parental.essayer(code)) {
-                    is Reponse.Bon -> bon(reponse.accord)
+                    is Reponse.Bon -> {
+                        // Personne n'est peut-être plus devant l'écran.
+                        val devant = activite?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED)
+                        if (devant != false) bon(reponse.accord)
+                    }
                     is Reponse.Faux -> restantes = reponse.restantes
                     is Reponse.Attendre -> {
                         restantes = 0

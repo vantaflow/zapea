@@ -185,6 +185,8 @@ class Zappeur(
 
     /** Un bon code vient d'être saisi pour la chaîne à l'écran. */
     fun autoriser(accord: Accord) {
+        // Code validé juste quand l'application passait derrière une autre : il sera redemandé.
+        if (suspendu) return
         permis = accord
         reessayer()
     }
@@ -192,7 +194,8 @@ class Zappeur(
     /** Un verrou vient d'être posé : la chaîne à l'écran redemande le code. */
     fun verifier() {
         permis = null
-        reessayer()
+        val regard = vision.value?.regard ?: return
+        viser(regard.copy(chaine = regard.chaine.copy(verrouillee = true)))
     }
 
     fun fermer() {
@@ -245,12 +248,15 @@ class Zappeur(
             choix.clear()
             permis = null
         }
-        vision.value = Vision(regard, format = avant?.format.takeIf { meme } ?: FormatImage.AJUSTE)
+        // Sans le code, le vrai nom ne reste pas non plus à l'écran.
+        val cachee = regard.chaine.verrouillee && permis == null
+        val montre = if (cachee) regard.copy(chaine = regard.chaine.copy(nom = "")) else regard
+        vision.value = Vision(montre, format = avant?.format.takeIf { meme } ?: FormatImage.AJUSTE)
         if (suspendu) return
         ouverture =
             portee.launch(Dispatchers.Main.immediate) {
                 delay(PAUSE_MS)
-                suivre(regard)
+                suivre(montre)
             }
     }
 

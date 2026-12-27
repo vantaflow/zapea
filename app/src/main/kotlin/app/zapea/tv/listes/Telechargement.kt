@@ -124,7 +124,7 @@ class Telechargement(
     private fun ouvrir(adresse: String): HttpURLConnection {
         val url = URL(adresse)
         // Revérifié à chaque redirection : jamais de fichier local ni d'archive.
-        if (url.protocol !in PROTOCOLES || url.host.isEmpty()) throw MalformedURLException()
+        if (url.protocol !in PROTOCOLES || url.host.isEmpty() || '\\' in adresse) throw MalformedURLException()
         val connexion = url.openConnection() as HttpURLConnection
         connexion.instanceFollowRedirects = false
         connexion.connectTimeout = delais.connexionMs

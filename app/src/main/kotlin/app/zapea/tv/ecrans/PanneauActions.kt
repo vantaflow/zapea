@@ -50,21 +50,23 @@ internal fun PanneauActions(
     var etape by remember { mutableStateOf(Etape.MENU) }
     // Nul tant que la base n'a pas répondu.
     var parSonGroupe by remember { mutableStateOf<Boolean?>(null) }
+    // La liste a changé juste avant l'action : rien n'a été fait, et il faut le dire.
+    var perdue by remember { mutableStateOf(false) }
     LaunchedEffect(cible) {
-        val chaine = (cible as? Cible.UneChaine)?.chaine
+        val chaine = (cible as? Cible.UneChaine)?.chaine?.let { donnees.actuelle(it) }
         parSonGroupe = chaine != null && chaine.verrouillee && !donnees.porte(chaine.id, Genre.VERROU)
     }
     val verrouiller: () -> Unit = {
         portee.launch {
-            donnees.verrouiller(cible)
-            fini(Genre.VERROU)
+            if (donnees.poser(cible, Genre.VERROU)) fini(Genre.VERROU) else perdue = true
+            etape = Etape.MENU
         }
     }
     Box(Modifier.background(FondVoile).padding(24.dp)) {
         when (etape) {
             Etape.MENU ->
                 parSonGroupe?.let { groupe ->
-                    Menu(cible, groupe, donnees, fini) { pose ->
+                    Menu(cible, groupe, perdue, donnees, fini) { pose ->
                         portee.launch {
                             when {
                                 !pose -> etape = Etape.DEMANDER
@@ -86,10 +88,14 @@ internal fun PanneauActions(
     }
 }
 
-private suspend fun Donnees.verrouiller(cible: Cible) =
+/** Faux si la chaîne n'est plus dans la liste. */
+private suspend fun Donnees.poser(
+    cible: Cible,
+    genre: Genre,
+): Boolean =
     when (cible) {
-        is Cible.UneChaine -> marquer(cible.chaine.id, Genre.VERROU, true)
-        is Cible.UnGroupe -> marquerGroupe(cible.liste, cible.nom, Genre.VERROU, true)
+        is Cible.UneChaine -> marquer(cible.chaine, genre, true)
+        is Cible.UnGroupe -> true.also { marquerGroupe(cible.liste, cible.nom, genre, true) }
     }
 
 private suspend fun Donnees.liberer(
@@ -97,22 +103,17 @@ private suspend fun Donnees.liberer(
     accord: Accord,
 ) {
     when (cible) {
-        is Cible.UneChaine -> deverrouiller(cible.chaine.id, accord)
+        is Cible.UneChaine -> actuelle(cible.chaine)?.let { deverrouiller(it.id, accord) }
         is Cible.UnGroupe -> deverrouillerGroupe(cible.liste, cible.nom, accord)
     }
 }
-
-private suspend fun Donnees.masquer(cible: Cible) =
-    when (cible) {
-        is Cible.UneChaine -> marquer(cible.chaine.id, Genre.MASQUE, true)
-        is Cible.UnGroupe -> marquerGroupe(cible.liste, cible.nom, Genre.MASQUE, true)
-    }
 
 /** [verrou] reçoit vrai pour verrouiller, faux pour déverrouiller. */
 @Composable
 private fun Menu(
     cible: Cible,
     parSonGroupe: Boolean,
+    perdue: Boolean,
     donnees: Donnees,
     fini: (Genre?) -> Unit,
     verrou: (Boolean) -> Unit,
@@ -124,18 +125,19 @@ private fun Menu(
     Column(Modifier.testTag("actions"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val nomGroupe = (cible as? Cible.UnGroupe)?.nom.orEmpty()
         Texte(chaine?.titre() ?: nomGroupe.ifEmpty { stringResource(R.string.groupe_sans_nom) }, taille = 22)
+        if (perdue) Texte(stringResource(R.string.arret_absente), Modifier.testTag("action-perdue"))
         if (chaine != null) {
             val texte = if (chaine.favorite) R.string.favori_retirer else R.string.favori_ajouter
             Bouton(stringResource(texte), selection.de("action-favori")) {
                 portee.launch {
-                    donnees.marquer(chaine.id, Genre.FAVORI, !chaine.favorite)
+                    donnees.marquer(chaine, Genre.FAVORI, !chaine.favorite)
                     fini(Genre.FAVORI)
                 }
             }
         }
         Bouton(stringResource(R.string.masquer), selection.de("action-masquer")) {
             portee.launch {
-                donnees.masquer(cible)
+                donnees.poser(cible, Genre.MASQUE)
                 fini(Genre.MASQUE)
             }
         }

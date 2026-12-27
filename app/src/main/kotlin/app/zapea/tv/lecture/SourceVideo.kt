@@ -13,6 +13,7 @@ import app.zapea.tv.BuildConfig
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
+import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
@@ -37,7 +38,9 @@ internal class SourcesVideo(
     override fun createDataSource(): DataSource = SourceVideo(::verifier)
 
     private fun verifier(url: URL) {
-        if (url.protocol !in PROTOCOLES || url.host.isEmpty()) throw IOException("adresse refusée")
+        // « \\ » est compris de deux façons selon les Android : le contrôle ne vaudrait rien.
+        val douteuse = url.host.isEmpty() || '\\' in url.toString()
+        if (url.protocol !in PROTOCOLES || douteuse) throw IOException("adresse refusée")
         if (!redirectionPermise(origine, resoudre(url.host))) throw IOException("adresse de la maison refusée")
     }
 }
@@ -120,6 +123,8 @@ private class SourceVideo(
         val tampon = ByteArray(8 * 1024)
         var manque = nombre
         while (manque > 0) {
+            // Le lecteur demande l'arrêt ainsi ; sans cela, l'ancienne connexion durerait.
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
             val lus = contenu.read(tampon, 0, minOf(manque, tampon.size.toLong()).toInt())
             if (lus < 0) throw EOFException()
             manque -= lus

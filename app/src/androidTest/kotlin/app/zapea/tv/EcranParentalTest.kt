@@ -30,6 +30,12 @@ class EcranParentalTest : EssaiTele() {
         return liste
     }
 
+    /** La vérification du code prend un instant : l'ancien message peut encore être là. */
+    private fun attendreMessageCode(texte: String) =
+        regle.waitUntil(20_000) {
+            runCatching { regle.onNodeWithTag("code-message").assertTextContains(texte) }.isSuccess
+        }
+
     private fun attendreVerrou() {
         val verrou = phrase(R.string.lecture_verrou)
         regle.waitUntil(20_000) {
@@ -50,7 +56,7 @@ class EcranParentalTest : EssaiTele() {
         regle.attendre("code-1").assertIsFocused()
         taper("0042")
         taper("0043")
-        regle.attendre("code-message").assertTextContains(phrase(R.string.codes_differents))
+        attendreMessageCode(phrase(R.string.codes_differents))
         assertEquals(0, runBlocking { donnees.nombreVerrous() })
         taper("0042")
         taper("0042")
@@ -87,12 +93,12 @@ class EcranParentalTest : EssaiTele() {
         appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
         regle.attendre("code-1").assertIsFocused()
         taper("1111")
-        regle.attendre("code-message").assertTextContains(phrase(R.string.code_faux, 4))
+        attendreMessageCode(phrase(R.string.code_faux, 4))
         taper("0042")
         attendreOuverte("a:B")
 
         // Reprise au démarrage : le code est redemandé.
-        regle.waitUntil(20_000) { runBlocking { donnees.reglage("vues") }?.startsWith("1\n+Info\nm:|B") == true }
+        regle.waitUntil(20_000) { runBlocking { donnees.reglage("vues") }?.lines()?.getOrNull(2) == "m:|B" }
         regle.runOnUiThread { lecteur.ouvertes.clear() }
         rouvrirEcrans()
         attendreVerrou()
@@ -106,7 +112,7 @@ class EcranParentalTest : EssaiTele() {
         regle.attendre("code-1").assertIsFocused()
         repeat(5) { taper("9999") }
         val attente = phrase(R.string.code_attente, 60)
-        regle.attendre("code-message").assertTextContains(attente)
+        attendreMessageCode(attente)
         regle.onNodeWithTag("code-1").assertDoesNotExist()
         regle.cliquer("code-oublie")
         regle.attendre("code-aide")
@@ -115,9 +121,7 @@ class EcranParentalTest : EssaiTele() {
         rouvrirEcrans()
         regle.attendre("vos-listes").performClick()
         regle.cliquer("parental")
-        regle.waitUntil(20_000) {
-            runCatching { regle.onNodeWithTag("code-message").assertTextContains(attente) }.isSuccess
-        }
+        attendreMessageCode(attente)
         depuisDemarrage += 60_000
         regle.attendre("code-1")
         taper("0042")
@@ -146,5 +150,24 @@ class EcranParentalTest : EssaiTele() {
         assertEquals(2, runBlocking { donnees.listes().size })
         taper("0042")
         regle.waitUntil(20_000) { runBlocking { donnees.listes().size } == 1 }
+    }
+
+    @Test
+    fun unVerrouPosePendantLaLectureTientMemeSiLaListeAChange() {
+        val chaines = arrayOf("A/Info/1", "B/Info/2")
+        val liste = ajouter("Une", *chaines)
+        runBlocking { services.parental.choisir("0042", null) }
+        commencer()
+        regle.attendre("chaine-choisi").performClick()
+        attendreOuverte("a:A")
+        remplir(liste, *chaines)
+        commander("options")
+        regle.attendre("action-verrou").performClick()
+        regle.waitUntil(20_000) { runBlocking { donnees.nombreVerrous() } == 1 }
+        val verrou = phrase(R.string.lecture_verrou)
+        regle.waitUntil(20_000) {
+            runCatching { regle.onNodeWithTag("message-lecture").assertTextContains(verrou) }.isSuccess
+        }
+        assertFalse(lecteur.ouvert)
     }
 }

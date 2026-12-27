@@ -94,6 +94,17 @@ class RapprochementTest {
     }
 
     @Test
+    fun `un meme nom repete des milliers de fois reste rapide`() {
+        val avant = List(20_000) { Trace("c", "e$it") }
+        val apres = List(20_000) { Trace("c", "n$it") }
+        val debut = System.nanoTime()
+        val suivies = rapprocher(avant.map { Marque(VERROU, it) }, avant, apres)
+        val duree = (System.nanoTime() - debut) / 1_000_000
+        assertTrue("$duree ms", duree < 5_000)
+        assertTrue(suivies.map { it.trace }.containsAll(apres))
+    }
+
+    @Test
     fun `une famille se suit de proche en proche`() {
         val toutes = listOf("a/1", "a/2", "b/2", "b/3", "c/9", "x/", "y/").map(::t)
         assertEquals(listOf("a/1", "a/2", "b/2", "b/3").map(::t).toSet(), famille(setOf(t("a/1")), toutes))
