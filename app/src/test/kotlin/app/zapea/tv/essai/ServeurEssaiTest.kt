@@ -23,9 +23,11 @@ class ServeurEssaiTest {
     private fun ouvrir(
         chemin: String,
         plage: String? = null,
-    ) = (URL("http://127.0.0.1:${serveur.port}$chemin").openConnection() as HttpURLConnection).apply {
-        instanceFollowRedirects = false
-        plage?.let { setRequestProperty("Range", it) }
+    ): HttpURLConnection {
+        val demande = URL("http://127.0.0.1:${serveur.port}$chemin").openConnection() as HttpURLConnection
+        demande.instanceFollowRedirects = false
+        if (plage != null) demande.setRequestProperty("Range", plage)
+        return demande
     }
 
     private fun brut(demande: String): String =
