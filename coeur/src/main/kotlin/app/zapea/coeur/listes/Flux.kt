@@ -64,6 +64,12 @@ private class FluxLimite(
     }
 }
 
+/** Lecture d'un octet pour un flux qui ne sait lire que par paquets. */
+fun InputStream.lireUn(): Int {
+    val un = ByteArray(1)
+    return if (read(un, 0, 1) < 0) -1 else un[0].toInt() and 0xff
+}
+
 /** Lit ligne par ligne, sans jamais garder plus d'une ligne en mémoire. */
 class Lignes(
     private val flux: InputStream,

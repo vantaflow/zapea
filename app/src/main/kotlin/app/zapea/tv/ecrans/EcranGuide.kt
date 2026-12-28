@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import app.zapea.coeur.guide.Cadre
 import app.zapea.coeur.guide.Case
 import app.zapea.coeur.guide.EtatGuides
+import app.zapea.coeur.guide.JOURS_A_VENIR
+import app.zapea.coeur.guide.JOURS_PASSES_MAX
 import app.zapea.coeur.guide.JOUR_MS
 import app.zapea.coeur.guide.Position
 import app.zapea.coeur.guide.etatDesGuides
@@ -32,8 +34,6 @@ import app.zapea.tv.lecture.Regard
 import kotlinx.coroutines.flow.collectLatest
 
 private const val DEMI_HEURE = 1_800_000L
-private const val JOURS_A_VENIR = 3
-private const val JOURS_PASSES = 7
 
 /** Grille du guide, ouverte sur [depart] à l'heure actuelle. La vidéo continue derrière. */
 @Composable
@@ -70,7 +70,8 @@ internal fun EcranGuide(
         val source = SourceGuideBase(donnees, etendue, nombre, verrouillee, services.horloge)
         val maintenant = services.horloge()
         val rond = maintenant - Math.floorMod(maintenant, DEMI_HEURE)
-        val cadre = avant?.cadre ?: Cadre(debut = rond - JOURS_PASSES * JOUR_MS, fin = rond + JOURS_A_VENIR * JOUR_MS)
+        val premier = rond - JOURS_PASSES_MAX * JOUR_MS
+        val cadre = avant?.cadre ?: Cadre(debut = premier, fin = rond + JOURS_A_VENIR * JOUR_MS)
         // La liste a pu changer : la chaîne choisie est retrouvée, pas seulement son rang.
         val suivie = avant?.let { (it.source as SourceGuideBase).chaine(it.position.ligne) } ?: depart
         val actuelle = suivie?.let { donnees.actuelle(it) }
@@ -139,7 +140,7 @@ private fun Contenu(
     Effet(etat) { snapshotFlow { etat.position }.collectLatest { source.charger(it, etat.cadre) } }
     val case = etat.choisie
     val chaine = source.chaine(etat.position.ligne)
-    val instant = maxOf(case.debut, case.programme?.debut ?: case.debut)
+    val instant = case.debut
     val fiche =
         rememberFiche(chaine?.id to instant, services) {
             chaine?.let { services.programmes.fiche(it.id, instant) }

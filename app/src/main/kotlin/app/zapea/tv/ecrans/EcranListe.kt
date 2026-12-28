@@ -1,17 +1,12 @@
 package app.zapea.tv.ecrans
 
-import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.R
 import app.zapea.tv.donnees.Accord
@@ -56,7 +51,7 @@ private fun Actions(
         val echec = liste.historique.echec
         if (echec != null && liste.id !in lues) Texte(stringResource(R.string.cause, stringResource(texteEchec(echec))))
         if (liste.ignorees > 0) Texte(stringResource(R.string.ignorees, liste.ignorees))
-        MiseAJour(liste, liste.id in lues, services, selection)
+        MiseAJour(liste, liste.id in lues, services, selection, ouvrir)
         val renommer: () -> Unit = { portee.launch { services.donnees.renommer(liste.id, nom) } }
         Champ(ReglageChamp("nom", R.string.renommer, "active"), nom, selection, renommer) { nom = it }
         val bascule = if (liste.active) R.string.desactiver else R.string.activer
@@ -78,28 +73,18 @@ private fun MiseAJour(
     enCours: Boolean,
     services: Services,
     selection: Selection,
+    ouvrir: (Route) -> Unit,
 ) {
-    val contexte = LocalContext.current
     val portee = rememberPortee()
-    var message by remember { mutableStateOf<Int?>(null) }
-    message?.let { Texte(stringResource(it), Modifier.testTag("message")) }
     when {
         enCours ->
             Bouton(stringResource(R.string.arreter), selection.de("mettre-a-jour")) {
                 portee.launch { services.misesAJour.annuler(liste.id) }
             }
-        // Un fichier n'a pas d'adresse où retourner : il est redemandé.
+        // Un fichier n'a pas d'adresse où retourner : il est redemandé, ce qui répare aussi une clé perdue.
         liste.type == TypeListe.FICHIER ->
-            ChoixFichier(choisi = false, selection) { uri: Uri? ->
-                message = R.string.sans_fichier.takeIf { uri == null }
-                if (uri != null) {
-                    // Répare aussi une liste dont la clé a été perdue.
-                    portee.launch {
-                        val contenu = { ouvrirFichier(contexte, uri) }
-                        val gardee = services.misesAJour.ressaisir(liste.id, Acces.Fichier, contenu)
-                        if (!gardee) message = R.string.echec_enregistrement
-                    }
-                }
+            Bouton(stringResource(R.string.choisir_fichier), selection.de("mettre-a-jour")) {
+                ouvrir(Route(Ecran.SAISIE, liste.id, TypeListe.FICHIER))
             }
         else -> {
             // Le bouton reste choisi hors ligne : le retirer ferait sauter la sélection.

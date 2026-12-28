@@ -3,6 +3,7 @@ package app.zapea.tv.saisie
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.EchecLecture
 import app.zapea.coeur.listes.LIMITE_LISTE
+import app.zapea.coeur.listes.lireUn
 import app.zapea.coeur.saisie.Demande
 import app.zapea.coeur.saisie.Essai
 import app.zapea.coeur.saisie.Fermeture
@@ -346,10 +347,7 @@ private class FluxExact(
     private val flux: InputStream,
     private var reste: Long,
 ) : InputStream() {
-    override fun read(): Int {
-        val un = ByteArray(1)
-        return if (read(un, 0, 1) < 0) -1 else un[0].toInt() and 0xff
-    }
+    override fun read(): Int = lireUn()
 
     override fun read(
         b: ByteArray,

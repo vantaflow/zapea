@@ -6,6 +6,8 @@ import app.zapea.coeur.listes.Trace
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.Relecture
 import app.zapea.coeur.secrets.TypeListe
+import app.zapea.coeur.secrets.enHexa
+import app.zapea.coeur.secrets.octetsHexa
 
 private const val CLE_OCTETS = 32
 
@@ -78,7 +80,7 @@ class DepuisFichier(
 internal fun Element.enChamps(): Map<String, Any?> =
     when (this) {
         is Element.Debut -> mapOf("g" to "debut", "quand" to quand)
-        is Element.CleEmpreintes -> mapOf("g" to "empreintes", "cle" to cle.joinToString("") { "%02x".format(it) })
+        is Element.CleEmpreintes -> mapOf("g" to "empreintes", "cle" to cle.enHexa())
         is Element.Reglage -> mapOf("g" to "reglage", "cle" to cle, "valeur" to valeur)
         is Element.Code -> mapOf("g" to "code", "empreinte" to empreinte)
         is Element.Liste -> champsDeListe(this)
@@ -179,7 +181,7 @@ private fun choix(lu: Champs): Element.Choix? {
 
 private fun octets(hexa: String): ByteArray {
     if (hexa.length != 2 * CLE_OCTETS || hexa.any { it !in "0123456789abcdef" }) refuser()
-    return ByteArray(CLE_OCTETS) { hexa.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
+    return hexa.octetsHexa()
 }
 
 internal fun refuser(): Nothing = throw EchecSauvegarde(CauseSauvegarde.REFUSE)

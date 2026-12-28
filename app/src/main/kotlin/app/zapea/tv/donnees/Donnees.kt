@@ -37,6 +37,9 @@ internal const val ADRESSE = "adresse"
 internal const val LOGO = "logo"
 internal const val GUIDE = "guide"
 internal const val RELECTURE = "relecture"
+
+/** Adresse réservée aux exemples : elle n'est pas de la maison, et rien n'y est jamais demandé. */
+private const val ORIGINE_INCONNUE = "http://192.0.2.1/"
 private const val LOT_AJOUT = 200
 private const val MOTS_CHAINE = 4
 internal const val RESULTATS_MAX = 60
@@ -182,12 +185,15 @@ class Donnees(
             ligne?.let { coffre.lire()?.acces(it) }
         }
 
-    /** Adresse d'où vient la liste : ce qu'elle annonce ne peut pas viser la maison si elle est sur internet. */
-    suspend fun origine(liste: Long): String? =
+    /**
+     * Adresse d'où vient la liste : ce qu'elle annonce ne peut pas viser la maison si elle est sur internet.
+     * D'un fichier, ou si elle ne se lit plus, on ne sait rien : elle est traitée comme venant d'internet.
+     */
+    suspend fun origine(liste: Long): String =
         when (val acces = acces(liste)) {
             is Acces.M3u -> acces.adresse
             is Acces.Xtream -> CompteXtream(acces).compte
-            else -> null
+            else -> ORIGINE_INCONNUE
         }
 
     suspend fun remplacerAcces(

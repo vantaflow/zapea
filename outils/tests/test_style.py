@@ -19,6 +19,15 @@ class Style(unittest.TestCase):
                                                    and CHAINE.search(code))
                     self.assertFalse(fautive, f'{f.relative_to(RACINE)}:{n} {ligne.strip()}')
 
+    def test_une_ligne_vide_avant_chaque_declaration_commentee(self):
+        for dossier in ('app/src', 'coeur/src'):
+            for f in (RACINE / dossier).rglob('*.kt'):
+                lignes = f.read_text(encoding='utf-8').splitlines()
+                for n, (avant, ligne) in enumerate(zip(lignes, lignes[1:]), 2):
+                    if ligne.lstrip().startswith('/**') and avant.strip():
+                        debut = avant.rstrip().endswith(('{', '(', ',', '->'))
+                        self.assertTrue(debut, f'{f.relative_to(RACINE)}:{n} ligne vide attendue avant')
+
     def test_les_ecrans_ne_travaillent_que_sur_le_fil_principal(self):
         """Deux fils sur le même écran le font planter à sa fermeture : tout passe par FilPrincipal.kt."""
         for f in (RACINE / 'app/src/main/kotlin').rglob('*.kt'):

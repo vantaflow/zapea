@@ -74,8 +74,10 @@ class LogosTest : EssaiListes() {
     @Test
     fun uneListeDInternetNeFaitPasAppelerLaMaison() =
         runBlocking {
-            val chaine = chaine(Acces.M3u("http://203.0.113.5/liste"), logo)
-            assertNull(Logos(donnees).charger(chaine))
+            // Un fichier peut venir de n'importe qui : même règle.
+            listOf(Acces.M3u("http://203.0.113.5/liste"), Acces.Fichier).forEach { acces ->
+                assertNull(Logos(donnees).charger(chaine(acces, logo)))
+            }
             assertEquals(0, http.demandes)
         }
 }

@@ -3,7 +3,11 @@ package app.zapea.tv.listes
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.EchecLecture
 import app.zapea.coeur.listes.LIMITE_LISTE
+import app.zapea.coeur.listes.PROTOCOLES
+import app.zapea.coeur.listes.REDIRECTIONS
+import app.zapea.coeur.listes.REDIRECTIONS_MAX
 import app.zapea.coeur.listes.certificatRefuse
+import app.zapea.coeur.listes.lireUn
 import app.zapea.coeur.listes.ouvrirFlux
 import app.zapea.coeur.listes.redirectionPermise
 import app.zapea.tv.BuildConfig
@@ -25,10 +29,6 @@ import java.net.InetAddress
 import java.net.MalformedURLException
 import java.net.URL
 import java.net.UnknownHostException
-
-private const val REDIRECTIONS_MAX = 5
-private val PROTOCOLES = setOf("http", "https")
-private val REDIRECTIONS = setOf(301, 302, 303, 307, 308)
 
 class Delais(
     val connexionMs: Int = 10_000,
@@ -187,10 +187,7 @@ class Telechargement(
     ) : FilterInputStream(flux) {
         private var recus = 0L
 
-        override fun read(): Int {
-            val un = ByteArray(1)
-            return if (read(un, 0, 1) < 0) -1 else un[0].toInt() and 0xff
-        }
+        override fun read(): Int = lireUn()
 
         override fun read(
             b: ByteArray,

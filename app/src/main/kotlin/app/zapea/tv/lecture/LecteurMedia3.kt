@@ -29,6 +29,7 @@ import app.zapea.coeur.lecture.Panne
 import app.zapea.coeur.lecture.Piste
 import app.zapea.coeur.lecture.TypePiste
 import app.zapea.coeur.lecture.panneLecture
+import app.zapea.coeur.listes.PROTOCOLES
 import app.zapea.coeur.listes.certificatRefuse
 import kotlin.concurrent.thread
 

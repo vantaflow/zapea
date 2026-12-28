@@ -50,8 +50,7 @@ class Chiffre(
     }
 
     /** Repère stable pour rapprocher deux adresses, impossible à deviner sans la clé. */
-    fun empreinte(repere: String): String =
-        hmac(SecretKeySpec(cleEmpreinte, HMAC), repere).joinToString("") { "%02x".format(it) }
+    fun empreinte(repere: String): String = hmac(SecretKeySpec(cleEmpreinte, HMAC), repere).enHexa()
 
     private fun moteur(
         mode: Int,

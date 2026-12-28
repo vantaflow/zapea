@@ -88,12 +88,17 @@ class MisesAJour(
         donnees.activer(liste, active)
     }
 
-    /** Nouveaux identifiants, puis mise à jour tout de suite. Faux si l'appareil n'a pas pu les garder. */
+    /**
+     * Nouveaux identifiants, puis mise à jour tout de suite. Faux si l'appareil n'a pas pu les garder, ou sans
+     * [accord] tant qu'un verrou existe : les chaînes verrouillées d'une autre liste arriveraient ici sans verrou.
+     */
     suspend fun ressaisir(
         liste: Long,
         acces: Acces,
         fichier: (() -> InputStream)? = null,
+        accord: Accord? = null,
     ): Boolean {
+        if (accord == null && donnees.nombreVerrous() > 0) return false
         enRessaisie += liste
         try {
             annuler(liste)

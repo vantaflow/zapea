@@ -26,12 +26,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/**
- * Liste donnée en fichier : on ne sait pas d'où elle vient. Le guide qu'elle annonce est traité comme venant
- * d'internet, avec cette adresse réservée aux exemples : il ne peut pas viser la maison.
- */
-private const val ORIGINE_INCONNUE = "http://192.0.2.1/"
-
 /** Âge à partir duquel un guide est repris. */
 internal const val DELAI_GUIDE_MS = 24 * 3_600_000L
 internal const val ADRESSE_GUIDE = "guide-ajoute"
@@ -123,7 +117,7 @@ class DonneesGuide internal constructor(
                 ligne.liste != null -> {
                     val adresse = donnees.guide(ligne.liste)?.adresses?.getOrNull(ligne.rang)
                     val connue = donnees.acces(ligne.liste) != null
-                    val origine = donnees.origine(ligne.liste) ?: ORIGINE_INCONNUE
+                    val origine = donnees.origine(ligne.liste)
                     adresse?.takeIf { connue }?.let { SourceAdresse(it, origine, ligne.liste) }
                 }
                 else -> null

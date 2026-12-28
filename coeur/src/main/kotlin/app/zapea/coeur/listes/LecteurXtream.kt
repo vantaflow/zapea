@@ -31,10 +31,12 @@ class CompteXtream(
 
     /** Adresse de lecture en direct de la chaîne [cle], ou nul si ce n'est pas une chaîne de ce genre de compte. */
     fun direct(cle: String): String? {
-        val numero = cle.removePrefix("x:")
-        if (numero == cle || !numero.matches(IDENTIFIANT)) return null
+        val numero = numeroDe(cle) ?: return null
         return "$serveur/live/$chemin/$numero.ts"
     }
+
+    /** Seul contrôle de ce qui entre dans une adresse. */
+    private fun numeroDe(cle: String): String? = cle.removePrefix("x:").takeIf { it != cle && it.matches(IDENTIFIANT) }
 
     /** Adresse pour revoir la chaîne [cle]. Les heures sont dans le [fuseau] annoncé par le serveur. */
     fun relecture(
@@ -42,8 +44,7 @@ class CompteXtream(
         moment: Moment,
         fuseau: String?,
     ): String? {
-        val numero = cle.removePrefix("x:")
-        if (numero == cle || !numero.matches(IDENTIFIANT)) return null
+        val numero = numeroDe(cle) ?: return null
         val debut = dateDans(fuseauDe(fuseau), "yyyy-MM-dd:HH-mm", moment.debut)
         val minutes = moment.minutes
         return if (moment.forme == 0) {

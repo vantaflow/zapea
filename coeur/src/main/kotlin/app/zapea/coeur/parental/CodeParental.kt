@@ -1,5 +1,7 @@
 package app.zapea.coeur.parental
 
+import app.zapea.coeur.secrets.enHexa
+import app.zapea.coeur.secrets.octetsHexa
 import app.zapea.coeur.secrets.pbkdf2
 import java.security.MessageDigest
 
@@ -36,9 +38,4 @@ fun codeJuste(
     return MessageDigest.isEqual(attendue, pbkdf2(code.toByteArray(), sel, iterations))
 }
 
-private fun ByteArray.enHexa() = joinToString("") { "%02x".format(it) }
-
-private fun String.depuisHexa(): ByteArray? {
-    if (!matches(HEXA)) return null
-    return ByteArray(length / 2) { substring(2 * it, 2 * it + 2).toInt(16).toByte() }
-}
+private fun String.depuisHexa(): ByteArray? = if (matches(HEXA)) octetsHexa() else null

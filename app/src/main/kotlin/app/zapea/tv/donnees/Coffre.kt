@@ -1,6 +1,8 @@
 package app.zapea.tv.donnees
 
 import app.zapea.coeur.secrets.Chiffre
+import app.zapea.coeur.secrets.enHexa
+import app.zapea.coeur.secrets.octetsHexa
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -78,7 +80,7 @@ class Coffre(
 
     private suspend fun empreintesDe(cle: ByteArray): ByteArray? {
         val texte = requetes.cleEmpreintes()?.let { Chiffre(cle).dechiffrer(EMPREINTES, it) }
-        return texte?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray()
+        return texte?.octetsHexa()
     }
 
     /**
@@ -92,8 +94,7 @@ class Coffre(
         verrou.withLock {
             val actuel = chiffre ?: ouvrir()
             val cle = checkNotNull(cleOuverte) { "clé absente" }
-            val texte = empreintes.joinToString("") { "%02x".format(it) }
-            val ligne = LigneCoffre(2, checkNotNull(actuel).chiffrer(EMPREINTES, texte))
+            val ligne = LigneCoffre(2, checkNotNull(actuel).chiffrer(EMPREINTES, empreintes.enHexa()))
             ecrire(ligne).also { if (it) garder(cle, Chiffre(cle, empreintes)) }
         }
 

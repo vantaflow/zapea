@@ -132,7 +132,7 @@ class EtatChaines(
         val suivie = avant?.let { donnees.actuelle(it) }?.takeIf { it.favorite || rayon?.favoris != true }
         val rang = suivie?.let { rangDe(it) } ?: voulue?.rang ?: 0
         if (index >= 0) droite = droite.centrer(rang)
-        dansChaines = dansChaines && droite.nombre > 0 || index >= 0 && droite.nombre > 0
+        dansChaines = (dansChaines || index >= 0) && droite.nombre > 0
         charger()
     }
 

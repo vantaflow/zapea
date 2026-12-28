@@ -28,7 +28,7 @@ class Donnees(unittest.TestCase):
 
     def test_deux_endroits_seulement_ouvrent_une_connexion_et_controlent_les_redirections(self):
         trouves = [f.name for f in (RACINE / 'app/src/main').rglob('*.kt') if 'openConnection' in f.read_text(encoding='utf-8')]
-        self.assertEqual(sorted(trouves), ['SourceVideo.kt', 'Telechargement.kt'])
+        self.assertEqual(sorted(trouves), ['SourcesVideo.kt', 'Telechargement.kt'])
         for f in (RACINE / 'app/src/main').rglob('*.kt'):
             if f.name in trouves:
                 texte = f.read_text(encoding='utf-8')

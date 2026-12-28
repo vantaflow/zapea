@@ -42,7 +42,7 @@ const val DEPLACEMENTS = 6_000
 const val UNE_MINUTE = 600
 private const val PAUSE_MS = 100L
 
-/** Un jour passé et trois à venir, comme le vrai guide. */
+/** Un jour passé et trois à venir. */
 fun etatFabrique(maintenant: Long = System.currentTimeMillis()): EtatGuide {
     val rond = maintenant - Math.floorMod(maintenant, DEMI_HEURE)
     val cadre = Cadre(debut = rond - JOUR, fin = rond + 3 * JOUR)

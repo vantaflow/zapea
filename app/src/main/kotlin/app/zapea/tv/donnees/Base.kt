@@ -191,6 +191,10 @@ class LigneDetails(
 /** Une version plus récente, revenue en arrière, a pu laisser d'autres genres : ils sont gardés, jamais lus. */
 internal const val CONNUS = "('FAVORI', 'MASQUE', 'VERROU', 'REMPLI', 'ZOOM')"
 
+/** Décide si le code parental est exigé : une seule écriture de cette règle. */
+internal const val NOMBRE_VERROUS =
+    "SELECT COUNT(*) FROM marque m JOIN liste l ON l.id = m.liste WHERE m.genre = 'VERROU' AND l.generation > 0"
+
 private const val MEME_CHAINE = "m.liste = c.liste AND m.cle = c.cle AND m.empreinte = c.empreinte"
 internal const val COLONNES =
     "SELECT c.id, c.liste, CASE WHEN c.verrouillee THEN '' ELSE c.nom END AS nom, c.groupe, c.numero, c.relecture, " +
@@ -361,7 +365,7 @@ interface Requetes {
         generation: Int,
     ): Int
 
-    @Query("SELECT COUNT(*) FROM marque m JOIN liste l ON l.id = m.liste WHERE m.genre = 'VERROU' AND l.generation > 0")
+    @Query(NOMBRE_VERROUS)
     suspend fun nombreVerrous(): Int
 
     @Query("SELECT COUNT(*) FROM marque WHERE genre = 'VERROU' AND liste = :liste")

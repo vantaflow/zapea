@@ -3,8 +3,10 @@ package app.zapea.coeur.guide
 import java.text.Normalizer
 import java.util.Locale
 
-private const val JOURS_A_VENIR = 3
-private const val JOURS_PASSES_MAX = 7
+/** Jours gardés à l'import, et donc montrés dans la grille. */
+const val JOURS_A_VENIR = 3
+const val JOURS_PASSES_MAX = 7
+
 private val ACCENTS = Regex("\\p{Mn}+")
 private val ESPACES = Regex("\\s+")
 

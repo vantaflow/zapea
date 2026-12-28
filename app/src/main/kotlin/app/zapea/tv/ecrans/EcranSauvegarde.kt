@@ -202,10 +202,12 @@ fun EcranSauvegarde(
             if (adresse == null) {
                 etape = EtapeSauvegarde.Voie(Sens.SAUVER, R.string.sauvegarde_sans_fichier)
             } else {
-                portee.launch {
-                    val neuf = withContext(Dispatchers.IO) { estVide(contexte, adresse) }
-                    if (neuf) ecrireDans(adresse, true) else etape = EtapeSauvegarde.Ecraser(adresse)
-                }
+                // Rattachée au travail en cours : quitter maintenant doit l'arrêter aussi.
+                travail =
+                    portee.launch {
+                        val neuf = withContext(Dispatchers.IO) { estVide(contexte, adresse) }
+                        if (neuf) ecrireDans(adresse, true) else etape = EtapeSauvegarde.Ecraser(adresse)
+                    }
             }
         }
     val choisir =

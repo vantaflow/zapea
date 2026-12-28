@@ -8,16 +8,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.R
+import app.zapea.tv.donnees.Accord
 
 /**
- * Tant qu'un verrou existe, ajouter une liste demande le code : le même fichier ajouté une seconde fois
- * arriverait sans aucun verrou.
+ * Tant qu'un verrou existe, ajouter une liste ou en changer le contenu demande le code : les mêmes chaînes
+ * arriveraient ailleurs sans aucun verrou.
  */
 @Composable
 internal fun AvecCode(
     services: Services,
     permis: Boolean,
-    permettre: () -> Unit,
+    permettre: (Accord) -> Unit,
     retour: () -> Unit,
     contenu: @Composable () -> Unit,
 ) {
@@ -28,7 +29,7 @@ internal fun AvecCode(
     } else if (verrous == true) {
         val selection = rememberSelection("code-1")
         Page(stringResource(R.string.ajouter_liste), selection) {
-            DemanderCode(services.parental, retour) { permettre() }
+            DemanderCode(services.parental, retour, permettre)
         }
     }
 }

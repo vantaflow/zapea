@@ -5,8 +5,10 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.listes.Genre
+import app.zapea.coeur.secrets.Acces
 import app.zapea.tv.donnees.Reponse
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -207,5 +209,34 @@ class EcranParentalTest : EssaiTele() {
         appuyer(KeyEvent.KEYCODE_BACK)
         regle.cliquer("ajouter")
         regle.attendre("code-1")
+    }
+
+    @Test
+    fun changerLeContenuDUneAutreListeDemandeAussiLeCode() {
+        protegee()
+        val autre = ajouter("Autre", "Z/Info/1")
+        assertFalse(runBlocking { misesAJour.ressaisir(autre, Acces.Fichier, { "#EXTM3U".byteInputStream() }) })
+        regle.allerAuxListes()
+        regle.cliquer("liste-$autre")
+        regle.cliquer("mettre-a-jour")
+        regle.attendre("code-1").assertIsFocused()
+        regle.onNodeWithTag("fichier").assertDoesNotExist()
+        taper("0042")
+        regle.attendre("fichier")
+    }
+
+    @Test
+    fun leCodeDUnAjoutNeVautPlusApresUnPassageEnArrierePlan() {
+        protegee()
+        regle.allerAuxListes()
+        regle.cliquer("ajouter")
+        regle.attendre("code-1")
+        taper("0042")
+        regle.attendre("type-M3U")
+        val scenario = regle.activityRule.scenario
+        scenario.moveToState(Lifecycle.State.CREATED)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        regle.attendre("code-1")
+        regle.onNodeWithTag("type-M3U").assertDoesNotExist()
     }
 }

@@ -1,5 +1,6 @@
 package app.zapea.coeur.sauvegarde
 
+import app.zapea.coeur.listes.lireUn
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
@@ -96,10 +97,7 @@ internal class EntreeScellee(
     /** Premier octet du bloc à venir, lu d'avance pour reconnaître la fin. */
     private var avance = -2
 
-    override fun read(): Int {
-        val un = ByteArray(1)
-        return if (read(un, 0, 1) < 0) -1 else un[0].toInt() and 0xff
-    }
+    override fun read(): Int = lireUn()
 
     override fun read(
         b: ByteArray,

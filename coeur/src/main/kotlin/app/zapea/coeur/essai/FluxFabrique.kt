@@ -1,5 +1,6 @@
 package app.zapea.coeur.essai
 
+import app.zapea.coeur.listes.lireUn
 import java.io.InputStream
 
 /** Flux produit au fur et à mesure, pour essayer de très grandes listes sans les garder en mémoire. */
@@ -14,10 +15,7 @@ class FluxFabrique(
     var fournis = 0L
         private set
 
-    override fun read(): Int {
-        val un = ByteArray(1)
-        return if (read(un, 0, 1) < 0) -1 else un[0].toInt() and 0xff
-    }
+    override fun read(): Int = lireUn()
 
     override fun read(
         b: ByteArray,

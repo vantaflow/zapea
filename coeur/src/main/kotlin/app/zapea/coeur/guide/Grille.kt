@@ -1,8 +1,7 @@
 package app.zapea.coeur.guide
 
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import app.zapea.coeur.listes.HEURE_MS
+import app.zapea.coeur.listes.dateDans
 import java.util.TimeZone
 
 private const val MINUTE = 60_000L
@@ -22,8 +21,6 @@ data class Case(
 )
 
 /** Pourquoi un moment est sans titre : rien n'est communiqué, pas encore chargé, ou chaîne verrouillée. */
-private const val HEURE_MS = 3_600_000L
-
 enum class Motif { ABSENT, ATTENTE, MASQUE }
 
 interface SourceGuide {
@@ -210,4 +207,4 @@ data class Cadre(
 fun repere(
     instant: Long,
     fuseau: TimeZone,
-): String = SimpleDateFormat("HH:mm", Locale.ROOT).apply { timeZone = fuseau }.format(Date(instant))
+): String = dateDans(fuseau, "HH:mm", instant)

@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -21,6 +22,7 @@ import app.zapea.coeur.listes.accesXtream
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.R
+import app.zapea.tv.donnees.Accord
 import app.zapea.tv.listes.Bilan
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -60,6 +62,7 @@ fun EcranSaisie(
     route: Route,
     depart: Acces?,
     services: Services,
+    accord: Accord?,
     changerType: (TypeListe) -> Unit,
     versTelephone: () -> Unit,
     retour: () -> Unit,
@@ -141,7 +144,7 @@ fun EcranSaisie(
                         if (bilan is Bilan.Reussi) fini()
                         bilan.enEtat()
                     } else {
-                        val garde = services.misesAJour.ressaisir(route.liste, acces, contenu)
+                        val garde = services.misesAJour.ressaisir(route.liste, acces, contenu, accord)
                         if (garde) fini()
                         if (garde) Etat.Repos else Etat.Echec(CauseEchec.ENREGISTREMENT)
                     }
@@ -210,6 +213,13 @@ private fun Message(etat: Etat) {
     Texte(texte, Modifier.testTag("message"), taille = 22)
 }
 
+/** Le sélecteur de fichiers passe devant l'application, mais la même personne est toujours là. */
+internal class EtatSelecteur {
+    var ouvert = false
+}
+
+internal val LocalSelecteur = staticCompositionLocalOf { EtatSelecteur() }
+
 /** Sans sélecteur, ou s'il se referme sans rien rendre comme sur certaines télés, l'adresse est proposée. */
 @Composable
 internal fun ChoixFichier(
@@ -217,12 +227,19 @@ internal fun ChoixFichier(
     selection: Selection,
     rendre: (Uri?) -> Unit,
 ) {
-    val lanceur = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), rendre)
+    val selecteur = LocalSelecteur.current
+    val lanceur =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+            selecteur.ouvert = false
+            rendre(it)
+        }
     val texte = if (choisi) R.string.fichier_choisi else R.string.choisir_fichier
     Bouton(stringResource(texte), selection.de("fichier")) {
+        selecteur.ouvert = true
         try {
             lanceur.launch(arrayOf("*/*"))
         } catch (_: ActivityNotFoundException) {
+            selecteur.ouvert = false
             rendre(null)
         }
     }

@@ -29,6 +29,7 @@ import app.zapea.coeur.listes.EtatCompte
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.R
+import app.zapea.tv.donnees.Accord
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.DonneesGuide
 import app.zapea.tv.donnees.LANGUE
@@ -201,10 +202,14 @@ private fun Pile(
     val ouvrir: (Route) -> Unit = { if (it != pile.last()) pile += it }
     BackHandler(enabled = pile.size > 1, onBack = retour)
     // Un seul code pour tout un ajout, d'un écran à l'autre ; il ne vaut plus une fois l'ajout quitté.
-    var ajoutPermis by remember { mutableStateOf(false) }
-    Effet(route.ecran in AJOUTS) { if (route.ecran !in AJOUTS) ajoutPermis = false }
+    var ajoutPermis by remember { mutableStateOf<Accord?>(null) }
+    val selecteur = remember { EtatSelecteur() }
+    Effet(route.ecran in AJOUTS) { if (route.ecran !in AJOUTS) ajoutPermis = null }
+    EnArrierePlan { if (!selecteur.ouvert) ajoutPermis = null }
     val avecCode: @Composable (@Composable () -> Unit) -> Unit = { contenu ->
-        AvecCode(services, ajoutPermis, { ajoutPermis = true }, retour, contenu)
+        CompositionLocalProvider(LocalSelecteur provides selecteur) {
+            AvecCode(services, ajoutPermis != null, { ajoutPermis = it }, retour, contenu)
+        }
     }
     garde.SaveableStateProvider(route.enTexte()) {
         when (route.ecran) {
@@ -225,12 +230,13 @@ private fun Pile(
                         fini = racine,
                     )
                 }
-            Ecran.SAISIE -> {
-                val saisie: @Composable () -> Unit = {
+            Ecran.SAISIE ->
+                avecCode {
                     EcranSaisie(
                         route = route,
                         depart = remember { aCorriger.also { aCorriger = null } },
                         services = services,
+                        accord = ajoutPermis,
                         changerType = {
                             retour()
                             ouvrir(route.copy(type = it))
@@ -243,9 +249,6 @@ private fun Pile(
                         fini = racine,
                     )
                 }
-                // Redonner les identifiants d'une liste garde ses verrous : seul un ajout demande le code.
-                if (route.liste == 0L) avecCode(saisie) else saisie()
-            }
             Ecran.DROITS -> EcranDroits(retour)
             Ecran.ESSAIS -> EcranEssai(temoin, services, retour)
             Ecran.MASQUEES -> EcranMasquees(services, retour)

@@ -51,7 +51,7 @@ interface RequetesSauvegarde {
     @Query("UPDATE liste SET chaines = (SELECT COUNT(*) FROM chaine WHERE liste = :liste) WHERE id = :liste")
     suspend fun compterChaines(liste: Long)
 
-    @Query("SELECT COUNT(*) FROM marque m JOIN liste l ON l.id = m.liste WHERE l.generation > 0 AND m.genre = 'VERROU'")
+    @Query(NOMBRE_VERROUS)
     suspend fun nombreVerrous(): Int
 
     @Query("SELECT COUNT(*) FROM reglage WHERE cle = :cle")

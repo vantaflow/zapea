@@ -7,6 +7,7 @@ import app.zapea.coeur.guide.LecteurXmltv
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.EchecLecture
 import app.zapea.coeur.listes.estEchue
+import app.zapea.coeur.listes.lireUn
 import app.zapea.tv.donnees.CoffreIndisponible
 import app.zapea.tv.donnees.DELAI_GUIDE_MS
 import app.zapea.tv.donnees.Donnees
@@ -175,7 +176,7 @@ class Guides(
     private suspend fun charger(
         guide: Long,
         avancement: (Int) -> Unit,
-    ): BilanGuides {
+    ) {
         // Noté d'avance : même un arrêt brutal fait attendre avant de recommencer.
         donnees.guides.noterEchec(guide, CauseEchec.COUPEE)
         val bilan =
@@ -193,7 +194,6 @@ class Guides(
                 }
             }
         if (bilan is BilanGuides.Echec) donnees.guides.noterEchec(guide, bilan.raison)
-        return bilan
     }
 
     /** Lit tout le guide sans rien enregistrer. */
@@ -247,10 +247,7 @@ class Guides(
         private var debut = SystemClock.elapsedRealtime()
         private var recus = 0L
 
-        override fun read(): Int {
-            val un = ByteArray(1)
-            return if (read(un, 0, 1) < 0) -1 else un[0].toInt() and 0xff
-        }
+        override fun read(): Int = lireUn()
 
         override fun read(
             b: ByteArray,

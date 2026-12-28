@@ -3,6 +3,11 @@ package app.zapea.coeur.listes
 import java.net.Inet6Address
 import java.net.InetAddress
 
+/** Règles communes aux listes, aux guides, aux logos et aux vidéos. */
+val PROTOCOLES = setOf("http", "https")
+val REDIRECTIONS = setOf(301, 302, 303, 307, 308)
+const val REDIRECTIONS_MAX = 5
+
 /** Box elle-même, réseau de la maison ou de l'opérateur : rien qu'un serveur d'internet doive viser. */
 fun estPrivee(adresse: InetAddress): Boolean {
     val octets = adresse.address.map { it.toInt() and 0xff }

@@ -8,6 +8,9 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
+import app.zapea.coeur.listes.PROTOCOLES
+import app.zapea.coeur.listes.REDIRECTIONS
+import app.zapea.coeur.listes.REDIRECTIONS_MAX
 import app.zapea.coeur.listes.redirectionPermise
 import app.zapea.tv.BuildConfig
 import java.io.EOFException
@@ -20,11 +23,8 @@ import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 private const val DELAI_MS = 8_000
-private const val REDIRECTIONS_MAX = 5
 private const val PARTIEL = 206
 private const val SAUT_MAX = 8_000_000L
-private val REDIRECTIONS = setOf(301, 302, 303, 307, 308)
-internal val PROTOCOLES = setOf("http", "https")
 
 /**
  * Une par chaîne ouverte. La première adresse donne l'origine : une chaîne d'internet ne peut ensuite
