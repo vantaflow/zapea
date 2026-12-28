@@ -40,6 +40,7 @@ import kotlinx.coroutines.withContext
 
 private const val LIGNES_JOURNAL = 200
 private const val PAS_DEFILEMENT = 240f
+private const val PARAGRAPHE_MAX = 2_000
 private val FICHIERS = listOf("licences/composants.txt", "licences/apache-2.0.txt")
 
 @Composable
@@ -78,7 +79,8 @@ fun EcranJournal(
         value =
             withContext(Dispatchers.IO) {
                 val lignes = services.journal().lines().filter { it.isNotBlank() }
-                lignes.takeLast(LIGNES_JOURNAL).asReversed().joinToString("\n", transform = ::sansAdresses)
+                val recentes = lignes.takeLast(LIGNES_JOURNAL).asReversed()
+                recentes.joinToString("\n\n", transform = ::sansAdresses)
             }
     }
     EcranProtege()
@@ -122,7 +124,8 @@ private fun LongTexte(
                 .semantics(mergeDescendants = true) { }
         // Paragraphe par paragraphe : un seul bloc de douze mille lettres arrête Android 7.1.
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            texte.split("\n\n").forEach { Texte(it, taille = 14) }
+            val paragraphes = texte.split("\n\n").flatMap { it.chunked(PARAGRAPHE_MAX) }
+            paragraphes.forEach { Texte(it, taille = 14) }
         }
         Bouton(stringResource(R.string.retour), selection.de("retour"), action = retour)
     }

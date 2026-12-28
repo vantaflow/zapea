@@ -103,6 +103,23 @@ class EcranReglagesTest : EssaiTele() {
         regle.onNodeWithTag("retour").assertIsFocused()
     }
 
+    /** En un seul bloc, un journal plein arrêtait Android 7.1. */
+    @Test
+    fun unJournalPleinSOuvre() {
+        val ligne = "2026-01-01 00:00:00 Lecture : " + "panne inventée, assez longue pour deux lignes, ".repeat(3)
+        val fichier = File(contexte.cacheDir, "essai-journal.txt")
+        // Sous la taille où le journal se raccourcit, avec une ligne démesurée à la fin.
+        val lignes = (1..230).map { "$ligne n° $it" } + "a".repeat(9_000)
+        fichier.writeText(lignes.joinToString("\n", postfix = "\n"))
+        ajouter("Une", "A/Info/1")
+        commencer()
+        regle.allerAuxReglages()
+        regle.cliquer("a-propos")
+        regle.cliquer("journal")
+        lue("long-texte", "n° 230")
+        lue("long-texte", "n° 32")
+    }
+
     @Test
     fun leJournalMontreLesPannesSansAdresseNiIdentifiant() {
         val code = "FauxCode${System.nanoTime()}"

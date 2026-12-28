@@ -26,7 +26,8 @@ abstract class EssaiListes : EssaiBase() {
 
     @Before
     fun demarrer() {
-        journal = Journal(File(contexte.cacheDir, "essai-journal.txt"))
+        // Neuf à chaque essai : il grossirait de l'un à l'autre.
+        journal = Journal(File(contexte.cacheDir, "essai-journal.txt").also { it.delete() })
         val telechargement = Telechargement(journal::noter, delais = Delais(5_000, 10_000))
         importateur = Importateur(donnees, telechargement, journal::noter) { enLigne }
         http = ServeurEssai({ null }, dynamique = ::repondre)
