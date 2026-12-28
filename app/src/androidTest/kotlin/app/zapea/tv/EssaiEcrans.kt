@@ -18,8 +18,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -52,6 +54,7 @@ import java.net.InetAddress
 
 /** Temps laissé aux lectures de la base commencées par un écran qui vient de se fermer. */
 private const val REQUETES_MS = 200L
+private const val PRET_MS = 5_000L
 private const val PLACE_LIBRE = 1_000_000_000L
 
 /** L'application entière, sur une base neuve et un faux fournisseur, avec un clavier et un sélecteur factices. */
@@ -158,10 +161,16 @@ abstract class EssaiEcrans : EssaiListes() {
         appuyer(KeyEvent.KEYCODE_BACK)
     }
 
+    /** Comme une personne : attend que l'écran soit prêt à recevoir la touche. Entre deux écrans, elle se perdrait. */
     protected fun appuyer(
         touche: Int,
         fois: Int = 1,
     ) = repeat(fois) {
+        try {
+            regle.waitUntil(PRET_MS) { regle.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        } catch (_: ComposeTimeoutException) {
+            // Écran sans rien à choisir : la touche part quand même.
+        }
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(touche)
         regle.waitForIdle()
     }

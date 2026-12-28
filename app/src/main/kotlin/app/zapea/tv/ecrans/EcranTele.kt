@@ -254,6 +254,8 @@ fun EcranTele(
     }
     Effet(enPanne) { if (enPanne && mode == Mode.SON_ET_IMAGE) mode = Mode.VIDEO }
     Effet(avis) {
+        // Sans avis, rien à attendre : cette attente effacerait celui qui arrive au même instant.
+        if (avis == null) return@Effet
         delay(AVIS_MS)
         avis = null
     }
