@@ -219,22 +219,23 @@ class Importateur(
         vers: Destination,
     ): Lue =
         when (acces) {
-            is Acces.M3u -> telechargement.lire(acces.adresse) { lireM3u(it.flux, it.adresses, garderFilms, vers) }
+            is Acces.M3u -> telechargement.lire(acces.adresse) { lireM3u(it.flux, it, garderFilms, vers) }
             is Acces.Xtream -> lireXtream(CompteXtream(acces), vers)
             Acces.Fichier -> {
                 val ouvrir = fichier ?: throw EchecLecture(CauseEchec.A_RESSAISIR)
-                ouvrir().use { lireM3u(ouvrirFlux(it), emptyList(), garderFilms, vers) }
+                ouvrir().use { lireM3u(ouvrirFlux(it), null, garderFilms, vers) }
             }
         }
 
     private suspend fun lireM3u(
         flux: InputStream,
-        adresses: List<String>,
+        recu: Recu?,
         garderFilms: Boolean,
         vers: Destination,
     ): Lue {
-        val lecteur = LecteurM3u(flux, adresses, garderFilms)
-        return Lue(vers(lecteur.chaines(), lecteur::infos), lecteur.infos(), lecteur.filmsGardes)
+        val lecteur = LecteurM3u(flux, recu?.adresses.orEmpty(), garderFilms)
+        val nombre = vers(lecteur.chaines()) { lecteur.infos().venue(recu?.maison) }
+        return Lue(nombre, lecteur.infos(), lecteur.filmsGardes)
     }
 
     private suspend fun lireXtream(
@@ -245,7 +246,7 @@ class Importateur(
         val groupes = telechargement.lire(compte.groupes) { lireGroupes(it.flux) }
         return telechargement.lire(compte.chaines) {
             val lecteur = LecteurXtream(it.flux, groupes, compte.guide, fuseau)
-            Lue(vers(lecteur.chaines(), lecteur::infos), lecteur.infos())
+            Lue(vers(lecteur.chaines()) { lecteur.infos().venue(it.maison) }, lecteur.infos())
         }
     }
 

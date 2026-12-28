@@ -199,14 +199,17 @@ class Donnees(
 
     /**
      * Adresse d'où vient la liste : ce qu'elle annonce ne peut pas viser la maison si elle est sur internet.
-     * D'un fichier, ou si elle ne se lit plus, on ne sait rien : elle est traitée comme venant d'internet.
+     * D'un fichier, ou si elle ne se lit plus, on ne sait rien : elle est traitée comme venant d'internet. De même si
+     * son import venait d'internet : le propriétaire d'un nom peut ensuite le faire désigner un appareil de la maison.
      */
-    suspend fun origine(liste: Long): String =
-        when (val acces = acces(liste)) {
+    suspend fun origine(liste: Long): String {
+        if (requetes.liste(liste)?.maison == false) return ORIGINE_INCONNUE
+        return when (val acces = acces(liste)) {
             is Acces.M3u -> acces.adresse
             is Acces.Xtream -> CompteXtream(acces).compte
             else -> ORIGINE_INCONNUE
         }
+    }
 
     suspend fun remplacerAcces(
         liste: Long,
@@ -599,7 +602,9 @@ class Donnees(
         val adresses = infos.guides.joinToString("\n").ifEmpty { null }
         val guide = adresses?.let { coffre.ecrire().chiffrer(GUIDE, it) }
         val premiere = requetes.liste(liste)?.importee == null
-        val faite = requetes.basculer(liste, generation, guide, infos.fuseau, horloge(), nombre, infos.ignorees)
+        val quand = horloge()
+        val faite =
+            requetes.basculer(liste, generation, guide, infos.fuseau, quand, nombre, infos.ignorees, infos.maison)
         check(faite) { "liste supprimée" }
         if (premiere) guides.perimerAjoutes()
         signaler()

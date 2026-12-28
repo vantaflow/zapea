@@ -238,6 +238,15 @@ internal const val TITRE_VERROUILLE =
         "OR EXISTS (SELECT 1 FROM titre x CROSS JOIN categorie y " +
         "WHERE x.liste = t.liste AND x.empreinte = NULLIF(t.empreinte, '') AND $PROTEGE))"
 
+/**
+ * Avant de donner une adresse, plus strict encore : un film commencé garde les verrous de toutes les catégories où il a
+ * été vu. Rangé ailleurs par le fournisseur, il reste fermé ici comme dans « Reprendre ».
+ */
+internal const val PASSAGE_VERROUILLE =
+    "($TITRE_VERROUILLE OR EXISTS (SELECT 1 FROM position p " +
+        "WHERE p.liste = t.liste AND (p.titre IN (t.cle, NULLIF(t.serie, '')) OR p.cle = t.cle " +
+        "OR p.empreinte = NULLIF(t.empreinte, '')) AND $POSITION_VERROUILLEE))"
+
 /** Seul endroit qui dit quels titres se montrent. */
 internal const val TITRES_VISIBLES =
     "FROM titre t JOIN categorie k ON k.id = t.categorie AND k.generation = t.generation " +
@@ -555,7 +564,7 @@ interface RequetesCatalogue {
     ): Int
 
     @Query(
-        "SELECT t.adresse, t.affiche, t.conteneur, $TITRE_VERROUILLE AS verrouille FROM titre t " +
+        "SELECT t.adresse, t.affiche, t.conteneur, $PASSAGE_VERROUILLE AS verrouille FROM titre t " +
             "WHERE t.id = (SELECT t.id $CE_TITRE ORDER BY t.affiche IS NULL LIMIT 1)",
     )
     suspend fun sources(

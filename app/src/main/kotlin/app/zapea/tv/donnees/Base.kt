@@ -51,6 +51,8 @@ class LigneListe(
     val echec: CauseEchec? = null,
     val chaines: Int = 0,
     val ignorees: Int = 0,
+    /** Vrai si le dernier import venait d'un appareil de la maison ; nul si on ne le sait pas. */
+    val maison: Boolean? = null,
 )
 
 /** [id] change à chaque import : ne jamais le retenir. [cle] et [empreinte] reconnaissent la chaîne. */
@@ -250,7 +252,7 @@ interface Requetes {
     @Query("SELECT * FROM liste WHERE id = :id")
     suspend fun liste(id: Long): LigneListe?
 
-    @Query("UPDATE liste SET type = :type, acces = :acces WHERE id = :id")
+    @Query("UPDATE liste SET type = :type, acces = :acces, maison = NULL WHERE id = :id")
     suspend fun changerAcces(
         id: Long,
         type: TypeListe,
@@ -285,7 +287,8 @@ interface Requetes {
 
     @Query(
         "UPDATE liste SET generation = :generation, guide = :guide, fuseau = :fuseau, importee = :quand, " +
-            "tentative = :quand, echec = NULL, chaines = :chaines, ignorees = :ignorees WHERE id = :liste",
+            "tentative = :quand, echec = NULL, chaines = :chaines, ignorees = :ignorees, " +
+            "maison = :maison WHERE id = :liste",
     )
     suspend fun montrer(
         liste: Long,
@@ -295,6 +298,7 @@ interface Requetes {
         quand: Long,
         chaines: Int,
         ignorees: Int,
+        maison: Boolean?,
     ): Int
 
     /** Chaînes d'un import qui ressemblent à une chaîne marquée, dans l'ordre de la liste. */
@@ -327,6 +331,7 @@ interface Requetes {
         quand: Long,
         chaines: Int,
         ignorees: Int,
+        maison: Boolean?,
     ): Boolean {
         val ancienne = liste(liste)?.generation?.takeIf { it >= 0 } ?: return false
         val marques = marques(liste).map { Marque(it.genre, Trace(it.cle, it.empreinte)) }
@@ -336,7 +341,7 @@ interface Requetes {
             garderMarques(suivies.map { LigneMarque(liste, it.genre, it.trace.cle, it.trace.empreinte) })
             appliquer(liste, generation, ancienne)
         }
-        return montrer(liste, generation, guide, fuseau, quand, chaines, ignorees) == 1
+        return montrer(liste, generation, guide, fuseau, quand, chaines, ignorees, maison) == 1
     }
 
     /** Recopie les marques sur les chaînes d'un import. */

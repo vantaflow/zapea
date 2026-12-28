@@ -156,6 +156,9 @@ class PositionTest : EssaiBase() {
                 positions.garder(film.video(), position, duree, finie = true)
                 assertFalse("$position sur $duree", positions.avancement(film.video())!!.vu)
             }
+            // Reprise à une heure dans un message de dix secondes : sa fin n'est pas celle du film.
+            positions.garder(film.video(), HEURE, 10_000, finie = true)
+            assertEquals(Avancement(HEURE, 0, vu = false), positions.avancement(film.video()))
             positions.garder(film.video(), Long.MAX_VALUE, 0, finie = false)
             assertEquals(24 * HEURE, positions.avancement(film.video())!!.positionMs)
         }

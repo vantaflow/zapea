@@ -26,6 +26,9 @@ private const val DELAI_MS = 8_000
 private const val PARTIEL = 206
 private const val SAUT_MAX = 8_000_000L
 
+/** Dite à la place d'une taille inconnue. Personne ne la croit : elle dit seulement « ceci a une fin ». */
+private const val TAILLE_SUPPOSEE = 1L shl 50
+
 /**
  * Une par vidéo ouverte. La première adresse donne l'origine : une chaîne d'internet ne peut ensuite
  * envoyer la box vers la maison, ni par une redirection, ni par un morceau de vidéo. Pour un film, l'origine est
@@ -145,9 +148,20 @@ private class SourceVideo(
             }
         ouverte = true
         transferStarted(demande)
-        // Taille tue : le lecteur irait sinon chercher la durée à la fin du fichier, et n'en reviendrait pas.
-        return if (sources.sansSauts && entiere) C.LENGTH_UNSET.toLong() else reste
+        return if (sources.sansSauts && entiere) tailleDite() else reste
     }
+
+    /**
+     * Serveur sans sauts. Une chaîne tait sa taille : le lecteur irait sinon chercher la durée à la fin du fichier, et
+     * n'en reviendrait pas. Un film en dit toujours une, que [Extracteurs] lui cache : sans elle, il passerait pour du
+     * direct, et sa reprise couperait la connexion pour en ouvrir une seconde.
+     */
+    private fun tailleDite(): Long =
+        when {
+            !sources.sonder -> C.LENGTH_UNSET.toLong()
+            reste < 0 -> TAILLE_SUPPOSEE
+            else -> reste
+        }
 
     private fun suivre(demande: DataSpec): HttpURLConnection {
         var url = URL(demande.uri.toString())

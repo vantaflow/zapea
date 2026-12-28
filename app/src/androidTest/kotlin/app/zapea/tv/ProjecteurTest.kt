@@ -182,6 +182,51 @@ class ProjecteurTest : EssaiBase() {
             assertEquals(1, lecteur.ouvertes.size)
         }
 
+    /** « Abonnement expiré », en dix secondes et sans sauts : la fin de ce message n'est pas celle du film. */
+    @Test
+    fun unMessageALaPlaceDuFilmNePerdPasLaPlaceGardee() =
+        essai(ecritureMs = 100) {
+            lecteur.deplacable = false
+            lecteur.dureeMs = 0
+            regarder(minutes = 60)
+            temps += 10_000
+            lecteur.emettre(image(0).copy(positionMs = 10_000, terminee = true))
+            attendreArret(CauseArret.FINIE)
+            assertFalse(seance().enchainer)
+            projecteur.fermer()
+            assertTrue("${minutesEcrites()}", ecrites.isEmpty())
+        }
+
+    /** Plus long, avec sa durée, et chez un serveur qui accepte les sauts : la fiche, elle, annonce un vrai film. */
+    @Test
+    fun uneVideoBienPlusCourteQueSaFicheNEcritRien() =
+        essai(ecritureMs = 100) {
+            lecteur.dureeMs = 90_000
+            projecteur.regarder(films[0].video(), "Film 1", dureeFicheMs = 100 * MINUTE)
+            attendreOuvertures(1)
+            temps += 90_000
+            lecteur.emettre(image(0).copy(positionMs = 90_000))
+            delay(300)
+            lecteur.emettre(image(0).copy(positionMs = 90_000, terminee = true))
+            attendreArret(CauseArret.FINIE)
+            assertFalse("la suite partirait seule", seance().enchainer)
+            assertTrue("${minutesEcrites()}", ecrites.isEmpty())
+        }
+
+    /** Sans durée connue, un flux coupé ressemble à une fin : la place est gardée, le film n'est pas « vu ». */
+    @Test
+    fun unFluxCoupeTropTotNEstPasUnFilmFini() =
+        essai {
+            lecteur.dureeMs = 0
+            projecteur.regarder(films[0].video(), "Film 1", dureeFicheMs = 100 * MINUTE)
+            attendreOuvertures(1)
+            temps += 5 * MINUTE
+            lecteur.emettre(image(5).copy(terminee = true))
+            attendreArret(CauseArret.FINIE)
+            assertFalse(seance().enchainer)
+            assertEquals(5L to false, ecrites.last().minutes to ecrites.last().finie)
+        }
+
     /** Des épisodes piégés d'une seconde se suivraient sans fin, tous marqués « vu ». */
     @Test
     fun uneDureeFausseNeLancePasLaSuite() =

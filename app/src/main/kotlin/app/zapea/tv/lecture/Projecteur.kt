@@ -15,6 +15,8 @@ import app.zapea.coeur.lecture.aReprendre
 import app.zapea.coeur.lecture.causeArret
 import app.zapea.coeur.lecture.dureeSure
 import app.zapea.coeur.lecture.filmFini
+import app.zapea.coeur.lecture.finCroyable
+import app.zapea.coeur.lecture.memeFilm
 import app.zapea.coeur.lecture.positionSure
 import app.zapea.coeur.listes.EtatCompte
 import app.zapea.tv.donnees.Accord
@@ -113,6 +115,9 @@ class Projecteur(
     /** En dessous, rien n'est gardé : relu depuis le début faute de sauts, un film ne doit pas perdre sa place. */
     private var plancher = 0L
 
+    /** Durée de la fiche, ou 0. Une vidéo bien plus courte n'est pas ce film, et n'écrit rien. */
+    private var prevueMs = 0L
+
     /** Temps réellement passé à regarder cette vidéo. */
     private var regardeMs = 0L
     private var joueDepuis: Long? = null
@@ -120,17 +125,22 @@ class Projecteur(
     val etat: StateFlow<Seance?> = seance
     val sousTitres: StateFlow<List<SousTitre>> = textes
 
-    /** [accord] : bon code donné pour ce titre, s'il est verrouillé. Il ne vaut plus pour la vidéo suivante. */
+    /**
+     * [accord] : bon code donné pour ce titre, s'il est verrouillé. Il ne vaut plus pour la vidéo suivante.
+     * [dureeFicheMs] : durée annoncée par sa fiche, 0 si elle ne la dit pas.
+     */
     fun regarder(
         video: Video,
         nom: String,
         departMs: Long = 0,
         accord: Accord? = null,
+        dureeFicheMs: Long = 0,
     ) {
         couper()
         choix.oublier()
         permis = accord
         regardeMs = 0
+        prevueMs = dureeFicheMs
         plancher = 0
         ouvrirA(positionSure(departMs, 0), Seance(video, nom))
     }
@@ -260,7 +270,7 @@ class Projecteur(
     }
 
     private fun finir() {
-        val enchainer = regardeMs >= FILM_MIN_MS
+        val enchainer = regardeMs >= FILM_MIN_MS && arriveeAuBout()
         val fin = EtatLecture.Echec(CauseArret.FINIE)
         seance.value = seance.value?.copy(etat = fin, finie = true, enchainer = enchainer)
     }
@@ -403,6 +413,10 @@ class Projecteur(
         val lu = lecteur.constat()
         val ici = visee ?: lu.positionMs
         if (ici > 0) connue = ici
-        if (finie || connue >= plancher) garder(video, connue, lu.dureeMs, finie)
+        if (connue < plancher || !memeFilm(lu.dureeMs, prevueMs)) return
+        garder(video, connue, lu.dureeMs, finie && arriveeAuBout())
     }
+
+    /** Le lecteur s'arrête aussi après un message du fournisseur, ou un flux coupé : ce n'est pas la fin du film. */
+    private fun arriveeAuBout() = connue >= plancher && finCroyable(connue, prevueMs)
 }

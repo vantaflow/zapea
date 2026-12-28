@@ -34,12 +34,18 @@ fun certificatRefuse(erreur: Throwable): Boolean =
         it is CertificateException || it is CertPathValidatorException || it is SSLPeerUnverifiedException
     }
 
-/** Ce qu'une liste dit d'elle-même. [guides] contient des adresses : à chiffrer. */
+/**
+ * Ce qu'une liste dit d'elle-même. [guides] contient des adresses : à chiffrer. [maison] : vrai si elle vient d'un
+ * appareil de la maison, nul si on ne le sait pas.
+ */
 class InfosListe(
     val guides: List<String> = emptyList(),
     val fuseau: String? = null,
     val ignorees: Int = 0,
     val films: Int = 0,
+    val maison: Boolean? = null,
 ) {
+    fun venue(maison: Boolean?): InfosListe = InfosListe(guides, fuseau, ignorees, films, maison)
+
     override fun toString(): String = "InfosListe(${guides.size}, $fuseau, $ignorees, $films)"
 }

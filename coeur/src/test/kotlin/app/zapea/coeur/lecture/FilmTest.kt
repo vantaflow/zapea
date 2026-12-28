@@ -34,6 +34,18 @@ class FilmTest {
     }
 
     @Test
+    fun `un court message envoye a la place du film ne passe pas pour lui`() {
+        assertFalse(memeFilm(90 * S, 100 * MIN))
+        assertTrue(memeFilm(80 * MIN, 100 * MIN))
+        // Rien d'annoncé, d'un côté ou de l'autre : rien ne le prouve.
+        assertTrue(memeFilm(0, 100 * MIN))
+        assertTrue(memeFilm(90 * S, 0))
+        assertFalse(finCroyable(5 * MIN, 100 * MIN))
+        assertTrue(finCroyable(90 * MIN, 100 * MIN))
+        assertTrue(finCroyable(5 * MIN, 0))
+    }
+
+    @Test
     fun `arrive au bout sans duree connue, il faut en avoir assez vu`() {
         assertTrue(aMarquerVu(95 * MIN, 100 * MIN, finie = false))
         assertTrue(aMarquerVu(40 * MIN, 0, finie = true))

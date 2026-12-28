@@ -11,6 +11,9 @@ private const val HEURE = 60 * MINUTE
 private const val REPRISE_MIN = 30 * SECONDE
 private const val PART_VUE = 95
 
+/** Les durées annoncées par un fournisseur sont approximatives : seul un écart énorme prouve quelque chose. */
+private const val PART_MEME = 4
+
 /** Une durée plus courte, ou un visionnage plus court, ne prouve rien : un fichier abîmé ou piégé annonce tout. */
 const val FILM_MIN_MS = MINUTE
 private const val REPETITIONS_LENTES = 8
@@ -43,6 +46,21 @@ fun aMarquerVu(
     dureeMs: Long,
     finie: Boolean,
 ): Boolean = estVu(positionMs, dureeMs) || (finie && dureeMs == 0L && positionMs >= FILM_MIN_MS)
+
+/**
+ * Faux si le fournisseur envoie autre chose à la place du film, comme un court message « abonnement expiré ».
+ * [prevueMs] : durée de sa fiche. L'une ou l'autre à 0 : inconnue, et rien ne le prouve.
+ */
+fun memeFilm(
+    dureeMs: Long,
+    prevueMs: Long,
+): Boolean = dureeMs <= 0 || prevueMs < FILM_MIN_MS || dureeMs * PART_MEME >= prevueMs
+
+/** Faux si le film s'arrête bien avant la fin annoncée par sa fiche : il a été coupé, ou remplacé. */
+fun finCroyable(
+    positionMs: Long,
+    prevueMs: Long,
+): Boolean = prevueMs < FILM_MIN_MS || positionMs * 2 >= prevueMs
 
 /** Faut-il proposer « Reprendre à… » ? */
 fun aReprendre(

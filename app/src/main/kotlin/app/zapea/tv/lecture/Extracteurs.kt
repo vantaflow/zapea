@@ -2,11 +2,14 @@ package app.zapea.tv.lecture
 
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.mkv.MatroskaExtractor
 
@@ -39,9 +42,30 @@ internal class Extracteurs(
 private class DUneTraite(
     private val vrai: Extractor,
 ) : Extractor by vrai {
+    private var derniere: SansTaille? = null
+
     override fun init(output: ExtractorOutput) = vrai.init(SansIndex(output))
 
+    override fun sniff(input: ExtractorInput): Boolean = vrai.sniff(taire(input))
+
+    override fun read(
+        input: ExtractorInput,
+        seekPosition: PositionHolder,
+    ): Int = vrai.read(taire(input), seekPosition)
+
+    /** Appelé sans cesse pendant la lecture : un seul emballage par connexion. */
+    private fun taire(input: ExtractorInput): ExtractorInput =
+        derniere?.takeIf { it.vraie === input } ?: SansTaille(input).also { derniere = it }
+
     override fun getUnderlyingImplementation(): Extractor = vrai.underlyingImplementation
+}
+
+/** Taille tue : pour connaître la durée, le lecteur irait sinon lire la fin du fichier, et n'en reviendrait pas. */
+@OptIn(UnstableApi::class)
+private class SansTaille(
+    val vraie: ExtractorInput,
+) : ExtractorInput by vraie {
+    override fun getLength(): Long = C.LENGTH_UNSET.toLong()
 }
 
 /** Garde la durée, et tait l'index. */

@@ -111,7 +111,7 @@ class AGarder(
  * Verrou d'une position : celui qu'elle a gardé, ou celui d'un exemplaire encore au catalogue. Après la purge d'une
  * catégorie, le premier suffit. Sans aucun verrou connu, elle se ferme dès qu'un code existe.
  */
-private const val POSITION_VERROUILLEE =
+internal const val POSITION_VERROUILLEE =
     "(((p.adulte = 1 OR p.verrous = '') AND $CODE_CHOISI) OR EXISTS (SELECT 1 FROM marque m " +
         "WHERE m.liste = p.liste AND m.genre = 'VERROU' AND m.cle >= 'c' AND m.cle < 'h' " +
         "AND instr(p.verrous, char(31) || m.cle || char(31)) > 0) " +

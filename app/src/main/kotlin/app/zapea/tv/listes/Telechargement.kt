@@ -7,6 +7,7 @@ import app.zapea.coeur.listes.PROTOCOLES
 import app.zapea.coeur.listes.REDIRECTIONS
 import app.zapea.coeur.listes.REDIRECTIONS_MAX
 import app.zapea.coeur.listes.certificatRefuse
+import app.zapea.coeur.listes.estMaison
 import app.zapea.coeur.listes.lireUn
 import app.zapea.coeur.listes.ouvrirFlux
 import app.zapea.coeur.listes.redirectionPermise
@@ -36,10 +37,11 @@ class Delais(
     val totalMs: Long = 600_000,
 )
 
-/** [adresses] : celle demandée, puis chaque redirection. */
+/** [adresses] : celle demandée, puis chaque redirection. [maison] : la première est un appareil de la maison. */
 class Recu(
     val flux: InputStream,
     val adresses: List<String>,
+    val maison: Boolean,
 )
 
 /**
@@ -72,10 +74,12 @@ class Telechargement(
         utiliser: suspend (Recu) -> T,
     ): T {
         val adresses = mutableListOf(depart.trim())
-        val origine by lazy { resoudre(depuis ?: adresses.first()) }
+        var origine = emptyList<InetAddress>()
         while (true) {
             val connexion =
                 protege {
+                    // Avant de se connecter : le nom ne peut plus désigner autre chose ensuite.
+                    if (adresses.size == 1) origine = origine(depuis ?: adresses.first())
                     if (adresses.size > 1 || depuis != null) verifier(origine, adresses.last())
                     ouvrir(adresses.last())
                 }
@@ -83,7 +87,7 @@ class Telechargement(
                 avecAnnulation(connexion) {
                     val suite = protege { suite(connexion) }
                     if (suite != null) adresses += suite
-                    if (suite == null) Resultat(utiliser(Recu(flux(connexion), adresses))) else null
+                    if (suite == null) Resultat(utiliser(Recu(flux(connexion), adresses, estMaison(origine)))) else null
                 }
             if (resultat != null) return resultat.valeur
             if (adresses.size > REDIRECTIONS_MAX + 1) throw EchecLecture(CauseEchec.SERVEUR)
@@ -109,6 +113,14 @@ class Telechargement(
             } finally {
                 garde.cancel()
             }
+        }
+
+    /** Un nom inconnu ne donne aucun droit : la suite est traitée comme venant d'internet. */
+    private fun origine(adresse: String): List<InetAddress> =
+        try {
+            resoudre(adresse)
+        } catch (_: UnknownHostException) {
+            emptyList()
         }
 
     private fun resoudre(adresse: String) = InetAddress.getAllByName(URL(adresse).host).toList()

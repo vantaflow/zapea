@@ -138,22 +138,28 @@ class LectureFilmTest {
         }
 
     /** Sans cela, le lecteur irait chercher la durée ou l'index à la fin, et rien ne s'ouvrirait. */
-    private fun verifierSansSauts(gros: ByteArray) =
-        essai {
-            assertTrue("${gros.size}", gros.size > 8_000_000)
-            entiers["/gros"] = gros
-            val lu = ouvrir("$base/gros", 60 * S)
-            assertTrue("$lu", lu.positionMs < 15 * S)
-            assertFalse("$lu", lu.deplacable)
-            assertFalse(lecteur.allerA(90 * S))
-            // La lecture n'a pas bougé, et une seule connexion a suffi.
-            attendre { it.enLecture && it.positionMs > lu.positionMs + 500 }
-            assertTrue(lecteur.constat().positionMs < 20 * S)
-            assertEquals(1, serveur.demandes)
-        }
+    private fun verifierSansSauts(
+        gros: ByteArray,
+        adresse: String = "/gros",
+    ) = essai {
+        assertTrue("${gros.size}", gros.size > 8_000_000)
+        entiers[adresse] = gros
+        val lu = ouvrir("$base$adresse", 60 * S)
+        assertTrue("$lu", lu.positionMs < 15 * S)
+        assertFalse("$lu", lu.deplacable)
+        assertFalse(lecteur.allerA(90 * S))
+        // La lecture n'a pas bougé, et une seule connexion a suffi.
+        attendre { it.enLecture && it.positionMs > lu.positionMs + 500 }
+        assertTrue(lecteur.constat().positionMs < 20 * S)
+        assertEquals(1, serveur.demandes)
+    }
 
     @Test
     fun unGrosTsSansSautsSeLitDepuisLeDebut() = verifierSansSauts(grossirTs(chaine(), GROS))
+
+    /** Ni sauts ni taille : rien ne le distingue du direct, sauf que c'est un film. */
+    @Test
+    fun unTsSansSautsNiTailleSeLitDUneSeuleConnexion() = verifierSansSauts(grossirTs(chaine(), GROS), "/direct")
 
     @Test
     fun unGrosMkvSansSautsSeLitDepuisLeDebut() {

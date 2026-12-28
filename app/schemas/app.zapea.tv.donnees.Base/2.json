@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "a9cb1388a50e02a5c75cf1263b802b6b",
+    "identityHash": "8f3b699ac1e81f3fb04c6e09890f5041",
     "entities": [
       {
         "tableName": "coffre",
@@ -30,7 +30,7 @@
       },
       {
         "tableName": "liste",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `nom` TEXT NOT NULL, `type` TEXT NOT NULL, `acces` BLOB NOT NULL, `generation` INTEGER NOT NULL, `guide` BLOB, `fuseau` TEXT, `active` INTEGER NOT NULL, `importee` INTEGER, `tentative` INTEGER, `echec` TEXT, `chaines` INTEGER NOT NULL, `ignorees` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `nom` TEXT NOT NULL, `type` TEXT NOT NULL, `acces` BLOB NOT NULL, `generation` INTEGER NOT NULL, `guide` BLOB, `fuseau` TEXT, `active` INTEGER NOT NULL, `importee` INTEGER, `tentative` INTEGER, `echec` TEXT, `chaines` INTEGER NOT NULL, `ignorees` INTEGER NOT NULL, `maison` INTEGER)",
         "fields": [
           {
             "fieldPath": "id",
@@ -104,6 +104,11 @@
             "columnName": "ignorees",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "maison",
+            "columnName": "maison",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -1059,7 +1064,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a9cb1388a50e02a5c75cf1263b802b6b')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8f3b699ac1e81f3fb04c6e09890f5041')"
     ]
   }
 }

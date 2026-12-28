@@ -86,7 +86,9 @@ class DonneesPositions internal constructor(
     ) {
         val duree = dureeSure(dureeMs, positionMs)
         val position = positionSure(positionMs, duree)
-        requetes.garder(AGarder(video, position, duree, aMarquerVu(position, duree, finie), horloge()))
+        // Une durée annoncée puis démentie : ce qui vient de finir n'est pas ce film.
+        val finCrue = finie && (dureeMs <= 0 || duree > 0)
+        requetes.garder(AGarder(video, position, duree, aMarquerVu(position, duree, finCrue), horloge()))
         ecritures.update { it + 1 }
     }
 }

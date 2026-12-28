@@ -63,8 +63,15 @@ class Donnees(unittest.TestCase):
         # Ce qui sort du nom, de l'affiche ou de l'adresse d'un titre calcule son verrou dans la même requête.
         sensibles = [r for r in requetes[1:] if re.search(r'SELECT[^;]*\b[tv]\.(nom|affiche|adresse)\b', r)]
         self.assertEqual(len(sensibles), 4)
+        # L'adresse et l'affiche demandent la règle la plus stricte, qui contient l'autre.
+        sources = [r for r in sensibles if 'suspend fun sources(' in r]
+        self.assertEqual(len(sources), 1)
         for requete in sensibles:
-            self.assertIn('$TITRE_VERROUILLE AS verrouille', requete)
+            regle = '$PASSAGE_VERROUILLE' if requete in sources else '$TITRE_VERROUILLE'
+            self.assertIn(f'{regle} AS verrouille', requete)
+        stricte = requetes[0].split('internal const val PASSAGE_VERROUILLE =')[1].split('\n\n')[0]
+        self.assertRegex(stricte, r'^\s*"\(\$TITRE_VERROUILLE OR EXISTS ')
+        self.assertIn('AND $POSITION_VERROUILLEE)', stricte)
         acces = (donnees / 'DonneesCatalogue.kt').read_text(encoding='utf-8')
         self.assertEqual(acces.count('adresseDe('), 2)
         self.assertEqual(acces.count('requetes.sources('), 2)

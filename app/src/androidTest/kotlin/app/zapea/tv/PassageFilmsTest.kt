@@ -2,6 +2,7 @@ package app.zapea.tv
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.listes.CauseEchec
+import app.zapea.coeur.listes.InfosListe
 import app.zapea.coeur.listes.NomEpisode
 import app.zapea.coeur.listes.Sorte
 import app.zapea.coeur.listes.TitreImporte
@@ -252,6 +253,42 @@ class PassageFilmsTest : EssaiListes() {
             val (drames) = remplir(compte(), Sorte.FILM, listOf(film(1)))
             val passage = donnees.films.passage(titres(drames).single().video()) as Passage.Libre
             assertTrue(passage.origine!!.startsWith("http://localhost:${http.port}/"))
+        }
+
+    /** Le propriétaire d'un nom peut, après l'import, lui faire désigner un appareil de la maison. */
+    @Test
+    fun uneListeVenueDInternetLeResteJusquAuProchainImport() =
+        runBlocking {
+            val adresse = "http://192.168.1.2/liste"
+            val liste = donnees.ajouterListe("Liste", Acces.M3u(adresse))
+            assertEquals(adresse, donnees.origine(liste))
+            donnees.importer(liste, chaines(1), { InfosListe(maison = false) })
+            assertFalse(donnees.origine(liste).contains("192.168"))
+            donnees.importer(liste, chaines(1), { InfosListe(maison = true) })
+            assertEquals(adresse, donnees.origine(liste))
+            // Une nouvelle adresse n'hérite de rien.
+            donnees.importer(liste, chaines(1), { InfosListe(maison = false) })
+            donnees.remplacerAcces(liste, Acces.M3u("$adresse/2"))
+            assertEquals("$adresse/2", donnees.origine(liste))
+        }
+
+    /** Vu dans une catégorie verrouillée, disparue depuis ; le fournisseur range maintenant le film dans une autre. */
+    @Test
+    fun unFilmCommenceSousVerrouResteFermeAilleurs() =
+        runBlocking {
+            val liste = compte()
+            val (nuit) = remplir(liste, Sorte.FILM, listOf(film(1), film(2)))
+            val accord = code()
+            donnees.verrouillerCategorie(nuit)
+            donnees.positions.garder(titres(nuit).first().video(), 60_000, 3_600_000, finie = false)
+            donnees.films.ranger(liste, Sorte.FILM, mapOf("9" to "Libre"))
+            val libre = donnees.films.categories(liste, Sorte.FILM).single()
+            donnees.films.remplir(libre.id, sequenceOf(film(1), film(2)))
+            val (commence, autre) = titres(libre.id)
+            assertEquals(Passage.Verrouille, donnees.films.passage(commence.video()))
+            assertNull(donnees.films.affiche(commence))
+            assertTrue(donnees.films.passage(commence.video(), accord) is Passage.Libre)
+            assertTrue(donnees.films.passage(autre.video()) is Passage.Libre)
         }
 
     /** Un épisode se lit avec sa série, un film avec lui-même : personne d'autre ne construit une vidéo. */
