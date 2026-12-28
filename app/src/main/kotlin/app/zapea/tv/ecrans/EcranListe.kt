@@ -1,7 +1,6 @@
 package app.zapea.tv.ecrans
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,11 +45,11 @@ private fun Actions(
     supprimer: () -> Unit,
 ) {
     val portee = rememberPortee()
-    val lues by services.misesAJour.enCours.collectAsState()
+    val lues by services.misesAJour.enCours.observer()
     val selection = rememberSelection("mettre-a-jour")
     var nom by remember(liste.nom) { mutableStateOf(liste.nom) }
     val films = services.donnees.films
-    val changement by films.changements.collectAsState()
+    val changement by films.changements.observer()
     var surplus by remember { mutableIntStateOf(0) }
     Effet(changement) { surplus = films.surplus(liste.id) }
     Page(liste.nom, selection, retour) {
@@ -96,7 +95,7 @@ private fun MiseAJour(
             }
         else -> {
             // Le bouton reste choisi hors ligne : le retirer ferait sauter la sélection.
-            val enLigne by services.enLigne.collectAsState()
+            val enLigne by services.enLigne.observer()
             val texte = if (enLigne) R.string.mettre_a_jour else R.string.mise_a_jour_hors_ligne
             Bouton(stringResource(texte), selection.de("mettre-a-jour")) {
                 if (enLigne) services.misesAJour.lancer(liste.id)

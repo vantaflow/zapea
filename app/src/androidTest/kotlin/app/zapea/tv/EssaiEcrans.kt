@@ -1,6 +1,7 @@
 package app.zapea.tv
 
 import android.content.Context
+import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
@@ -16,6 +17,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.ObserverHandle
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -54,6 +57,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import java.net.InetAddress
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /** Temps laissé aux lectures de la base commencées par un écran qui vient de se fermer. */
 private const val REQUETES_MS = 200L
@@ -94,8 +98,18 @@ abstract class EssaiEcrans : EssaiListes() {
     private var affiches by mutableStateOf(true)
     private val android by lazy { StateRestorationTester(regle) }
 
+    /** Écrans modifiés depuis un autre fil que le principal : à deux sur le même, ils finissent par planter. */
+    private val horsFil = ConcurrentLinkedQueue<Throwable>()
+    private lateinit var garde: ObserverHandle
+
     @Before
     fun afficher() {
+        val permis = setOf(Thread.currentThread(), Looper.getMainLooper().thread)
+        garde =
+            Snapshot.registerGlobalWriteObserver {
+                val fil = Thread.currentThread()
+                if (fil !in permis) horsFil += Throwable("sur le fil ${fil.name}")
+            }
         val logos = Logos(donnees)
         val telechargement = Telechargement(journal::noter, delais = Delais(5_000, 10_000))
         guides =
@@ -150,6 +164,8 @@ abstract class EssaiEcrans : EssaiListes() {
         regle.waitForIdle()
         Thread.sleep(REQUETES_MS)
         finir(portee)
+        garde.dispose()
+        horsFil.firstOrNull()?.let { throw AssertionError("écran modifié hors du fil principal", it) }
     }
 
     /** Comme si Android avait fermé l'application derrière une autre : seul ce qu'il garde revient. */

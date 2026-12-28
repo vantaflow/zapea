@@ -3,9 +3,7 @@ package app.zapea.tv.ecrans
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -28,10 +26,10 @@ internal fun rememberFiche(
     services: Services,
     lire: suspend (Long) -> Fiche?,
 ): Fiche? {
-    val marques by services.donnees.marquages.collectAsState()
-    val listes by services.donnees.changements.collectAsState()
-    val guides by services.programmes.changements.collectAsState()
-    val fiche by produceState<Fiche?>(null, cle, marques, listes, guides) {
+    val marques by services.donnees.marquages.observer()
+    val listes by services.donnees.changements.observer()
+    val guides by services.programmes.changements.observer()
+    val fiche by rememberLu<Fiche?>(null, cle, marques, listes, guides) {
         value = null
         // Pendant un défilement rapide, rien n'est lu.
         delay(REPOS_MS)

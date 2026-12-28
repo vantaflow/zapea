@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,9 +43,9 @@ internal fun EcranRecherche(
     fermer: () -> Unit,
 ) {
     val donnees = services.donnees
-    val marques by donnees.marquages.collectAsState()
-    val listes by donnees.changements.collectAsState()
-    val guides by services.programmes.changements.collectAsState()
+    val marques by donnees.marquages.observer()
+    val listes by donnees.changements.observer()
+    val guides by services.programmes.changements.observer()
     val selection = rememberSelection("recherche")
     var texte by remember { mutableStateOf("") }
     var relance by remember { mutableIntStateOf(0) }

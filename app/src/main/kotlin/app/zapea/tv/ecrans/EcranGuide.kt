@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,9 +46,9 @@ internal fun EcranGuide(
     fermer: () -> Unit,
 ) {
     val donnees = services.donnees
-    val marques by donnees.marquages.collectAsState()
-    val listes by donnees.changements.collectAsState()
-    val charges by donnees.guides.changements.collectAsState()
+    val marques by donnees.marquages.observer()
+    val listes by donnees.changements.observer()
+    val charges by donnees.guides.changements.observer()
     val verrouillee = stringResource(R.string.chaine_verrouillee)
     var etat by remember { mutableStateOf<EtatGuide?>(null) }
     // La chaîne est gardée avec : une mise à jour pourrait en mettre une autre à sa place.
@@ -162,8 +161,8 @@ private fun EnTete(
     changerJour: (Int) -> Unit,
 ) {
     val selection = rememberSelection("guide-maintenant")
-    val charges by services.programmes.changements.collectAsState()
-    val enCours by services.guides.enCours.collectAsState()
+    val charges by services.programmes.changements.observer()
+    val enCours by services.guides.enCours.observer()
     var suivis by remember { mutableStateOf<List<GuideSuivi>?>(null) }
     Effet(charges) { suivis = services.programmes.suivis() }
     Boutons {

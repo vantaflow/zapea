@@ -3,6 +3,10 @@ package app.zapea.tv.ecrans
 import android.database.SQLException
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProduceStateScope
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -10,6 +14,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
@@ -54,3 +59,19 @@ internal fun Effet(
         }
     }
 }
+
+/** Ce que l'application publie, lu par un écran : à la place de `collectAsState`. */
+@Composable
+internal fun <T> StateFlow<T>.observer(): State<T> = collectAsState(Dispatchers.Main.immediate)
+
+/** Valeur qu'un travail calcule, relancé quand une des [cles] change : à la place de `produceState`. */
+@Composable
+internal fun <T> rememberLu(
+    depart: T,
+    vararg cles: Any?,
+    lire: suspend ProduceStateScope<T>.() -> Unit,
+): State<T> =
+    produceState(depart, *cles) {
+        val resultat = this
+        withContext(Dispatchers.Main.immediate) { resultat.lire() }
+    }

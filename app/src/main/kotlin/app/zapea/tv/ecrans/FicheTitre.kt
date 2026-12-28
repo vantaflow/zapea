@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -107,8 +106,8 @@ internal fun FicheTitre(
     fermer: () -> Unit,
 ) {
     val films = services.donnees.films
-    val enLigne by services.enLigne.collectAsState()
-    val marquages by services.donnees.marquages.collectAsState()
+    val enLigne by services.enLigne.observer()
+    val marquages by services.donnees.marquages.observer()
     var bilan by remember { mutableStateOf<BilanFiche?>(null) }
     var relance by remember { mutableIntStateOf(0) }
     val selection = rememberSelection("fermer")

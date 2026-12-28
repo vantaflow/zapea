@@ -11,11 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -77,7 +75,7 @@ internal fun PageDuTelephone(
     // Change à chaque nouveau code ; [rang] choisit parmi les adresses de l'appareil.
     var essai by remember { mutableIntStateOf(0) }
     var rang by remember { mutableIntStateOf(0) }
-    val adresses by produceState<List<InetAddress>?>(null, essai) {
+    val adresses by rememberLu<List<InetAddress>?>(null, essai) {
         value = withContext(Dispatchers.IO) { services.telephone.adresses() }
     }
     val nouveau: () -> Unit = { essai++ }
@@ -96,7 +94,7 @@ internal fun PageDuTelephone(
                 rang++
                 nouveau()
             }
-            val etat = serveur.etat.collectAsState().value
+            val etat = serveur.etat.observer().value
             if (etat is EtatServeur.Recu || etat is EtatServeur.Remet) {
                 reception(serveur, etat, nouveau)
             } else {
@@ -203,7 +201,7 @@ private fun Reception(
     var chaines by remember(recu) { mutableIntStateOf(0) }
     var essai by remember(recu) { mutableIntStateOf(0) }
     var echec by remember(recu) { mutableStateOf<CauseEchec?>(null) }
-    val numero = produceState(0) { value = services.donnees.listes().count { it.prete } + 1 }.value
+    val numero = rememberLu(0) { value = services.donnees.listes().count { it.prete } + 1 }.value
     val nom = stringResource(R.string.nom_propose, numero)
     Effet(recu, essai, numero) {
         if (numero == 0) return@Effet

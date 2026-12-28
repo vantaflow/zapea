@@ -1,7 +1,6 @@
 package app.zapea.tv.ecrans
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,8 +23,8 @@ fun EcranGuides(
 ) {
     val selection = rememberSelection("guide-adresse")
     val portee = rememberPortee()
-    val changement by services.programmes.changements.collectAsState()
-    val enCours by services.guides.enCours.collectAsState()
+    val changement by services.programmes.changements.observer()
+    val enCours by services.guides.enCours.observer()
     val listes = listes(services).orEmpty()
     var suivis by remember { mutableStateOf<List<GuideSuivi>>(emptyList()) }
     Effet(changement, listes) { suivis = services.programmes.suivis() }

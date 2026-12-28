@@ -1,7 +1,6 @@
 package app.zapea.tv.ecrans
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,9 +22,9 @@ fun EcranReglages(
     retour: () -> Unit,
 ) {
     val listes = listes(services)
-    val lues by services.misesAJour.enCours.collectAsState()
-    val enLigne by services.enLigne.collectAsState()
-    val marques by services.donnees.marquages.collectAsState()
+    val lues by services.misesAJour.enCours.observer()
+    val enLigne by services.enLigne.observer()
+    val marques by services.donnees.marquages.observer()
     val selection = rememberSelection("vos-listes")
     var perdus by remember { mutableIntStateOf(0) }
     Effet(listes, marques) { perdus = services.donnees.nombreVerrousSansChaine() }

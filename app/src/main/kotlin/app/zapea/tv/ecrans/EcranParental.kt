@@ -2,7 +2,6 @@ package app.zapea.tv.ecrans
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +55,7 @@ private fun ColumnScope.Verrous(
 ) {
     val donnees = services.donnees
     val portee = rememberPortee()
-    val changement by donnees.marquages.collectAsState()
+    val changement by donnees.marquages.observer()
     var verrous by remember { mutableStateOf<List<Verrou>?>(null) }
     var aRevoir by remember { mutableStateOf(false) }
     Effet(changement) { aRevoir = donnees.verrousARevoir() }

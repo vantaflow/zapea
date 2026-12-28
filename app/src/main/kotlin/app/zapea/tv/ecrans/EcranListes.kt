@@ -1,7 +1,6 @@
 package app.zapea.tv.ecrans
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -15,7 +14,7 @@ import kotlinx.coroutines.launch
 /** Listes enregistrées, à jour à chaque changement ; nul tant qu'elles ne sont pas lues. */
 @Composable
 internal fun listes(services: Services): List<Liste>? {
-    val changement by services.donnees.changements.collectAsState()
+    val changement by services.donnees.changements.observer()
     var listes by remember { mutableStateOf<List<Liste>?>(null) }
     Effet(changement) { listes = services.donnees.listes().filter { it.prete } }
     return listes
@@ -28,7 +27,7 @@ fun EcranListes(
     retour: () -> Unit,
 ) {
     val listes = listes(services) ?: return
-    val lues by services.misesAJour.enCours.collectAsState()
+    val lues by services.misesAJour.enCours.observer()
     val portee = rememberPortee()
     val selection = rememberSelection(listes.firstOrNull()?.let { "liste-${it.id}" } ?: "ajouter")
     var delai by remember { mutableIntStateOf(0) }

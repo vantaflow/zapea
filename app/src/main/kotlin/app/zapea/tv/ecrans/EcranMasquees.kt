@@ -1,7 +1,6 @@
 package app.zapea.tv.ecrans
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +26,7 @@ fun EcranMasquees(
     val donnees = services.donnees
     val portee = rememberPortee()
     val selection = rememberSelection("retour")
-    val changement by donnees.marquages.collectAsState()
+    val changement by donnees.marquages.observer()
     var page by remember { mutableIntStateOf(0) }
     var lues by remember { mutableStateOf<List<Masquee>?>(null) }
     Effet(changement, page) {

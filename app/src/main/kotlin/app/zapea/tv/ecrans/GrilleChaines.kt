@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -409,7 +408,7 @@ private fun Logo(
     chaine: Chaine,
     logos: Logos,
 ) {
-    val image by produceState<Bitmap?>(null, chaine.id) {
+    val image by rememberLu<Bitmap?>(null, chaine.id) {
         // Pendant un défilement rapide, rien n'est demandé.
         delay(REPOS_LOGO_MS)
         value = logos.charger(chaine)

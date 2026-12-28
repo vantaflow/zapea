@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -131,11 +130,11 @@ fun EcranTele(
 
     // Gardé par Android : s'il ferme l'application derrière une autre, la vidéo reprend au retour.
     var surVideo by rememberSaveable { mutableStateOf(false) }
-    val vision by zappeur.etat.collectAsState()
+    val vision by zappeur.etat.observer()
     val listes = listes(services)
-    val sousTitres by zappeur.sousTitres.collectAsState()
-    val enLigne by services.enLigne.collectAsState()
-    val marquages by services.donnees.marquages.collectAsState()
+    val sousTitres by zappeur.sousTitres.observer()
+    val enLigne by services.enLigne.observer()
+    val marquages by services.donnees.marquages.observer()
     val enPanne = vision?.etat is EtatLecture.Echec
     var cible by remember { mutableStateOf<Cible?>(null) }
     var avantActions by remember { mutableStateOf(Mode.LISTE) }

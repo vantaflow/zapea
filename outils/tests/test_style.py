@@ -7,6 +7,10 @@ ARGUMENTS = r'(?:\((?:[^()]|\([^()]*\))*\))?'
 CHAINE = re.compile(rf'(?:\w+{ARGUMENTS}(?:\?|!!)?\.){{4,}}\w')
 
 
+# Compose y laisse la suite d'un travail reprendre sur le fil d'où vient la donnée.
+INTERDITS = r'\b(?:LaunchedEffect|rememberCoroutineScope|collectAsState|produceState)\b'
+
+
 class Style(unittest.TestCase):
     """Les deux règles de ktlint le plus souvent oubliées, vérifiées sans attendre la construction en ligne."""
 
@@ -32,7 +36,7 @@ class Style(unittest.TestCase):
         """Deux fils sur le même écran le font planter à sa fermeture : tout passe par FilPrincipal.kt."""
         for f in (RACINE / 'app/src/main/kotlin').rglob('*.kt'):
             if f.name != 'FilPrincipal.kt':
-                self.assertNotRegex(f.read_text(encoding='utf-8'), r'\bLaunchedEffect\(|\brememberCoroutineScope\(', f)
+                self.assertNotRegex(f.read_text(encoding='utf-8'), INTERDITS, f)
 
 
 if __name__ == '__main__':

@@ -7,12 +7,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -359,8 +357,8 @@ private fun Accueil(
     sauver: () -> Unit,
 ) {
     val selection = rememberSelection("sauvegarder")
-    val enLigne by services.enLigne.collectAsState()
-    val derniere by produceState<Result<Derniere?>?>(null) {
+    val enLigne by services.enLigne.observer()
+    val derniere by rememberLu<Result<Derniere?>?>(null) {
         value = Result.success(services.sauvegardes.derniere())
     }
     Page(stringResource(R.string.sauvegarde), selection, retour) {

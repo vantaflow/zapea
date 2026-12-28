@@ -17,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -63,7 +62,7 @@ fun EcranAPropos(
 @Composable
 fun EcranLicences(retour: () -> Unit) {
     val contexte = LocalContext.current
-    val texte by produceState("") { value = withContext(Dispatchers.IO) { lireLicences(contexte) } }
+    val texte by rememberLu("") { value = withContext(Dispatchers.IO) { lireLicences(contexte) } }
     LongTexte(R.string.licences, texte, retour)
 }
 
@@ -76,7 +75,7 @@ fun EcranJournal(
     services: Services,
     retour: () -> Unit,
 ) {
-    val texte by produceState("") {
+    val texte by rememberLu("") {
         value =
             withContext(Dispatchers.IO) {
                 val lignes = services.journal().lines().filter { it.isNotBlank() }

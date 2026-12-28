@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
@@ -58,7 +57,7 @@ internal fun BandeauRevue(
     selection: Selection?,
     modifier: Modifier = Modifier,
 ) {
-    val heure by produceState(revue.depuis, revue) {
+    val heure by rememberLu(revue.depuis, revue) {
         while (true) {
             value = commandes.heure() ?: revue.depuis
             delay(RAFRAICHIR_MS)

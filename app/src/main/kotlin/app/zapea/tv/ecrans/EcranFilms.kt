@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,10 +77,10 @@ fun EcranFilms(
     // Appui long encore maintenu : il a ouvert les actions, il ne doit pas en choisir une.
     var avaler by remember { mutableStateOf(false) }
     val listes = listes(services)?.filter { it.active }
-    val enLigne by services.enLigne.collectAsState()
-    val marquages by donnees.marquages.collectAsState()
-    val changements by films.changements.collectAsState()
-    val enCours by services.films.enCours.collectAsState()
+    val enLigne by services.enLigne.observer()
+    val marquages by donnees.marquages.observer()
+    val changements by films.changements.observer()
+    val enCours by services.films.enCours.observer()
     val lues = etat.categorie?.let { enCours[it.id] }
     val identifiants = listes?.map { it.id }
 
