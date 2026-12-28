@@ -39,28 +39,29 @@ import app.zapea.tv.saisie.PageTelephone
 import app.zapea.tv.saisie.Telephone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import java.net.InetAddress
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** Temps laissé aux lectures de la base commencées par un écran qui vient de se fermer. */
 private const val REQUETES_MS = 200L
 
-/** L'application entière, sur une base neuve et un faux fournisseur, avec un clavier et un sélecteur factices. */
-@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
-abstract class EssaiEcrans : EssaiListes() {
-    /**
-     * Les effets des écrans passent par une file, comme dans l'application. Par défaut, l'outil d'essai les exécute
-     * sur le fil qui les réveille, base comprise : l'affichage plante alors environ une fois sur sept sous Android 7.1.
-     */
+/**
+ * L'application entière, sur une base neuve et un faux fournisseur, avec un clavier et un sélecteur factices.
+ * [effets] : façon d'exécuter les effets des écrans ; par défaut, celle de l'outil d'essai.
+ */
+@OptIn(ExperimentalTestApi::class)
+abstract class EssaiEcrans(
+    effets: CoroutineContext = EmptyCoroutineContext,
+) : EssaiListes() {
     @get:Rule
-    val regle = createAndroidComposeRule<ComponentActivity>(StandardTestDispatcher())
+    val regle = createAndroidComposeRule<ComponentActivity>(effets)
 
     /** Réglages demandés au clavier, champ après champ. */
     protected val claviers = mutableListOf<EditorInfo>()

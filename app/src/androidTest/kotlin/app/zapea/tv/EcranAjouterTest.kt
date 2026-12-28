@@ -20,7 +20,9 @@ import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.ecrans.texteEchec
 import app.zapea.tv.essai.ReponseEssai
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,8 +30,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
+/**
+ * Les effets passent ici par une file, comme dans l'application. Sans elle, l'outil d'essai plante environ une fois
+ * sur sept sous Android 7.1 en fermant cet écran. Ailleurs, cette file ferait tourner sans fin les attentes répétées.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
-class EcranAjouterTest : EssaiEcrans() {
+class EcranAjouterTest : EssaiEcrans(StandardTestDispatcher()) {
     private val base get() = "localhost:${http.port}"
 
     private fun allerALaSaisie(type: TypeListe) {

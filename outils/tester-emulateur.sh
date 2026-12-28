@@ -11,7 +11,8 @@ diagnostic() {
 }
 trap diagnostic ERR
 
-./gradlew :app:connectedDebugAndroidTest
+# Un essai bloqué échoue seul en cinq minutes, avec l'endroit où il attendait.
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.timeout_msec=300000
 if [ -d signes ]; then
   python3 outils/essai_apk.py signes/zapea-version-1.apk signes/zapea-version-2.apk
 fi
