@@ -1,8 +1,5 @@
 package app.zapea.coeur.lecture
 
-import app.zapea.coeur.essai.Constat
-import app.zapea.coeur.essai.Piste
-import app.zapea.coeur.essai.TypePiste
 import app.zapea.coeur.essai.nomCodec
 import app.zapea.coeur.listes.Trace
 import org.junit.Assert.assertEquals

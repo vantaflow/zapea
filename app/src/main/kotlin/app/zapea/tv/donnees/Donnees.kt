@@ -135,6 +135,8 @@ class Donnees(
         active: Boolean,
     ) {
         requetes.activer(liste, active)
+        // Les guides ajoutés n'ont rien gardé pour elle pendant son absence.
+        if (active) guides.perimerAjoutes()
         signaler()
     }
 
@@ -531,8 +533,10 @@ class Donnees(
     ) {
         val adresses = infos.guides.joinToString("\n").ifEmpty { null }
         val guide = adresses?.let { coffre.ecrire().chiffrer(GUIDE, it) }
+        val premiere = requetes.liste(liste)?.importee == null
         val faite = requetes.basculer(liste, generation, guide, infos.fuseau, horloge(), nombre, infos.ignorees)
         check(faite) { "liste supprimée" }
+        if (premiere) guides.perimerAjoutes()
         signaler()
     }
 

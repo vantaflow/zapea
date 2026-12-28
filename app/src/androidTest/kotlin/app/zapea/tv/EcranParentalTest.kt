@@ -170,4 +170,42 @@ class EcranParentalTest : EssaiTele() {
         }
         assertFalse(lecteur.ouvert)
     }
+
+    @Test
+    fun verrouillerUneAutreChaineNeTouchePasACelleQuiJoue() {
+        val liste = ajouter("Une", "A/Info/1", "B/Info/2")
+        runBlocking { services.parental.choisir("0042", null) }
+        commencer()
+        regle.attendre("chaine-choisi").performClick()
+        attendreOuverte("a:A")
+        appuyer(KeyEvent.KEYCODE_DPAD_LEFT)
+        regle.attendre("chaines")
+        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
+        appuyerLong(KeyEvent.KEYCODE_DPAD_CENTER)
+        regle.attendre("action-verrou").performClick()
+        regle.waitUntil(20_000) { runBlocking { donnees.nombreVerrous() } == 1 }
+        regle.attendre("chaines")
+        assertTrue(runBlocking { donnees.chaines(liste, 1, 1).single().verrouillee })
+        assertEquals(listOf("a:A"), lecteur.ouvertes)
+        assertTrue(lecteur.ouvert)
+    }
+
+    @Test
+    fun ajouterUneListeDemandeLeCodeTantQuUnVerrouExiste() {
+        protegee()
+        regle.allerAuxListes()
+        regle.cliquer("ajouter")
+        regle.attendre("code-1").assertIsFocused()
+        regle.onNodeWithTag("type-M3U").assertDoesNotExist()
+        taper("0042")
+        regle.attendre("type-FICHIER")
+        // Le même code vaut pour la suite de cet ajout, puis plus.
+        regle.cliquer("type-FICHIER")
+        regle.attendre("fichier")
+        appuyer(KeyEvent.KEYCODE_BACK)
+        regle.attendre("type-FICHIER")
+        appuyer(KeyEvent.KEYCODE_BACK)
+        regle.cliquer("ajouter")
+        regle.attendre("code-1")
+    }
 }

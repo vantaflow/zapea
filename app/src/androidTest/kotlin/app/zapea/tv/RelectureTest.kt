@@ -2,13 +2,13 @@ package app.zapea.tv
 
 import android.view.SurfaceView
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import app.zapea.coeur.essai.Constat
 import app.zapea.coeur.essai.FluxFabrique
-import app.zapea.coeur.essai.Panne
 import app.zapea.coeur.essai.guideXmltv
 import app.zapea.coeur.guide.Connues
 import app.zapea.coeur.guide.LecteurXmltv
 import app.zapea.coeur.lecture.CauseArret
+import app.zapea.coeur.lecture.Constat
+import app.zapea.coeur.lecture.Panne
 import app.zapea.coeur.lecture.Revue
 import app.zapea.coeur.lecture.Rythme
 import app.zapea.coeur.listes.Genre
@@ -262,14 +262,20 @@ class RelectureTest : EssaiBase() {
         }
 
     @Test
-    fun unCompteXtreamEssaieSesDeuxEcritures() =
+    fun unCompteXtreamEssaieSesDeuxEcritures() = deuxEcritures(Panne.RESEAU)
+
+    /** Le serveur répond, mais par une page : l'autre écriture est essayée quand même. */
+    @Test
+    fun uneReponseIllisibleFaitAussiEssayerLAutreEcriture() = deuxEcritures(Panne.FORMAT)
+
+    private fun deuxEcritures(panne: Panne) =
         runBlocking {
             withContext(Dispatchers.Main) {
                 val liste = donnees.ajouterListe("Compte", Acces.Xtream("x.invalid", "a", "b"))
                 val une = ChaineImportee("X", "G", "x:7", tvg = "", relecture = Relecture("xtream", 3))
                 donnees.importer(liste, sequenceOf(une)) { InfosListe(fuseau = "UTC") }
                 chaine = donnees.chaines(liste, 0, 1).single()
-                lecteur.panne = { if ("streaming" in it) null else Panne.RESEAU }
+                lecteur.panne = { if ("streaming" in it) null else panne }
                 val rythme = Rythme(listOf(100, 100, 100), refusMs = 100)
                 val enLigne = MutableStateFlow(true)
                 val surface = SurfaceView(contexte)

@@ -106,7 +106,8 @@ fun GrilleGuide(
     focus: FocusRequester = remember { FocusRequester() },
     choisir: (Position, Case) -> Unit = { _, _ -> },
 ) {
-    Effet(etat) { focus.requestFocus() }
+    // À l'ouverture seulement : un guide qui finit de charger ne reprend pas la sélection à un panneau ouvert.
+    Effet(Unit) { focus.requestFocus() }
     val annonce = etat.annonce()
     Column(
         modifier =

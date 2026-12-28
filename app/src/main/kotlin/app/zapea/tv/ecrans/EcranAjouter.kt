@@ -1,9 +1,37 @@
 package app.zapea.tv.ecrans
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.R
+
+/**
+ * Tant qu'un verrou existe, ajouter une liste demande le code : le même fichier ajouté une seconde fois
+ * arriverait sans aucun verrou.
+ */
+@Composable
+internal fun AvecCode(
+    services: Services,
+    permis: Boolean,
+    permettre: () -> Unit,
+    retour: () -> Unit,
+    contenu: @Composable () -> Unit,
+) {
+    var verrous by remember { mutableStateOf<Boolean?>(null) }
+    Effet(Unit) { verrous = services.donnees.nombreVerrous() > 0 }
+    if (permis || verrous == false) {
+        contenu()
+    } else if (verrous == true) {
+        val selection = rememberSelection("code-1")
+        Page(stringResource(R.string.ajouter_liste), selection) {
+            DemanderCode(services.parental, retour) { permettre() }
+        }
+    }
+}
 
 @Composable
 fun EcranAjouter(

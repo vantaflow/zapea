@@ -1,20 +1,22 @@
 package app.zapea.tv.lecture
 
+import android.database.SQLException
 import android.view.SurfaceView
-import app.zapea.coeur.essai.Constat
-import app.zapea.coeur.essai.Panne
-import app.zapea.coeur.essai.Piste
-import app.zapea.coeur.essai.TypePiste
 import app.zapea.coeur.guide.Fiche
 import app.zapea.coeur.lecture.CauseArret
+import app.zapea.coeur.lecture.Constat
 import app.zapea.coeur.lecture.Disponible
 import app.zapea.coeur.lecture.Essais
 import app.zapea.coeur.lecture.FORMES_RELECTURE
 import app.zapea.coeur.lecture.FormatImage
+import app.zapea.coeur.lecture.Panne
+import app.zapea.coeur.lecture.Piste
 import app.zapea.coeur.lecture.Revue
 import app.zapea.coeur.lecture.Rythme
+import app.zapea.coeur.lecture.TypePiste
 import app.zapea.coeur.lecture.Vue
 import app.zapea.coeur.lecture.Vues
+import app.zapea.coeur.lecture.borner
 import app.zapea.coeur.lecture.causeArret
 import app.zapea.coeur.lecture.disponible
 import app.zapea.coeur.lecture.finDemandee
@@ -27,6 +29,8 @@ import app.zapea.tv.donnees.Accord
 import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.Passage
+import app.zapea.tv.donnees.REPRISE
+import app.zapea.tv.donnees.VUES
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,8 +52,7 @@ import kotlinx.coroutines.withContext
 
 private const val PAUSE_MS = 200L
 private const val SAUT_MS = 500L
-private const val VUES = "vues"
-const val REPRISE = "reprise"
+private const val XTREAM = "xtream"
 const val NON = "non"
 
 /** Chaîne regardée et endroit où l'on zappe : favoris, groupe, ou toute la liste si [groupe] est nul. */
@@ -59,6 +62,8 @@ data class Regard(
     val favoris: Boolean = false,
     /** Programme revu ; nul pour le direct. */
     val revue: Revue? = null,
+    /** Trouvée verrouillée : son groupe n'est connu qu'une fois le code donné. */
+    val aSituer: Boolean = false,
 ) {
     fun enVue() = Vue(chaine.liste, groupe, chaine.trace, favoris)
 }
@@ -130,6 +135,9 @@ class Zappeur(
     private var suspendu = false
     private val pause = MutableStateFlow(false)
 
+    /** En pause avant une réouverture : à remettre dès la première image. */
+    private var aFiger = false
+
     /** Heure visée par des appuis pas encore appliqués. */
     private var visee: Long? = null
     private var saut: Job? = null
@@ -149,6 +157,15 @@ class Zappeur(
     ) = regarder(Regard(chaine, groupe, favoris))
 
     fun regarder(regard: Regard) = demander { regard }
+
+    /** La chaîne à l'écran vient d'être choisie ailleurs : le zapping suit ce nouvel endroit, sans rien couper. */
+    fun situer(regard: Regard) {
+        val courante = vision.value ?: return
+        val ici = courante.regard.copy(groupe = regard.groupe, favoris = regard.favoris)
+        if (ici == courante.regard) return
+        vision.value = courante.copy(regard = ici)
+        if (courante.etat is EtatLecture.Image) retenir(ici)
+    }
 
     fun zapper(suivante: Boolean) =
         demander { courant ->
@@ -208,6 +225,12 @@ class Zappeur(
         vision.value?.let { viser(it.regard) }
     }
 
+    /** Un verrou retiré : la chaîne reprend où elle en était. */
+    fun relancer() {
+        garderPlace()
+        reessayer()
+    }
+
     fun basculerPause() {
         val courante = vision.value ?: return
         if (courante.regard.revue == null || courante.etat !is EtatLecture.Image) return
@@ -226,7 +249,7 @@ class Zappeur(
     fun sauter(ecartMs: Long) {
         val revue = vision.value?.regard?.revue ?: return
         val heure = heureRevue() ?: return
-        visee = revue.vers(heure + ecartMs, horloge()).depuis
+        visee = revue.borner(heure + ecartMs, horloge())
         saut?.cancel()
         saut =
             portee.launch(Dispatchers.Main.immediate) {
@@ -241,14 +264,16 @@ class Zappeur(
         visee = null
         val regard = vision.value?.regard ?: return
         val revue = regard.revue ?: return
-        val voulue = revue.vers(heure, horloge())
-        val position = voulue.depuis - revue.depuis
+        // Dans le flux, à la seconde ; le fournisseur, lui, ne connaît que les minutes.
+        val position = revue.borner(heure, horloge()) - revue.depuis
         if (position >= 0 && lecteur.allerA(position)) return
-        viser(regard.copy(revue = voulue))
+        aFiger = pause.value
+        viser(regard.copy(revue = revue.vers(heure, horloge())))
     }
 
     fun direct() {
         val regard = vision.value?.regard ?: return
+        aFiger = false
         viser(regard.copy(revue = null))
     }
 
@@ -257,6 +282,7 @@ class Zappeur(
         val courante = vision.value ?: return
         val revue = courante.regard.revue ?: return
         val heure = heureRevue() ?: return
+        aFiger = pause.value
         vision.value = courante.copy(regard = courante.regard.copy(revue = revue.vers(heure, horloge())))
     }
 
@@ -271,6 +297,7 @@ class Zappeur(
     /** Un verrou vient d'être posé : la chaîne à l'écran redemande le code. */
     fun verifier() {
         permis = null
+        garderPlace()
         val regard = vision.value?.regard ?: return
         viser(regard.copy(chaine = regard.chaine.copy(verrouillee = true)))
     }
@@ -349,6 +376,7 @@ class Zappeur(
         if (!meme) {
             choix.clear()
             permis = null
+            aFiger = false
         }
         // Sans le code, le vrai nom ne reste pas non plus à l'écran.
         val cachee = regard.chaine.verrouillee && permis == null
@@ -372,6 +400,7 @@ class Zappeur(
     private suspend fun suivre(depart: Regard) {
         var demande = depart
         var essais = Essais()
+        var ecritures = 1
         while (true) {
             if (attendreReseau()) essais = Essais()
             val arret = ouvrir(demande) ?: return
@@ -380,6 +409,9 @@ class Zappeur(
             // Coupée pendant une pause : rien ne sert de rouvrir avant la reprise.
             pause.first { !it }
             if (!enLigne.value) continue
+            // Une page à la place d'une vidéo : l'autre écriture de l'adresse marche peut-être, une seule fois.
+            val autre = demande.revue != null && arret.panne == Panne.FORMAT && !arret.commencee
+            if (autre && demande.chaine.relecture == XTREAM && ecritures++ < FORMES_RELECTURE) continue
             val suite = essais.suivant(arret.panne, arret.commencee, rythme)
             if (suite == null) {
                 arreter(arret.panne)
@@ -448,7 +480,8 @@ class Zappeur(
         }
         val libre = !chaine.verrouillee || accord != null
         val revue = demande.revue?.let { if (libre) completer(it, chaine, accord) else it.copy(titre = null) }
-        val regard = demande.copy(chaine = chaine, revue = revue)
+        val situee = if (demande.aSituer && libre) demande.copy(groupe = chaine.groupe, aSituer = false) else demande
+        val regard = situee.copy(chaine = chaine, revue = revue)
         val format = donnees.formatImage(chaine.id)
         vision.value = vision.value?.copy(regard = regard, format = format)
         val refus = revue?.takeIf { libre }?.let { refusDe(it, chaine) }
@@ -484,7 +517,7 @@ class Zappeur(
         revue: Revue,
         chaine: Chaine,
     ): CauseArret? =
-        when (disponible(chaine.relecture, chaine.relectureJours, revue.debut, revue.fin, horloge())) {
+        when (disponible(chaine.relecture, chaine.relectureJours, revue.depuis, revue.fin, horloge())) {
             Disponible.OUI -> null
             Disponible.PAS_FINI -> CauseArret.PAS_FINI
             Disponible.TROP_ANCIEN -> CauseArret.TROP_ANCIEN
@@ -515,6 +548,8 @@ class Zappeur(
                 if (constat.commencee && !commencee) {
                     commencee = true
                     retenir(regard)
+                    if (aFiger) basculerPause()
+                    aFiger = false
                 }
                 restaurer.removeAll(restaurer.filter { restaurerChoix(it, constat.pistes) }.toSet())
             }
@@ -557,7 +592,11 @@ class Zappeur(
         portee.launch(Dispatchers.Main.immediate) {
             val nouvelles = vues().voir(regard.enVue())
             vues = nouvelles
-            donnees.regler(VUES, nouvelles.enTexte())
+            try {
+                donnees.regler(VUES, nouvelles.enTexte())
+            } catch (_: SQLException) {
+                // Mémoire pleine : la chaîne se regarde quand même.
+            }
         }
     }
 

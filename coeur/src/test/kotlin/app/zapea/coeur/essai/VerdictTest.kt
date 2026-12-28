@@ -1,8 +1,12 @@
 package app.zapea.coeur.essai
 
-import app.zapea.coeur.essai.TypePiste.IMAGE
-import app.zapea.coeur.essai.TypePiste.SON
-import app.zapea.coeur.essai.TypePiste.TEXTE
+import app.zapea.coeur.lecture.Constat
+import app.zapea.coeur.lecture.Panne
+import app.zapea.coeur.lecture.Piste
+import app.zapea.coeur.lecture.TypePiste
+import app.zapea.coeur.lecture.TypePiste.IMAGE
+import app.zapea.coeur.lecture.TypePiste.SON
+import app.zapea.coeur.lecture.TypePiste.TEXTE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

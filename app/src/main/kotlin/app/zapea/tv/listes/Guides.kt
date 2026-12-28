@@ -8,6 +8,7 @@ import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.EchecLecture
 import app.zapea.coeur.listes.estEchue
 import app.zapea.tv.donnees.CoffreIndisponible
+import app.zapea.tv.donnees.DELAI_GUIDE_MS
 import app.zapea.tv.donnees.Donnees
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -26,8 +27,8 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
-private const val DELAI_GUIDE_MS = 24 * 3_600_000L
 private const val PLACE_MAX = 150_000_000L
 private const val PART_DU_LIBRE = 3
 private const val DEBIT_PENDANT_VIDEO = 1_000_000L
@@ -65,6 +66,7 @@ class Guides(
     private val lus = MutableStateFlow(emptyMap<Long, Int>())
     private val video = MutableStateFlow(Occupation.LIBRE)
     private val unSeulRattrapage = Mutex()
+    private val arrets = AtomicInteger()
     private val unSeulChargement = Mutex()
 
     /** Nombre de programmes gardés jusqu'ici, pour chaque guide en cours de chargement. */
@@ -114,11 +116,24 @@ class Guides(
     }
 
     /** La liste va être supprimée, désactivée ou changer de compte : ses connexions s'arrêtent d'abord. */
-    suspend fun annulerListe(liste: Long) = donnees.guides.deListe(liste).forEach { annuler(it) }
+    suspend fun annulerListe(liste: Long) {
+        // Le rattrapage passerait sinon au guide suivant de la même liste. Le prochain changement le relance.
+        arrets.incrementAndGet()
+        donnees.guides.deListe(liste).forEach { annuler(it) }
+    }
 
+    /** Arrête aussi le rattrapage en cours. */
     suspend fun arreterTout() {
+        arrets.incrementAndGet()
         interrompus.clear()
         travaux.keys.toList().forEach { annuler(it) }
+    }
+
+    /** La liste a changé d'adresse ou d'identifiants : son guide est repris sans attendre. */
+    suspend fun reprendre(liste: Long) {
+        annulerListe(liste)
+        donnees.guides.perimer(liste)
+        portee.launch { rattraper() }
     }
 
     /** Nul si l'appareil n'a pas pu garder l'adresse. */
@@ -137,20 +152,24 @@ class Guides(
     }
 
     /** Charge, un par un, les guides de plus de 24 heures. Une chaîne qui s'ouvre passe d'abord. */
-    suspend fun rattraper() =
+    suspend fun rattraper(lie: Boolean = false) =
         unSeulRattrapage.withLock {
+            val depart = arrets.get()
             // Sans les chaînes, un guide paraîtrait vide et ne serait repris que le lendemain.
             val vides = donnees.listes().filter { it.prete && it.active && it.historique.importee == null }
             val attendues = vides.map { it.id }.toSet()
             val uneArrive = vides.any { !it.aRessaisir && it.historique.echec == null }
-            donnees.guides
-                .suivis()
-                .filter { if (it.liste == null) !uneArrive else it.liste !in attendues }
-                .filter { estEchue(horloge(), it.historique, DELAI_GUIDE_MS) }
-                .forEach {
-                    video.first { v -> v == Occupation.LIBRE || v == Occupation.IMAGE }
-                    lancer(it.id).join()
-                }
+            val echus =
+                donnees.guides
+                    .suivis()
+                    .filter { if (it.liste == null) !uneArrive else it.liste !in attendues }
+                    .filter { estEchue(horloge(), it.historique, DELAI_GUIDE_MS) }
+            for (guide in echus) {
+                video.first { v -> v == Occupation.LIBRE || v == Occupation.IMAGE }
+                if (arrets.get() != depart) break
+                val demande = travaux[guide.id]?.isActive == true
+                lancer(guide.id).attendre(lie && !demande)
+            }
         }
 
     private suspend fun charger(
@@ -163,7 +182,9 @@ class Guides(
             bilan("Guide") {
                 val source = donnees.guides.source(guide) ?: throw EchecLecture(CauseEchec.A_RESSAISIR)
                 val connues = connues(source.liste)
-                val place = minOf(PLACE_MAX - donnees.guides.octetsDesAutres(guide), libre() / PART_DU_LIBRE)
+                // Une part égale pour chacun : le premier chargé prendrait sinon la place de tous les autres.
+                val nombre = maxOf(1, donnees.guides.suivis().size)
+                val place = minOf(PLACE_MAX / nombre, libre() / PART_DU_LIBRE)
                 telechargement.lire(source.adresse, source.origine) { recu ->
                     val lecteur = LecteurXmltv(FluxPoli(recu.flux), connues)
                     val gardes =

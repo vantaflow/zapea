@@ -7,7 +7,9 @@ import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.donnees.Accord
 import app.zapea.tv.donnees.CoffreIndisponible
+import app.zapea.tv.donnees.DELAI_LISTES
 import app.zapea.tv.donnees.Donnees
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -18,8 +20,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
-private const val DELAI = "delai_listes"
 private const val DELAI_DEPART = 24
 private val DELAIS_HEURES = listOf(6, 12, 24, 72)
 
@@ -36,6 +38,7 @@ class MisesAJour(
     /** Listes dont les identifiants changent : le rattrapage ne doit pas les relancer avec les anciens. */
     private val enRessaisie = ConcurrentHashMap.newKeySet<Long>()
 
+    private val arrets = AtomicInteger()
     private val lues = MutableStateFlow(emptyMap<Long, Int>())
 
     /** Nombre de chaînes déjà lues, pour chaque liste en cours de mise à jour. */
@@ -45,12 +48,15 @@ class MisesAJour(
     fun lancer(
         liste: Long,
         fichier: (() -> InputStream)? = null,
+        nouvelAcces: Boolean = false,
     ): Job {
         travaux[liste]?.takeIf { it.isActive }?.let { return it }
         lues.update { it + (liste to 0) }
         val travail =
             portee.launch(start = CoroutineStart.LAZY) {
-                importateur.importer(liste, fichier) { n -> lues.update { it + (liste to n) } }
+                val bilan = importateur.importer(liste, fichier) { n -> lues.update { it + (liste to n) } }
+                // L'adresse du guide vient de changer avec la liste : un essai fait avec l'ancienne ne compte pas.
+                if (nouvelAcces && bilan is Bilan.Reussi) guides?.reprendre(liste)
             }
         travaux[liste] = travail
         travail.invokeOnCompletion {
@@ -64,7 +70,23 @@ class MisesAJour(
         travaux[liste]?.cancelAndJoin()
     }
 
-    suspend fun arreterTout() = travaux.keys.toList().forEach { annuler(it) }
+    /** Arrête aussi le rattrapage en cours, qui lancerait sinon la liste suivante. */
+    suspend fun arreterTout() {
+        arrets.incrementAndGet()
+        travaux.keys.toList().forEach { annuler(it) }
+    }
+
+    /** Désactivée, une liste ne garde aucune connexion ouverte. */
+    suspend fun activer(
+        liste: Long,
+        active: Boolean,
+    ) {
+        if (!active) {
+            annuler(liste)
+            guides?.annulerListe(liste)
+        }
+        donnees.activer(liste, active)
+    }
 
     /** Nouveaux identifiants, puis mise à jour tout de suite. Faux si l'appareil n'a pas pu les garder. */
     suspend fun ressaisir(
@@ -77,8 +99,7 @@ class MisesAJour(
             annuler(liste)
             guides?.annulerListe(liste)
             donnees.remplacerAcces(liste, acces)
-            donnees.guides.perimer(liste)
-            lancer(liste, fichier)
+            lancer(liste, fichier, nouvelAcces = true)
             return true
         } catch (_: CoffreIndisponible) {
             return false
@@ -101,25 +122,41 @@ class MisesAJour(
         return true
     }
 
-    /** Met à jour, une par une, les listes dont le délai est écoulé. */
-    suspend fun rattraper() {
+    /** Met à jour, une par une, les listes échues. [lie] : l'annuler arrête aussi ce qu'il a lancé. */
+    suspend fun rattraper(lie: Boolean = false) {
+        val depart = arrets.get()
         val delai = delaiHeures() * HEURE_MS
-        donnees
-            .listes()
-            .filter { it.active && it.prete && !it.aRessaisir && it.type != TypeListe.FICHIER }
-            .filter { estEchue(horloge(), it.historique, delai) }
-            .forEach { if (it.id !in enRessaisie) lancer(it.id).join() }
+        val echues =
+            donnees
+                .listes()
+                .filter { it.active && it.prete && !it.aRessaisir && it.type != TypeListe.FICHIER }
+                .filter { estEchue(horloge(), it.historique, delai) }
+        for (liste in echues) {
+            if (arrets.get() != depart) return
+            if (liste.id in enRessaisie) continue
+            val demandee = travaux[liste.id]?.isActive == true
+            lancer(liste.id).attendre(lie && !demandee)
+        }
     }
 
     suspend fun delaiHeures(): Int {
-        val choisi = donnees.reglage(DELAI)?.toIntOrNull()
+        val choisi = donnees.reglage(DELAI_LISTES)?.toIntOrNull()
         return DELAIS_HEURES.firstOrNull { it == choisi } ?: DELAI_DEPART
     }
 
     /** Passe au délai suivant et le rend. */
     suspend fun changerDelai(): Int {
         val suivant = DELAIS_HEURES[(DELAIS_HEURES.indexOf(delaiHeures()) + 1) % DELAIS_HEURES.size]
-        donnees.regler(DELAI, suivant.toString())
+        donnees.regler(DELAI_LISTES, suivant.toString())
         return suivant
     }
 }
+
+/** Attend la fin. [lie] : une annulation de l'attente annule aussi ce travail. */
+internal suspend fun Job.attendre(lie: Boolean) =
+    try {
+        join()
+    } catch (e: CancellationException) {
+        if (lie) cancel()
+        throw e
+    }

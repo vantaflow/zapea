@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import app.zapea.coeur.sauvegarde.CauseSauvegarde
 import app.zapea.coeur.sauvegarde.MOT_DE_PASSE_MIN
+import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.R
 import app.zapea.tv.donnees.Accord
 import app.zapea.tv.donnees.Contenu
@@ -64,6 +65,11 @@ private sealed interface EtapeSauvegarde {
         val parTelephone: Boolean,
         val source: Uri? = null,
         val message: Int? = null,
+    ) : EtapeSauvegarde
+
+    /** Le fichier choisi contient déjà quelque chose : l'écriture commence par le vider. */
+    class Ecraser(
+        val adresse: Uri,
     ) : EtapeSauvegarde
 
     data object EnCours : EtapeSauvegarde
@@ -164,9 +170,10 @@ fun EcranSauvegarde(
         }
     }
 
-    suspend fun sauverDans(adresse: Uri) {
-        // Un document déjà rempli appartient à l'utilisateur : un échec ne l'efface pas.
-        val neuf = withContext(Dispatchers.IO) { estVide(contexte, adresse) }
+    suspend fun sauverDans(
+        adresse: Uri,
+        neuf: Boolean,
+    ) {
         var reussi = false
         try {
             val raison =
@@ -177,21 +184,28 @@ fun EcranSauvegarde(
                     relire = { ouvrirFichier(contexte, adresse) },
                 ) { chaines = it }
             reussi = raison == null
-            quitter(raison?.let(::texteRefus) ?: R.string.sauvegarde_faite)
+            quitter(raison?.let(::texteRefus) ?: texteReussite(services))
         } finally {
+            // Un document qui existait appartient à l'utilisateur : il n'est jamais effacé.
             if (neuf && !reussi) withContext(Dispatchers.IO + NonCancellable) { effacerFichier(contexte, adresse) }
         }
     }
 
+    val ecrireDans: (Uri, Boolean) -> Unit = { adresse, neuf ->
+        chaines = 0
+        etape = EtapeSauvegarde.EnCours
+        travail = portee.launch { sauverDans(adresse, neuf) }
+    }
     val creer =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(TYPE)) { adresse ->
             selecteurOuvert = false
             if (adresse == null) {
                 etape = EtapeSauvegarde.Voie(Sens.SAUVER, R.string.sauvegarde_sans_fichier)
             } else {
-                chaines = 0
-                etape = EtapeSauvegarde.EnCours
-                travail = portee.launch { sauverDans(adresse) }
+                portee.launch {
+                    val neuf = withContext(Dispatchers.IO) { estVide(contexte, adresse) }
+                    if (neuf) ecrireDans(adresse, true) else etape = EtapeSauvegarde.Ecraser(adresse)
+                }
             }
         }
     val choisir =
@@ -266,6 +280,8 @@ fun EcranSauvegarde(
                 )
             is EtapeSauvegarde.MotDePasse ->
                 SaisieMotDePasse(ici, mot, { mot = it }, { quitter(null) }) { valider(ici) }
+            is EtapeSauvegarde.Ecraser ->
+                Ecraser({ quitter(null) }, autre = { versSelecteur(Sens.SAUVER) }) { ecrireDans(ici.adresse, false) }
             EtapeSauvegarde.EnCours -> EnCours(chaines) { quitter(null) }
             EtapeSauvegarde.Bascule -> Bascule()
             is EtapeSauvegarde.ParTelephone ->
@@ -301,10 +317,17 @@ private fun EtapeSauvegarde.prepareUneSauvegarde(): Boolean =
     when (this) {
         is EtapeSauvegarde.Voie -> sens == Sens.SAUVER
         is EtapeSauvegarde.MotDePasse -> sens == Sens.SAUVER
+        is EtapeSauvegarde.Ecraser -> true
         else -> false
     }
 
 private fun nomPropose() = "zapea-${SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())}.zapea"
+
+/** Les chaînes d'un fichier que cette télé ne sait plus lire n'ont pas pu partir : le dire. */
+private suspend fun texteReussite(services: Services): Int {
+    val perdues = services.donnees.listes().any { it.prete && it.aRessaisir && it.type == TypeListe.FICHIER }
+    return if (perdues) R.string.sauvegarde_incomplete else R.string.sauvegarde_faite
+}
 
 private fun texteRefus(raison: CauseSauvegarde): Int =
     when (raison) {
@@ -400,6 +423,21 @@ private fun SaisieMotDePasse(
             if (message == null) valider()
         }
         if (deuxFois) Texte(stringResource(R.string.sauvegarde_avis), Modifier.testTag("avis"))
+    }
+}
+
+/** Aucun appareil ne permet d'écrire à côté puis d'échanger : le risque se dit avant. */
+@Composable
+private fun Ecraser(
+    retour: () -> Unit,
+    autre: () -> Unit,
+    ecraser: () -> Unit,
+) {
+    val selection = rememberSelection("autre-fichier")
+    Page(stringResource(R.string.sauvegarde), selection, retour) {
+        Texte(stringResource(R.string.sauvegarde_existe), Modifier.testTag("existe"), taille = 22)
+        Bouton(stringResource(R.string.sauvegarde_autre_nom), selection.de("autre-fichier"), action = autre)
+        Bouton(stringResource(R.string.sauvegarde_ecraser), selection.de("ecraser"), action = ecraser)
     }
 }
 

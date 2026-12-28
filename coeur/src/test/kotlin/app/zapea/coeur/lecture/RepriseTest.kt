@@ -1,9 +1,5 @@
 package app.zapea.coeur.lecture
 
-import app.zapea.coeur.essai.Constat
-import app.zapea.coeur.essai.Panne
-import app.zapea.coeur.essai.Piste
-import app.zapea.coeur.essai.TypePiste
 import app.zapea.coeur.listes.EtatCompte
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

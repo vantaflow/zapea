@@ -312,4 +312,9 @@
     <string name="compris_restaurer">I understand, restore a backup</string>
     <string name="video_nom">Video. OK shows the controls</string>
     <string name="sauvegarde_bascule">Replacing…</string>
+    <string name="ecriture_refusee">This TV’s storage is full: the change was not saved. Delete a list or free up space.</string>
+    <string name="sauvegarde_existe">This file already contains something. If the backup is interrupted, its content will be lost.</string>
+    <string name="sauvegarde_autre_nom">Choose another file</string>
+    <string name="sauvegarde_ecraser">Replace this file</string>
+    <string name="sauvegarde_incomplete">Backup complete, but without the channels of a file list this TV can no longer read. Add that file again, then start over.</string>
 </resources>

@@ -48,10 +48,13 @@ import java.util.Date
 
 /** Enchaîne les essais, puis montre tous les résultats sur un seul écran, facile à photographier. */
 @Composable
-fun EcranFormats(quitter: () -> Unit) {
+fun EcranFormats(
+    noter: (String, Throwable?) -> Unit,
+    quitter: () -> Unit,
+) {
     val contexte = LocalContext.current
     val serveurs = remember { ServeursEssai(contexte) }
-    val lecteur = remember { LecteurMedia3(contexte) }
+    val lecteur = remember { LecteurMedia3(contexte, noter) }
     val aFaire = remember { mutableStateListOf(*Essai.entries.toTypedArray()) }
     val resultats = remember { mutableStateMapOf<Essai, Jugement>() }
     DisposableEffect(Unit) {

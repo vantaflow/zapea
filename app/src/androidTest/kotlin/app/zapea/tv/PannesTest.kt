@@ -12,6 +12,7 @@ import app.zapea.tv.lecture.LecteurMedia3
 import app.zapea.tv.listes.Bilan
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -128,4 +129,18 @@ class PannesTest : EssaiEcrans() {
     @Test
     fun leCompteActifEstSimplementRefuse() =
         xtream("\"auth\":1,\"active_cons\":0,\"max_connections\":2", R.string.arret_refus)
+
+    @Test
+    fun uneListeHlsSansExtensionEstReconnue() {
+        val morceau = contexte.assets.open("essais/h264.ts").use { it.readBytes() }
+        repondre("/morceau") { ReponseEssai(corps = morceau.inputStream(), longueur = morceau.size.toLong()) }
+        val liste = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:20\n#EXTINF:20,\n/morceau\n#EXT-X-ENDLIST\n"
+        repondre("/index.m3u8") { texte(liste) }
+        repondre("/chaine") { ReponseEssai("302 Found", vers = "/index.m3u8") }
+        reponses["/liste"] = { texte("#EXTM3U\n#EXTINF:-1,Une\n$base/chaine\n") }
+        commencer(Acces.M3u("$base/liste"))
+        regle.waitUntil(40_000) { "/morceau" in demandes }
+        regle.waitUntil(40_000) { !regle.onAllNodesPresent("message-lecture") }
+        assertFalse(regle.onAllNodesPresent("reessayer"))
+    }
 }

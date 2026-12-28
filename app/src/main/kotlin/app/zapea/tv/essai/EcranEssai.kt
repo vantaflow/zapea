@@ -30,12 +30,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.zapea.tv.BuildConfig
 import app.zapea.tv.R
-import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.ecrans.Bouton
 import app.zapea.tv.ecrans.Boutons
 import app.zapea.tv.ecrans.Effet
 import app.zapea.tv.ecrans.Fond
+import app.zapea.tv.ecrans.Services
 import app.zapea.tv.ecrans.Texte
+import app.zapea.tv.ecrans.rememberPortee
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 const val NOMBRE_LIGNES = 30
 
@@ -45,7 +49,7 @@ private enum class Ecran { ACCUEIL, FORMATS, GUIDE, CHAINES, ZAPPING }
 @Composable
 fun EcranEssai(
     temoin: String,
-    donnees: Donnees,
+    services: Services,
     quitter: () -> Unit,
 ) {
     var ouvert by rememberSaveable { mutableStateOf(Ecran.ACCUEIL) }
@@ -55,10 +59,10 @@ fun EcranEssai(
             BackHandler(onBack = quitter)
             Accueil(temoin, ouvrir = { ouvert = it })
         }
-        Ecran.FORMATS -> EcranFormats(accueil)
+        Ecran.FORMATS -> EcranFormats(services.noter, accueil)
         Ecran.GUIDE -> EcranGuideEssai(accueil)
-        Ecran.CHAINES -> EcranEssaiChaines(donnees, accueil)
-        Ecran.ZAPPING -> EcranEssaiZapping(accueil)
+        Ecran.CHAINES -> EcranEssaiChaines(services, accueil)
+        Ecran.ZAPPING -> EcranEssaiZapping(services.noter, accueil)
     }
 }
 
@@ -103,14 +107,15 @@ private fun BoutonsFichier(
     ouvrir: (Ecran) -> Unit,
 ) {
     val contexte = LocalContext.current
+    val portee = rememberPortee()
     var message by remember { mutableStateOf<Message?>(null) }
     val choisirFichier =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-            message = messageFichier(lireFichier(contexte, it))
+            portee.launch { message = withContext(Dispatchers.IO) { messageFichier(lireFichier(contexte, it)) } }
         }
     val creer =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) {
-            message = messageFichier(ecrireFichier(contexte, it))
+            portee.launch { message = withContext(Dispatchers.IO) { messageFichier(ecrireFichier(contexte, it)) } }
         }
 
     fun <T> lancer(

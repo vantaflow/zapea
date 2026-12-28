@@ -1,6 +1,5 @@
 package app.zapea.coeur.lecture
 
-import app.zapea.coeur.essai.Piste
 import app.zapea.coeur.listes.Genre
 
 /** Place de l'image dans l'écran. [genre] : marque qui retient ce choix pour une chaîne. */

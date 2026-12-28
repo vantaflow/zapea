@@ -12,8 +12,6 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 
-const val LANGUE = "langue"
-
 /** [code] nul : la langue de la télé. */
 enum class Langue(
     val code: String?,

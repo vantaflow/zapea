@@ -9,8 +9,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import app.zapea.coeur.essai.Constat
-import app.zapea.coeur.essai.Panne
+import app.zapea.coeur.lecture.Constat
+import app.zapea.coeur.lecture.Panne
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -179,5 +179,42 @@ class EcranChainesTest : EssaiTele() {
         regle.waitUntil(20_000) { lecteur.ouvertes.size == 2 }
         regle.waitForIdle()
         regle.onNodeWithTag("message-lecture").assertDoesNotExist()
+    }
+
+    @Test
+    fun uneMemoirePleineSeDitSansFermerLApplication() {
+        ajouter("Ma liste", "A/Info/1", "B/Info/2")
+        commencer()
+        regle.attendre("chaines")
+        refuserLesEcritures("reglage")
+        refuserLesFavoris()
+        // La chaîne se regarde, même si elle ne peut pas être retenue comme dernière vue.
+        regle.attendre("chaine-choisi").performClick()
+        attendreOuverte("a:A")
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        attendreOuverte("a:B")
+        commander("options")
+        regle.attendre("action-favori").performClick()
+        regle.attendre("ecriture-refusee")
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        attendreOuverte("a:A")
+    }
+
+    private fun refuserLesFavoris() =
+        executer("CREATE TRIGGER favoris BEFORE INSERT ON marque BEGIN SELECT RAISE(ABORT, 'plein'); END")
+
+    @Test
+    fun laVideoReprendSiAndroidAFermeLApplication() {
+        ajouter("Ma liste", "A/Info/1", "B/Info/2")
+        commencer()
+        regle.attendre("chaine-choisi").performClick()
+        attendreOuverte("a:A")
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        attendreOuverte("a:B")
+        regle.waitUntil(20_000) { runBlocking { donnees.reglage("vues") }?.contains("m:|B") == true }
+        regle.runOnUiThread { lecteur.ouvertes.clear() }
+        revenirApresFermetureParAndroid()
+        attendreOuverte("a:B")
+        regle.attendre("video")
     }
 }

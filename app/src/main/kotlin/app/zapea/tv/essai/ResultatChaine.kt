@@ -2,8 +2,8 @@ package app.zapea.tv.essai
 
 import android.view.SurfaceView
 import app.zapea.coeur.essai.Jugement
-import app.zapea.coeur.essai.Piste
 import app.zapea.coeur.essai.juger
+import app.zapea.coeur.lecture.Piste
 import app.zapea.tv.lecture.Lecteur
 
 /** Formats d'une chaîne et leur verdict. Volontairement sans nom ni adresse. */

@@ -5,9 +5,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.essai.Cause
 import app.zapea.coeur.essai.Jugement
-import app.zapea.coeur.essai.Panne
-import app.zapea.coeur.essai.TypePiste
 import app.zapea.coeur.essai.Verdict
+import app.zapea.coeur.lecture.Panne
+import app.zapea.coeur.lecture.TypePiste
 import app.zapea.tv.essai.Essai
 import app.zapea.tv.essai.ServeursEssai
 import app.zapea.tv.essai.essayer
@@ -50,7 +50,7 @@ class LectureTest {
     }
 
     private fun juge(essai: Essai): Jugement {
-        val lecteur = LecteurMedia3(activite)
+        val lecteur = LecteurMedia3(activite, { _, _ -> })
         val jugement = runBlocking(Dispatchers.Main) { essayer(essai, serveurs, lecteur, surface) { true } }
         if (jugement.verdict != Verdict.LU) throw AssertionError("$essai : $jugement, ${lecteur.constat()}")
         return jugement
@@ -73,7 +73,7 @@ class LectureTest {
             val adresse = serveurs.adresses(essai).single()
             val constat =
                 runBlocking(Dispatchers.Main) {
-                    observer(LecteurMedia3(activite), surface, adresse, essai.attendu) { true }
+                    observer(LecteurMedia3(activite, { _, _ -> }), surface, adresse, essai.attendu) { true }
                 }
             assertTrue("$essai : $constat", constat.pistes.any { it.type == TypePiste.SON })
         }
@@ -91,7 +91,7 @@ class LectureTest {
             val constat =
                 runBlocking(Dispatchers.Main) {
                     val adresse = "https://localhost:${serveur.port}/essais/aac.ts"
-                    observer(LecteurMedia3(activite), surface, adresse, Essai.AAC.attendu) { true }
+                    observer(LecteurMedia3(activite, { _, _ -> }), surface, adresse, Essai.AAC.attendu) { true }
                 }
             assertEquals(nom, Panne.CERTIFICAT, constat.panne)
             assertEquals(nom, 0, serveur.demandes)
@@ -103,7 +103,7 @@ class LectureTest {
     fun uneFabriqueDeDecodeursAjouteeEstUtilisee() {
         var utilisee = false
         val lecteur =
-            LecteurMedia3(activite) { gestion, video, audio, texte, donnees ->
+            LecteurMedia3(activite, { _, _ -> }) { gestion, video, audio, texte, donnees ->
                 utilisee = true
                 decodeurs(activite).createRenderers(gestion, video, audio, texte, donnees)
             }
@@ -112,10 +112,16 @@ class LectureTest {
         assertEquals(Jugement(Verdict.LU), jugement)
     }
 
+    private fun essayer(adresses: List<String>) =
+        runBlocking(Dispatchers.Main) {
+            val lecteur = LecteurMedia3(activite, { _, _ -> })
+            essayerChaines(adresses, lecteur, surface)
+        }
+
     @Test
     fun uneAdresseDUnGenreInconnuEstJugeeSansArreterLApplication() {
         val adresses = listOf("rtsp://localhost:1/direct", "http://localhost:1/direct.mpd", "nimporte quoi")
-        val resultats = runBlocking(Dispatchers.Main) { essayerChaines(adresses, LecteurMedia3(activite), surface) }
+        val resultats = essayer(adresses)
         resultats.forEach { assertFalse(it.toString(), it.jugement.verdict == Verdict.LU) }
     }
 
@@ -124,8 +130,7 @@ class LectureTest {
         val code = "faux-code-${System.nanoTime()}"
         val bonne = serveurs.adresses(Essai.AAC).single() + "?username=quelquun&password=$code"
         val morte = "http://localhost:1/live/quelquun/$code/1.ts"
-        val resultats =
-            runBlocking(Dispatchers.Main) { essayerChaines(listOf(bonne, morte), LecteurMedia3(activite), surface) }
+        val resultats = essayer(listOf(bonne, morte))
 
         assertEquals(Jugement(Verdict.LU), resultats[0].jugement)
         assertEquals(Jugement(Verdict.PAS_DE_REPONSE, Cause.RESEAU), resultats[1].jugement)

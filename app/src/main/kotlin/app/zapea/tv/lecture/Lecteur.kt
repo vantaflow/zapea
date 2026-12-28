@@ -2,8 +2,8 @@ package app.zapea.tv.lecture
 
 import android.graphics.Bitmap
 import android.view.SurfaceView
-import app.zapea.coeur.essai.Constat
-import app.zapea.coeur.essai.TypePiste
+import app.zapea.coeur.lecture.Constat
+import app.zapea.coeur.lecture.TypePiste
 
 /** Texte, ou image déjà dessinée par la chaîne. Place et taille sont des parts de l'image, de 0 à 1. */
 class SousTitre(

@@ -1,9 +1,9 @@
 package app.zapea.tv
 
 import android.view.SurfaceView
-import app.zapea.coeur.essai.Constat
-import app.zapea.coeur.essai.Panne
-import app.zapea.coeur.essai.TypePiste
+import app.zapea.coeur.lecture.Constat
+import app.zapea.coeur.lecture.Panne
+import app.zapea.coeur.lecture.TypePiste
 import app.zapea.tv.lecture.Lecteur
 import app.zapea.tv.lecture.SousTitre
 

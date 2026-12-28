@@ -1,6 +1,5 @@
 package app.zapea.coeur.lecture
 
-import app.zapea.coeur.essai.Panne
 import app.zapea.coeur.listes.EtatCompte
 
 private const val REFUS_MAX = 1

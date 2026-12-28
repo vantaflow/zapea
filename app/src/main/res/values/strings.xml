@@ -313,4 +313,9 @@
     <string name="compris_restaurer">J’ai compris, restaurer une sauvegarde</string>
     <string name="video_nom">Vidéo. OK montre les commandes</string>
     <string name="sauvegarde_bascule">Remplacement en cours…</string>
+    <string name="ecriture_refusee">La mémoire de cette télé est pleine : le changement n’est pas gardé. Supprimez une liste ou libérez de la place.</string>
+    <string name="sauvegarde_existe">Ce fichier contient déjà quelque chose. Si la sauvegarde s’interrompt, son contenu sera perdu.</string>
+    <string name="sauvegarde_autre_nom">Choisir un autre fichier</string>
+    <string name="sauvegarde_ecraser">Remplacer ce fichier</string>
+    <string name="sauvegarde_incomplete">Sauvegarde terminée, mais sans les chaînes d’une liste par fichier que cette télé ne sait plus lire. Redonnez ce fichier, puis recommencez.</string>
 </resources>

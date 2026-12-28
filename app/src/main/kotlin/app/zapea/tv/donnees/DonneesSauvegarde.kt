@@ -24,12 +24,6 @@ private const val PAGE = 200
 /** Import visible d'une liste restaurée. */
 private const val PREMIERE = 1
 
-/** Réglages emportés. Un réglage inconnu d'une sauvegarde est ignoré. */
-private val EMPORTES = listOf("langue", "delai_listes", "reprise")
-
-/** Propre à chaque télé, et sans objet une fois les listes remplacées. */
-private const val DERNIERES_VUES = "vues"
-
 /** Ce qu'une sauvegarde contient, ou ce qu'une restauration remplacera. */
 data class Contenu(
     val listes: Int = 0,
@@ -170,7 +164,7 @@ class DonneesSauvegarde internal constructor(
                     listes = preparee.listes,
                     guides = guides,
                     reglages = reglages.map { LigneReglage(it.key, it.value) },
-                    oublies = EMPORTES + CODE_PARENTAL + DERNIERES_VUES,
+                    oublies = EMPORTES + CODE_PARENTAL + VUES,
                     permis = accord != null,
                     nouveauCode = nouveauCode != null,
                 )

@@ -41,7 +41,7 @@ interface RequetesSauvegarde {
 
     @Query(
         "SELECT m.genre, COUNT(*) AS nombre FROM marque m JOIN liste l ON l.id = m.liste " +
-            "WHERE l.generation > 0 GROUP BY m.genre",
+            "WHERE l.generation > 0 AND m.genre IN $CONNUS GROUP BY m.genre",
     )
     suspend fun compterMarques(): List<NombreMarques>
 

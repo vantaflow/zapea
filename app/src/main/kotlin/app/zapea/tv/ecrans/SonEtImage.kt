@@ -23,9 +23,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import app.zapea.coeur.essai.Piste
-import app.zapea.coeur.essai.TypePiste
 import app.zapea.coeur.lecture.FormatImage
+import app.zapea.coeur.lecture.Piste
+import app.zapea.coeur.lecture.TypePiste
 import app.zapea.coeur.lecture.cadre
 import app.zapea.tv.R
 import app.zapea.tv.lecture.SousTitre

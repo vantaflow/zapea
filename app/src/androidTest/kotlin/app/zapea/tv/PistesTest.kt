@@ -9,8 +9,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.zapea.coeur.essai.Constat
-import app.zapea.coeur.essai.TypePiste
+import app.zapea.coeur.lecture.Constat
+import app.zapea.coeur.lecture.TypePiste
 import app.zapea.coeur.secrets.Acces
 import app.zapea.tv.essai.ReponseEssai
 import app.zapea.tv.lecture.Lecteur
@@ -27,7 +27,7 @@ class PistesTest : EssaiEcrans() {
     private lateinit var vrai: LecteurMedia3
     private var demandes = 0
 
-    override fun vraiLecteur(contexte: Context): Lecteur = LecteurMedia3(contexte).also { vrai = it }
+    override fun vraiLecteur(contexte: Context): Lecteur = LecteurMedia3(contexte, journal::noter).also { vrai = it }
 
     private fun constat(): Constat {
         var lu = Constat()

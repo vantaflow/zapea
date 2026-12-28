@@ -2,12 +2,15 @@ package app.zapea.tv.ecrans
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -51,7 +54,8 @@ internal fun PanneauProgramme(
     val revoir = disponible == Disponible.OUI
     val selection = rememberSelection(if (revoir) "programme-revoir" else "programme-regarder")
     BackHandler(onBack = fermer)
-    Box(Modifier.background(Fond).padding(24.dp).testTag("programme")) {
+    val cadre = Modifier.background(Fond).padding(24.dp)
+    Box(cadre.testTag("programme").retenirLaSelection()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (vise.titre != null) Texte(vise.titre, taille = 22, lignes = 2)
             if (revoir) {
@@ -72,3 +76,11 @@ internal fun PanneauProgramme(
         }
     }
 }
+
+/** Les flèches ne sortent pas du panneau : elles agiraient sur l'écran caché derrière. */
+private fun Modifier.retenirLaSelection(): Modifier =
+    focusProperties {
+        onExit = { if (requestedFocusDirection in FLECHES) cancelFocusChange() }
+    }.focusGroup()
+
+private val FLECHES = setOf(FocusDirection.Up, FocusDirection.Down, FocusDirection.Left, FocusDirection.Right)

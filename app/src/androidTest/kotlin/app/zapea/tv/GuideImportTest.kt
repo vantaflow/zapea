@@ -114,6 +114,31 @@ class GuideImportTest : EssaiListes() {
         }
 
     @Test
+    fun deNouveauxIdentifiantsFontReprendreLeGuideALaNouvelleAdresse() =
+        runBlocking {
+            val une = liste("une", "A=a.fr")
+            servir("une", "a.fr", heures = 1)
+            val guides = guides()
+            guides.rattraper()
+            guides.demarrer()
+            var demandes = 0
+            // L'import dure plus que l'attente du guide : celui-ci repart d'abord avec l'ancienne adresse.
+            reponses["/neuve"] = {
+                Thread.sleep(1_500)
+                texte("#EXTM3U url-tvg=\"$base/neuve.xml\"\n#EXTINF:-1 tvg-id=\"a.fr\",A\nhttp://x.invalid/une/A\n")
+            }
+            reponses["/neuve.xml"] = {
+                demandes++
+                ReponseEssai(corps = FluxFabrique(guideXmltv(listOf("a.fr"), depart, 3)))
+            }
+            val misesAJour = MisesAJour(donnees, importateur, portee, guides)
+            assertTrue(misesAJour.ressaisir(une, Acces.M3u("$base/neuve")))
+            repeat(200) { if (titres(chaine(une)).size != 3) delay(50) }
+            assertEquals(3, titres(chaine(une)).size)
+            assertEquals(1, demandes)
+        }
+
+    @Test
     fun leGuideSeMetAJourToutesLesVingtQuatreHeures() =
         runBlocking {
             liste("une", "A=a.fr")
@@ -269,6 +294,27 @@ class GuideImportTest : EssaiListes() {
             verifierAucuneTrace(contexte, "plus.xml")
             guides.retirer(ajoute)
             assertTrue(titres(chaine(liste, 1)).isEmpty())
+        }
+
+    @Test
+    fun uneListeAjouteeApresUnGuideYTrouveAussiSesProgrammes() =
+        runBlocking {
+            liste("une", "A=a.fr")
+            servir("plus", "a.fr", "b.fr", heures = 2)
+            donnees.guides.ajouter("$base/plus.xml")
+            val guides = guides()
+            guides.rattraper()
+            val deux = liste("deux", "B=b.fr")
+            guides.rattraper()
+            assertEquals(2, titres(chaine(deux)).size)
+            // Absente pendant un chargement, puis de retour.
+            donnees.activer(deux, false)
+            maintenant = System.currentTimeMillis() + 25 * HEURE
+            guides.rattraper()
+            assertTrue(titres(chaine(deux)).isEmpty())
+            donnees.activer(deux, true)
+            guides.rattraper()
+            assertEquals(2, titres(chaine(deux)).size)
         }
 
     @Test

@@ -17,6 +17,7 @@ import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 
 private const val DELAI_MS = 8_000
 private const val REDIRECTIONS_MAX = 5
@@ -35,10 +36,47 @@ internal class SourcesVideo(
     private val resoudre: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
 ) : DataSource.Factory {
     private val origine by lazy { resoudre(URL(adresse).host) }
+    private val ouvertes = ConcurrentHashMap.newKeySet<HttpURLConnection>()
 
-    override fun createDataSource(): DataSource = SourceVideo(::verifier)
+    @Volatile
+    private var fermee = false
 
-    private fun verifier(url: URL) {
+    /** Vrai si le serveur a répondu par une liste HLS, quelle que soit la fin de l'adresse demandée. */
+    @Volatile
+    var listeHls = false
+        private set
+
+    override fun createDataSource(): DataSource = SourceVideo(this)
+
+    /**
+     * Coupe tout de suite ce qui attend encore le serveur : le moteur vidéo le laisserait durer huit secondes,
+     * et beaucoup de comptes n'admettent qu'une connexion. À appeler hors du fil principal.
+     */
+    fun fermer() {
+        fermee = true
+        ouvertes.forEach { it.disconnect() }
+    }
+
+    fun suivre(connexion: HttpURLConnection) {
+        ouvertes += connexion
+        controler()
+    }
+
+    /** Fermée pendant qu'une connexion s'ouvrait : elle ne doit pas servir. */
+    fun controler() {
+        if (fermee) throw InterruptedIOException()
+    }
+
+    fun oublier(connexion: HttpURLConnection) {
+        ouvertes -= connexion
+    }
+
+    fun reconnaitre(connexion: HttpURLConnection) {
+        val genre = connexion.contentType.orEmpty().lowercase()
+        if ("mpegurl" in genre || connexion.url.path.endsWith(".m3u8", ignoreCase = true)) listeHls = true
+    }
+
+    fun verifier(url: URL) {
         // « \\ » est compris de deux façons selon les Android : le contrôle ne vaudrait rien.
         val douteuse = url.host.isEmpty() || '\\' in url.toString()
         if (url.protocol !in PROTOCOLES || douteuse) throw IOException("adresse refusée")
@@ -49,7 +87,7 @@ internal class SourcesVideo(
 /** Lecture HTTP d'une vidéo : le lecteur fourni avec Media3 suit les redirections sans laisser les contrôler. */
 @OptIn(UnstableApi::class)
 private class SourceVideo(
-    private val verifier: (URL) -> Unit,
+    private val sources: SourcesVideo,
 ) : BaseDataSource(true) {
     private var connexion: HttpURLConnection? = null
     private var flux: InputStream? = null
@@ -66,6 +104,7 @@ private class SourceVideo(
             val entetes = lien.entetes()
             throw HttpDataSource.InvalidResponseCodeException(code, lien.responseMessage, null, entetes, demande, vide)
         }
+        sources.reconnaitre(lien)
         val contenu = lien.inputStream
         flux = contenu
         // Un serveur qui ignore la position demandée renvoie tout depuis le début.
@@ -88,13 +127,18 @@ private class SourceVideo(
     private fun suivre(demande: DataSpec): HttpURLConnection {
         var url = URL(demande.uri.toString())
         repeat(REDIRECTIONS_MAX + 1) {
-            verifier(url)
+            sources.controler()
+            sources.verifier(url)
             val lien = url.openConnection() as HttpURLConnection
             connexion = lien
+            sources.suivre(lien)
             preparer(lien, demande)
-            if (lien.responseCode !in REDIRECTIONS) return lien
+            val code = lien.responseCode
+            sources.controler()
+            if (code !in REDIRECTIONS) return lien
             val vers = lien.getHeaderField("Location") ?: throw IOException("redirection vide")
             lien.disconnect()
+            sources.oublier(lien)
             url = URL(url, vers)
         }
         throw IOException("trop de redirections")
@@ -155,7 +199,10 @@ private class SourceVideo(
     override fun getResponseHeaders(): Map<String, List<String>> = connexion?.entetes().orEmpty()
 
     override fun close() {
-        connexion?.disconnect()
+        connexion?.let {
+            it.disconnect()
+            sources.oublier(it)
+        }
         connexion = null
         flux = null
         if (ouverte) {

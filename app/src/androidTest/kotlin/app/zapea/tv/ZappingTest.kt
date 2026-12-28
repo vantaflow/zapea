@@ -2,18 +2,19 @@ package app.zapea.tv
 
 import android.view.SurfaceView
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import app.zapea.coeur.essai.Constat
-import app.zapea.coeur.essai.Panne
 import app.zapea.coeur.lecture.CauseArret
+import app.zapea.coeur.lecture.Constat
+import app.zapea.coeur.lecture.Panne
 import app.zapea.coeur.lecture.Rythme
 import app.zapea.coeur.listes.EtatCompte
 import app.zapea.coeur.listes.InfosListe
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
 import app.zapea.tv.donnees.Chaine
+import app.zapea.tv.donnees.REPRISE
 import app.zapea.tv.lecture.EtatLecture
 import app.zapea.tv.lecture.NON
-import app.zapea.tv.lecture.REPRISE
+import app.zapea.tv.lecture.Regard
 import app.zapea.tv.lecture.Zappeur
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -348,5 +349,20 @@ class ZappingTest : EssaiBase() {
             zappeur.continuer()
             attendre("B")
             assertEquals(listOf("a:A", "a:B"), lecteur.ouvertes)
+        }
+
+    @Test
+    fun choisirAilleursLaChaineEnCoursDeplaceLeZappingSansRienCouper() =
+        essai {
+            val liste = nouvelleListe("A/Info", "B/Info", "C/Info")
+            donnees.marquerFavori(chaine(liste, "A").id, true)
+            donnees.marquerFavori(chaine(liste, "C").id, true)
+            zappeur.regarder(chaine(liste, "A"), "Info")
+            attendre("A")
+            zappeur.situer(Regard(chaine(liste, "A"), null, favoris = true))
+            assertEquals(1, lecteur.ouvertes.size)
+            zappeur.zapper(true)
+            attendre("C")
+            assertEquals("a:C", lecteur.ouvertes.last())
         }
 }

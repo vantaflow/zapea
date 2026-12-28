@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.view.SurfaceView
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -23,21 +24,23 @@ import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
-import app.zapea.coeur.essai.Constat
-import app.zapea.coeur.essai.Panne
-import app.zapea.coeur.essai.Piste
-import app.zapea.coeur.essai.TypePiste
+import app.zapea.coeur.lecture.Constat
+import app.zapea.coeur.lecture.Panne
+import app.zapea.coeur.lecture.Piste
+import app.zapea.coeur.lecture.TypePiste
 import app.zapea.coeur.lecture.panneLecture
 import app.zapea.coeur.listes.certificatRefuse
-import app.zapea.tv.Zapea
+import kotlin.concurrent.thread
 
 @OptIn(UnstableApi::class)
 class LecteurMedia3(
     private val contexte: Context,
-    private val noter: (String, Throwable) -> Unit = contexte.notes(),
+    /** Le journal de l'application retire lui-même toute adresse. */
+    private val noter: (String, Throwable) -> Unit,
     private val fabrique: RenderersFactory = decodeurs(contexte),
 ) : Lecteur {
     private var moteur: ExoPlayer? = null
+    private var sources: SourcesVideo? = null
     private var constat = Constat()
     private var ouvertA = 0L
 
@@ -62,16 +65,20 @@ class LecteurMedia3(
             changement(constat)
             return
         }
-        val sources = DefaultMediaSourceFactory(SourcesVideo(adresse)).setLoadErrorHandlingPolicy(SansNouvelEssai())
+        val reseau = SourcesVideo(adresse)
+        sources = reseau
+        val fabriqueSources = DefaultMediaSourceFactory(reseau).setLoadErrorHandlingPolicy(SansNouvelEssai())
         val nouveau =
             ExoPlayer
                 .Builder(contexte, fabrique)
-                .setMediaSourceFactory(sources)
+                .setMediaSourceFactory(fabriqueSources)
+                // La musique d'une autre application s'arrête, comme pour toute vidéo.
+                .setAudioAttributes(SON_DE_VIDEO, true)
                 // Aucune mesure de lecture transmise au système.
                 .setUsePlatformDiagnostics(false)
                 .build()
         moteur = nouveau
-        nouveau.addListener(Ecoute(sousTitres, changement, depuisLeDebut))
+        nouveau.addListener(Ecoute(adresse, reseau, sousTitres, changement, depuisLeDebut))
         nouveau.setVideoSurfaceView(surface)
         nouveau.playWhenReady = true
         try {
@@ -114,15 +121,34 @@ class LecteurMedia3(
     override fun constat(): Constat = constat.copy(positionMs = moteur?.currentPosition ?: 0)
 
     override fun fermer() {
+        // Avant le moteur, qui attendrait la réponse d'un serveur lent. Couper une connexion est un accès au réseau.
+        sources?.let { thread(name = "fermer-video") { it.fermer() } }
+        sources = null
         moteur?.release()
         moteur = null
     }
 
     private inner class Ecoute(
+        private val adresse: String,
+        private val reseau: SourcesVideo,
         private val sousTitres: (List<SousTitre>) -> Unit,
         private val changement: (Constat) -> Unit,
         private val relecture: Boolean,
     ) : Player.Listener {
+        private var enHls = false
+
+        /** Une liste HLS sans « .m3u8 » est d'abord lue comme un fichier. Rouverte une fois sous son vrai genre. */
+        private fun relireEnHls(erreur: PlaybackException): Boolean {
+            val inconnu = erreur.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+            val moteur = moteur
+            if (!inconnu || !reseau.listeHls || enHls || moteur == null) return false
+            enHls = true
+            val video = MediaItem.Builder().setUri(adresse).setMimeType(MimeTypes.APPLICATION_M3U8)
+            if (relecture) moteur.setMediaItem(video.build(), 0) else moteur.setMediaItem(video.build())
+            moteur.prepare()
+            return true
+        }
+
         private fun observer(nouveau: Constat) {
             constat = nouveau
             changement(nouveau)
@@ -162,6 +188,7 @@ class LecteurMedia3(
                 moteur?.prepare()
                 return
             }
+            if (relireEnHls(error)) return
             val http = error.reponseHttp()
             observer(constat.copy(panne = error.panne(http)))
             noter("Lecture : ${error.errorCodeName}${http?.let { " $it" }.orEmpty()}", error)
@@ -175,18 +202,19 @@ private class SansNouvelEssai : DefaultLoadErrorHandlingPolicy(0) {
     override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long = C.TIME_UNSET
 }
 
+private val SON_DE_VIDEO =
+    AudioAttributes
+        .Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+        .build()
+
 private val GENRES =
     mapOf(
         TypePiste.IMAGE to C.TRACK_TYPE_VIDEO,
         TypePiste.SON to C.TRACK_TYPE_AUDIO,
         TypePiste.TEXTE to C.TRACK_TYPE_TEXT,
     )
-
-/** Le journal de l'application retire lui-même toute adresse. */
-private fun Context.notes(): (String, Throwable) -> Unit {
-    val journal = (applicationContext as? Zapea)?.journal
-    return { quoi, erreur -> journal?.noter(quoi, erreur) }
-}
 
 /** Même ordre que les pistes du constat. */
 private fun groupes(

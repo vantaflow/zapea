@@ -1,12 +1,16 @@
 package app.zapea.tv.ecrans
 
 import android.content.Context
+import android.database.SQLException
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
@@ -15,13 +19,19 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import app.zapea.coeur.lecture.Rythme
 import app.zapea.coeur.listes.EtatCompte
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
+import app.zapea.tv.R
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.DonneesGuide
+import app.zapea.tv.donnees.LANGUE
 import app.zapea.tv.donnees.Parental
 import app.zapea.tv.essai.EcranEssai
 import app.zapea.tv.lecture.Lecteur
@@ -31,10 +41,15 @@ import app.zapea.tv.listes.Logos
 import app.zapea.tv.listes.MisesAJour
 import app.zapea.tv.saisie.Telephone
 import app.zapea.tv.sauvegarde.Sauvegardes
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 private const val DROITS = "droits_acceptes"
+private const val AVIS_PANNE_MS = 6_000L
+
+/** Écrans qui mènent à une nouvelle liste. */
+private val AJOUTS = setOf(Ecran.AJOUTER, Ecran.TELEPHONE, Ecran.SAISIE)
 
 /** Tout ce dont les écrans ont besoin. Donné en paramètre, pour être remplacé dans les essais. */
 class Services(
@@ -53,6 +68,7 @@ class Services(
     val lecteur: (Context) -> Lecteur,
     val horloge: () -> Long = System::currentTimeMillis,
     val journal: () -> String = { "" },
+    val noter: (String, Throwable?) -> Unit = { _, _ -> },
 ) {
     val programmes: DonneesGuide get() = donnees.guides
 }
@@ -106,7 +122,14 @@ fun AppZapea(
     temoin: String,
 ) {
     val donnees = services.donnees
-    val portee = rememberPortee()
+    // Change à chaque écriture refusée, pour que l'avis reparte de zéro.
+    var pannes by remember { mutableIntStateOf(0) }
+    var avis by remember { mutableStateOf(false) }
+    val panne: (SQLException) -> Unit = {
+        services.noter("Écriture refusée", it)
+        pannes++
+    }
+    val portee = rememberPortee(panne)
     val pile = rememberSaveable(saver = GardePile) { listOf(Route(Ecran.CHAINES)).toMutableStateList() }
     // Rien n'est montré avant de savoir : pas d'éclair de l'écran de bienvenue.
     var droits by remember { mutableStateOf<Boolean?>(null) }
@@ -130,16 +153,27 @@ fun AppZapea(
         langue = it
         portee.launch { donnees.regler(LANGUE, it.code) }
     }
+    Effet(pannes) {
+        avis = pannes > 0
+        delay(AVIS_PANNE_MS)
+        avis = false
+    }
     AvecLangue(langue) {
-        Box(Modifier.fillMaxSize().background(Fond)) {
-            when (droits) {
-                null -> Unit
-                true -> Pile(pile, services, temoin, langue, parler, restaure = { portee.launch { relire() } })
-                false ->
-                    EcranBienvenue(
-                        accepter = { commencer(Ecran.AJOUTER) },
-                        restaurer = { commencer(Ecran.SAUVEGARDE) },
-                    )
+        CompositionLocalProvider(LocalPanne provides panne) {
+            Box(Modifier.fillMaxSize().background(Fond)) {
+                when (droits) {
+                    null -> Unit
+                    true -> Pile(pile, services, temoin, langue, parler, restaure = { portee.launch { relire() } })
+                    false ->
+                        EcranBienvenue(
+                            accepter = { commencer(Ecran.AJOUTER) },
+                            restaurer = { commencer(Ecran.SAUVEGARDE) },
+                        )
+                }
+                if (avis) {
+                    val place = Modifier.align(Alignment.TopCenter).background(FondVoile).padding(24.dp)
+                    Texte(stringResource(R.string.ecriture_refusee), place.testTag("ecriture-refusee"), taille = 22)
+                }
             }
         }
     }
@@ -166,41 +200,54 @@ private fun Pile(
     val racine: () -> Unit = { while (pile.size > 1) retour() }
     val ouvrir: (Route) -> Unit = { if (it != pile.last()) pile += it }
     BackHandler(enabled = pile.size > 1, onBack = retour)
+    // Un seul code pour tout un ajout, d'un écran à l'autre ; il ne vaut plus une fois l'ajout quitté.
+    var ajoutPermis by remember { mutableStateOf(false) }
+    Effet(route.ecran in AJOUTS) { if (route.ecran !in AJOUTS) ajoutPermis = false }
+    val avecCode: @Composable (@Composable () -> Unit) -> Unit = { contenu ->
+        AvecCode(services, ajoutPermis, { ajoutPermis = true }, retour, contenu)
+    }
     garde.SaveableStateProvider(route.enTexte()) {
         when (route.ecran) {
             Ecran.CHAINES -> EcranTele(services, aReprendre, repris = { aReprendre = false }, ouvrir = ouvrir)
             Ecran.LISTES -> EcranListes(services, ouvrir, retour)
             Ecran.LISTE -> EcranListe(route.liste, services, ouvrir, retour)
-            Ecran.AJOUTER -> EcranAjouter(ouvrir, retour)
+            Ecran.AJOUTER -> avecCode { EcranAjouter(ouvrir, retour) }
             Ecran.TELEPHONE ->
-                EcranTelephone(
-                    services = services,
-                    corriger = {
-                        aCorriger = it
-                        retour()
-                        ouvrir(Route(Ecran.SAISIE, type = it.type))
-                    },
-                    retour = retour,
-                    fini = racine,
-                )
-            Ecran.SAISIE ->
-                EcranSaisie(
-                    route = route,
-                    depart = remember { aCorriger.also { aCorriger = null } },
-                    services = services,
-                    changerType = {
-                        retour()
-                        ouvrir(route.copy(type = it))
-                    },
-                    versTelephone = {
-                        retour()
-                        ouvrir(Route(Ecran.TELEPHONE))
-                    },
-                    retour = retour,
-                    fini = racine,
-                )
+                avecCode {
+                    EcranTelephone(
+                        services = services,
+                        corriger = {
+                            aCorriger = it
+                            retour()
+                            ouvrir(Route(Ecran.SAISIE, type = it.type))
+                        },
+                        retour = retour,
+                        fini = racine,
+                    )
+                }
+            Ecran.SAISIE -> {
+                val saisie: @Composable () -> Unit = {
+                    EcranSaisie(
+                        route = route,
+                        depart = remember { aCorriger.also { aCorriger = null } },
+                        services = services,
+                        changerType = {
+                            retour()
+                            ouvrir(route.copy(type = it))
+                        },
+                        versTelephone = {
+                            retour()
+                            ouvrir(Route(Ecran.TELEPHONE))
+                        },
+                        retour = retour,
+                        fini = racine,
+                    )
+                }
+                // Redonner les identifiants d'une liste garde ses verrous : seul un ajout demande le code.
+                if (route.liste == 0L) avecCode(saisie) else saisie()
+            }
             Ecran.DROITS -> EcranDroits(retour)
-            Ecran.ESSAIS -> EcranEssai(temoin, services.donnees, retour)
+            Ecran.ESSAIS -> EcranEssai(temoin, services, retour)
             Ecran.MASQUEES -> EcranMasquees(services, retour)
             Ecran.PARENTAL -> EcranParental(services, retour)
             Ecran.GUIDES -> EcranGuides(services, retour)

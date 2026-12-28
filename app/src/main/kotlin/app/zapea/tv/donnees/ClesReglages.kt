@@ -1,0 +1,15 @@
+package app.zapea.tv.donnees
+
+/*
+ * Clés des réglages gardés en base. Une nouvelle clé se range ici, et se décide : emportée par la sauvegarde,
+ * ou propre à cette télé.
+ */
+const val LANGUE = "langue"
+const val DELAI_LISTES = "delai_listes"
+const val REPRISE = "reprise"
+
+/** Dernières chaînes vues : propre à cette télé, et sans objet une fois les listes remplacées. */
+const val VUES = "vues"
+
+/** Un réglage inconnu d'une sauvegarde est ignoré. */
+internal val EMPORTES = listOf(LANGUE, DELAI_LISTES, REPRISE)

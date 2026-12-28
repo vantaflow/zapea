@@ -57,6 +57,8 @@ internal fun EcranRecherche(
     var choisi by remember { mutableIntStateOf(0) }
     Effet(texte, marques, listes, guides, relance) {
         val demande = recherche(texte)
+        // Une mise à jour ne doit pas faire redescendre toute la liste : la sélection revient à sa place.
+        val place = selection.courant.takeIf { it.startsWith("trouvee-") || it.startsWith("programme-") }
         // Un verrou vient peut-être d'être posé : les anciens résultats ne restent pas.
         chaines = emptyList()
         programmes = null
@@ -75,6 +77,7 @@ internal fun EcranRecherche(
             val lus = services.programmes.chercher(demande, services.horloge())
             programmes = lus
             etat = if (chaines.isEmpty() && lus.lus.isEmpty()) EtatResultats.RIEN else EtatResultats.PRETS
+            if (place != null) selection.viser(if (etat == EtatResultats.PRETS) place else "recherche")
         } catch (_: SQLException) {
             etat = EtatResultats.ERREUR
         }
@@ -99,7 +102,7 @@ internal fun EcranRecherche(
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Colonne(R.string.chaines_titre, chaines.isNotEmpty()) {
                 chaines.forEachIndexed { i, chaine ->
-                    Bouton(chaine.titre(), selection.de("trouvee-$i")) { regarder(Regard(chaine, chaine.groupe)) }
+                    Bouton(chaine.titre(), selection.de("trouvee-$i")) { regarder(chaine.enRegard()) }
                 }
             }
             val lus = programmes
@@ -109,7 +112,7 @@ internal fun EcranRecherche(
                 }
                 lus?.lus.orEmpty().forEachIndexed { i, trouve ->
                     Bouton(trouve.enClair(), selection.de("programme-$i")) {
-                        val regard = Regard(trouve.chaine, trouve.chaine.groupe)
+                        val regard = trouve.chaine.enRegard()
                         val programme = trouve.programme
                         val enCours = programme == null || services.horloge() in programme.debut until programme.fin
                         if (enCours) {
@@ -170,3 +173,6 @@ private fun Trouve.enClair(): String {
     val quand = "${jour(lu.debut)} ${repere(lu.debut, TimeZone.getDefault())}"
     return stringResource(R.string.recherche_programme, lu.titre, quand, chaine.nom)
 }
+
+/** Verrouillée, elle ne dit pas son groupe : le zapping le retrouvera une fois le code donné. */
+private fun Chaine.enRegard() = Regard(this, groupe.takeUnless { verrouillee }, aSituer = verrouillee)

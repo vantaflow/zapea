@@ -22,8 +22,8 @@ class ServiceMiseAJour : JobService() {
         travail =
             application.portee.launch {
                 try {
-                    application.services.misesAJour.rattraper()
-                    application.services.guides.rattraper()
+                    application.services.misesAJour.rattraper(lie = true)
+                    application.services.guides.rattraper(lie = true)
                 } finally {
                     jobFinished(parametres, false)
                 }
@@ -31,6 +31,7 @@ class ServiceMiseAJour : JobService() {
         return true
     }
 
+    /** Arrête le téléchargement avec lui, sauf s'il avait été demandé par quelqu'un. */
     override fun onStopJob(parametres: JobParameters): Boolean {
         travail?.cancel()
         return true

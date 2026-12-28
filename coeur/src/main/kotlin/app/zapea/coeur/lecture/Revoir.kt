@@ -44,13 +44,18 @@ fun disponible(
         else -> Disponible.OUI
     }
 
+/** Au plus près de [heure], dans ce qui peut déjà se revoir. */
+fun Revue.borner(
+    heure: Long,
+    maintenant: Long,
+): Long = heure.coerceIn(debut, maxOf(debut, minOf(fin, maintenant) - MINUTE))
+
 /** Reprend à [heure], à la minute : c'est la précision des fournisseurs. */
 fun Revue.vers(
     heure: Long,
     maintenant: Long,
 ): Revue {
-    val derniere = maxOf(debut, minOf(fin, maintenant) - MINUTE)
-    val bornee = heure.coerceIn(debut, derniere)
+    val bornee = borner(heure, maintenant)
     return copy(depuis = maxOf(debut, bornee - Math.floorMod(bornee, MINUTE)))
 }
 

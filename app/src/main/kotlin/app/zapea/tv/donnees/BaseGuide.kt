@@ -140,8 +140,15 @@ interface RequetesGuide {
     suspend fun deListe(liste: Long): List<Long>
 
     /** Nouveaux identifiants : le guide reste montré, mais il est à reprendre sans attendre. */
-    @Query("UPDATE guide SET importe = importe - 86400000, tentative = NULL, echec = NULL WHERE liste = :liste")
-    suspend fun perimer(liste: Long)
+    @Query("UPDATE guide SET importe = importe - :delai, tentative = NULL, echec = NULL WHERE liste = :liste")
+    suspend fun perimer(
+        liste: Long,
+        delai: Long,
+    )
+
+    /** Guides ajoutés : une liste vient d'arriver, ils n'ont gardé aucune de ses chaînes. */
+    @Query("UPDATE guide SET importe = importe - :delai, tentative = NULL, echec = NULL WHERE liste IS NULL")
+    suspend fun perimerAjoutes(delai: Long)
 
     @Query("DELETE FROM guide WHERE id = :guide")
     suspend fun retirer(guide: Long)
@@ -209,6 +216,9 @@ interface RequetesGuide {
 
     @Query("DELETE FROM programme WHERE numero IN (:numeros)")
     suspend fun effacerProgrammes(numeros: List<Long>)
+
+    @Query("SELECT COUNT(*) FROM programme WHERE id >= :premier")
+    suspend fun compterDepuis(premier: Long): Int
 
     @Query("SELECT COUNT(*) FROM programme")
     suspend fun compter(): Int

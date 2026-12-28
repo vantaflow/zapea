@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -103,11 +105,11 @@ internal fun Choix(
     choisir: (Regard) -> Unit,
 ) {
     Column(
-        modifier = Modifier.background(FondVoile).padding(24.dp),
+        modifier = Modifier.background(FondVoile).verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Texte(stringResource(R.string.numero_double, numero), taille = 22)
-        regards.take(CHOIX_MAX).forEachIndexed { i, regard ->
+        regards.forEachIndexed { i, regard ->
             val chaine = regard.chaine
             val liste = listes.firstOrNull { it.id == chaine.liste }?.nom.orEmpty()
             val texte = stringResource(R.string.choix_chaine, chaine.titre(), chaine.groupe, liste)
@@ -116,5 +118,3 @@ internal fun Choix(
         Bouton(stringResource(R.string.retour), selection.de("fermer"), action = fermer)
     }
 }
-
-private const val CHOIX_MAX = 8

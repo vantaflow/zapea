@@ -6,7 +6,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import app.zapea.coeur.essai.Constat
+import app.zapea.coeur.lecture.Constat
 import app.zapea.coeur.secrets.Acces
 import app.zapea.tv.essai.ReponseEssai
 import app.zapea.tv.lecture.Lecteur
@@ -25,7 +25,7 @@ class LectureChaineTest : EssaiEcrans() {
     private lateinit var vrai: LecteurMedia3
     private val demandes = CopyOnWriteArrayList<String>()
 
-    override fun vraiLecteur(contexte: Context): Lecteur = LecteurMedia3(contexte).also { vrai = it }
+    override fun vraiLecteur(contexte: Context): Lecteur = LecteurMedia3(contexte, journal::noter).also { vrai = it }
 
     private fun video(chemin: String) {
         val octets = contexte.assets.open("essais/aac.ts").use { it.readBytes() }

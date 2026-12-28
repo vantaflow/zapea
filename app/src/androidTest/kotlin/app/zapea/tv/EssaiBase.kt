@@ -1,5 +1,6 @@
 package app.zapea.tv
 
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.platform.app.InstrumentationRegistry
 import app.zapea.coeur.secrets.ChaineImportee
 import app.zapea.tv.donnees.Donnees
@@ -61,4 +62,14 @@ abstract class EssaiBase {
         generateSequence(1) { it + 1 }.take(nombre).map {
             ChaineImportee("$prefixe $it", "Groupe ${it % 5}", "m:$it", "$serveur/$it", "$serveur/moi/code/$it.ts")
         }
+
+    /** Par une autre connexion, à côté de l'application. */
+    protected fun executer(sql: String) {
+        val chemin = contexte.getDatabasePath(NOM).path
+        SQLiteDatabase.openDatabase(chemin, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL(sql) }
+    }
+
+    /** Comme une mémoire pleine : la base refuse d'écrire dans [table]. */
+    protected fun refuserLesEcritures(table: String) =
+        executer("CREATE TRIGGER plein BEFORE INSERT ON $table BEGIN SELECT RAISE(ABORT, 'plein'); END")
 }

@@ -31,6 +31,9 @@ import kotlinx.coroutines.withContext
  * d'internet, avec cette adresse réservée aux exemples : il ne peut pas viser la maison.
  */
 private const val ORIGINE_INCONNUE = "http://192.0.2.1/"
+
+/** Âge à partir duquel un guide est repris. */
+internal const val DELAI_GUIDE_MS = 24 * 3_600_000L
 internal const val ADRESSE_GUIDE = "guide-ajoute"
 private const val PAR_LISTE_MAX = 5
 private const val LOT_PROGRAMMES = 500
@@ -129,9 +132,6 @@ class DonneesGuide internal constructor(
 
     suspend fun connues(liste: Long?): Map<String, Int> = requetes.connues(liste).associate { it.cle to it.jours }
 
-    /** Place prise par les autres guides. */
-    suspend fun octetsDesAutres(guide: Long): Long = requetes.guides().filter { it.id != guide }.sumOf { it.octets }
-
     suspend fun noterEchec(
         guide: Long,
         raison: CauseEchec,
@@ -208,7 +208,8 @@ class DonneesGuide internal constructor(
             if (purge != null) purger(premier, purge)
         }
         if (lot.isNotEmpty()) vider()
-        return nombre
+        // Les jours lointains retirés en route et les doublons ne comptent pas.
+        return requetes.compterDepuis(premier)
     }
 
     private suspend fun purger(
@@ -224,7 +225,12 @@ class DonneesGuide internal constructor(
     suspend fun deListe(liste: Long): List<Long> = requetes.deListe(liste)
 
     suspend fun perimer(liste: Long) {
-        requetes.perimer(liste)
+        requetes.perimer(liste, DELAI_GUIDE_MS)
+        signaler()
+    }
+
+    internal suspend fun perimerAjoutes() {
+        requetes.perimerAjoutes(DELAI_GUIDE_MS)
         signaler()
     }
 

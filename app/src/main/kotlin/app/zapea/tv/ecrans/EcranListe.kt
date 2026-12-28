@@ -61,10 +61,7 @@ private fun Actions(
         Champ(ReglageChamp("nom", R.string.renommer, "active"), nom, selection, renommer) { nom = it }
         val bascule = if (liste.active) R.string.desactiver else R.string.activer
         Bouton(stringResource(bascule), selection.de("active")) {
-            portee.launch {
-                if (liste.active) services.guides.annulerListe(liste.id)
-                services.donnees.activer(liste.id, !liste.active)
-            }
+            portee.launch { services.misesAJour.activer(liste.id, !liste.active) }
         }
         if (liste.type != TypeListe.FICHIER) {
             Bouton(stringResource(R.string.ressaisir), selection.de("ressaisir")) {

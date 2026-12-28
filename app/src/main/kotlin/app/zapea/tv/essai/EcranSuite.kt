@@ -22,16 +22,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import app.zapea.coeur.essai.TypePiste
 import app.zapea.coeur.essai.nomCodec
+import app.zapea.coeur.lecture.TypePiste
 import app.zapea.tv.R
-import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.ecrans.Bouton
 import app.zapea.tv.ecrans.Effet
 import app.zapea.tv.ecrans.EnArrierePlan
 import app.zapea.tv.ecrans.Fond
+import app.zapea.tv.ecrans.Services
 import app.zapea.tv.ecrans.Texte
 import app.zapea.tv.lecture.LecteurMedia3
+import app.zapea.tv.listes.Occupation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -45,9 +46,15 @@ private const val JAMAIS_MS = 99_999L
 /** Quelques chaînes prises au hasard, une par une. Seuls leurs formats s'affichent : ni nom, ni adresse. */
 @Composable
 fun EcranEssaiChaines(
-    donnees: Donnees,
+    services: Services,
     quitter: () -> Unit,
 ) {
+    val donnees = services.donnees
+    // Un compte n'admet souvent qu'une connexion : un guide en route ferait refuser les chaînes essayées.
+    DisposableEffect(Unit) {
+        services.guides.lecture(Occupation.REFUSEE)
+        onDispose { services.guides.lecture(Occupation.LIBRE) }
+    }
     var tirage by remember { mutableIntStateOf(0) }
     val resultats = remember(tirage) { mutableStateListOf<ResultatChaine>() }
     var fini by remember(tirage) { mutableStateOf(false) }
@@ -56,7 +63,7 @@ fun EcranEssaiChaines(
         essayerChaines(adresses, lecteur, surface) { resultats += it }
         fini = true
     }
-    Suite(R.string.essai_chaines, quitter, tirage, essayer) {
+    Suite(R.string.essai_chaines, services.noter, quitter, tirage, essayer) {
         resultats.forEachIndexed { i, resultat ->
             val texte = stringResource(R.string.essai_chaine, i + 1, resultat.enClair())
             Texte(texte, Modifier.testTag("resultat"), taille = 16)
@@ -79,7 +86,10 @@ private fun ResultatChaine.enClair(): String {
 
 /** Dix changements de chaîne mesurés, attente comprise : la preuve à photographier sur la box. */
 @Composable
-fun EcranEssaiZapping(quitter: () -> Unit) {
+fun EcranEssaiZapping(
+    noter: (String, Throwable?) -> Unit,
+    quitter: () -> Unit,
+) {
     val contexte = LocalContext.current
     val serveurs = remember { ServeursEssai(contexte) }
     DisposableEffect(Unit) { onDispose { serveurs.close() } }
@@ -92,7 +102,7 @@ fun EcranEssaiZapping(quitter: () -> Unit) {
             durees += PAUSE_MS + (constat.imageMs ?: JAMAIS_MS)
         }
     }
-    Suite(R.string.essai_zapping, quitter, Unit, essayer) {
+    Suite(R.string.essai_zapping, noter, quitter, Unit, essayer) {
         durees.forEachIndexed { i, duree ->
             Texte(stringResource(R.string.essai_chaine, i + 1, "$duree ms"), taille = 14)
         }
@@ -108,6 +118,7 @@ fun EcranEssaiZapping(quitter: () -> Unit) {
 @Composable
 private fun Suite(
     titre: Int,
+    noter: (String, Throwable?) -> Unit,
     quitter: () -> Unit,
     cle: Any,
     essayer: suspend (LecteurMedia3, SurfaceView) -> Unit,
@@ -115,7 +126,7 @@ private fun Suite(
 ) {
     val contexte = LocalContext.current
     val surface = remember { SurfaceView(contexte) }
-    val lecteur = remember { LecteurMedia3(contexte) }
+    val lecteur = remember { LecteurMedia3(contexte, noter) }
     BackHandler(onBack = quitter)
     DisposableEffect(Unit) { onDispose { lecteur.fermer() } }
     EnArrierePlan(quitter)

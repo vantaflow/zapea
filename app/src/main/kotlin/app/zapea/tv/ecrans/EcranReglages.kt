@@ -11,8 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import app.zapea.tv.R
+import app.zapea.tv.donnees.REPRISE
 import app.zapea.tv.lecture.NON
-import app.zapea.tv.lecture.REPRISE
 import kotlinx.coroutines.launch
 
 /** Tout ce qui se règle, au même endroit. */

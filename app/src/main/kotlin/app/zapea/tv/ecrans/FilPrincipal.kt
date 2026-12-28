@@ -1,11 +1,16 @@
 package app.zapea.tv.ecrans
 
+import android.database.SQLException
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
 /*
@@ -14,11 +19,22 @@ import kotlinx.coroutines.withContext
  * Deux fils modifiaient alors le même écran, qui finissait par planter en se fermant. Ici, le retour est écrit.
  */
 
-/** Travaux lancés par un bouton. S'arrêtent avec l'écran. */
+/** À appeler quand la base refuse d'écrire : mémoire pleine, le plus souvent. */
+internal val LocalPanne = staticCompositionLocalOf<(SQLException) -> Unit> { {} }
+
+/**
+ * Travaux lancés par un bouton. S'arrêtent avec l'écran. Une écriture refusée se dit, sans fermer l'application
+ * ni arrêter les autres travaux : supprimer une liste doit rester possible quand la mémoire est pleine.
+ */
 @Composable
-internal fun rememberPortee(): CoroutineScope {
+internal fun rememberPortee(panne: (SQLException) -> Unit = LocalPanne.current): CoroutineScope {
     val portee = rememberCoroutineScope()
-    return remember(portee) { CoroutineScope(portee.coroutineContext + Dispatchers.Main.immediate) }
+    return remember(portee) {
+        val secours =
+            CoroutineExceptionHandler { _, erreur -> if (erreur is SQLException) panne(erreur) else throw erreur }
+        val contexte = portee.coroutineContext
+        CoroutineScope(contexte + SupervisorJob(contexte.job) + Dispatchers.Main.immediate + secours)
+    }
 }
 
 /** Travail relancé quand une des [cles] change, et arrêté avec l'écran. */
@@ -26,4 +42,15 @@ internal fun rememberPortee(): CoroutineScope {
 internal fun Effet(
     vararg cles: Any?,
     action: suspend CoroutineScope.() -> Unit,
-) = LaunchedEffect(*cles) { withContext(Dispatchers.Main.immediate, action) }
+) {
+    val panne = LocalPanne.current
+    LaunchedEffect(*cles) {
+        withContext(Dispatchers.Main.immediate) {
+            try {
+                action()
+            } catch (e: SQLException) {
+                panne(e)
+            }
+        }
+    }
+}

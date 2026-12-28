@@ -11,10 +11,14 @@ import app.zapea.tv.lecture.SourcesVideo
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.IOException
 import java.net.InetAddress
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @OptIn(UnstableApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -87,5 +91,25 @@ class SourceVideoTest : EssaiListes() {
         reponses["/a"] = { ReponseEssai("302 Found", vers = "/a").also { demandes++ } }
         assertThrows(IOException::class.java) { lire("$base/a") }
         assertEquals(6, demandes)
+    }
+
+    @Test
+    fun fermerCoupeToutDeSuiteUneReponseQuiTarde() {
+        reponses["/a"] = {
+            Thread.sleep(6_000)
+            texte("trop tard")
+        }
+        val sources = SourcesVideo("$base/a")
+        val fil = Executors.newSingleThreadExecutor()
+        val ouverture = fil.submit { sources.createDataSource().open(DataSpec(Uri.parse("$base/a"))) }
+        Thread.sleep(700)
+        val debut = System.nanoTime()
+        sources.fermer()
+        val erreur = assertThrows(ExecutionException::class.java) { ouverture.get(3, TimeUnit.SECONDS) }
+        assertTrue("${erreur.cause}", erreur.cause is IOException)
+        assertTrue((System.nanoTime() - debut) / 1_000_000 < 2_000)
+        // Et plus rien ne s'ouvre ensuite.
+        assertThrows(IOException::class.java) { sources.createDataSource().open(DataSpec(Uri.parse("$base/a"))) }
+        fil.shutdownNow()
     }
 }

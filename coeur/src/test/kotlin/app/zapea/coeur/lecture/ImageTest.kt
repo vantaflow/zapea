@@ -1,7 +1,5 @@
 package app.zapea.coeur.lecture
 
-import app.zapea.coeur.essai.Piste
-import app.zapea.coeur.essai.TypePiste
 import app.zapea.coeur.listes.Genre
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

@@ -81,6 +81,34 @@ class EcranRelectureTest : EssaiGuide() {
     }
 
     @Test
+    fun deuxAppuisRapidesNeChangentJamaisDeChaine() {
+        ajouter("Une", "A/Info/1/a/shift", "B/Info/2/b")
+        guide("a", "b")
+        commencer()
+        // Une chaîne déjà vue : la flèche droite y mènerait hors d'une relecture.
+        regle.attendre("chaine-choisi").performClick()
+        attendreOuverte("http://x.invalid/A")
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        attendreOuverte("a:B")
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        attendreOuverte("http://x.invalid/A")
+        commander("guide")
+        attendreTexte("grille", "Émission 2 de a")
+        appuyer(KeyEvent.KEYCODE_DPAD_LEFT)
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        regle.attendre("programme-revoir").performClick()
+        attendreMoment(depart - HEURE)
+
+        // Le serveur tarde : la relecture se rouvre, sans image, quand le second appui arrive.
+        lecteur.muette = true
+        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        attendreMoment(depart - HEURE + MINUTE)
+        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        attendreMoment(depart - HEURE + 2 * MINUTE)
+        assertTrue("${lecteur.ouvertes}", lecteur.ouvertes.takeLast(2).none { it == "a:B" })
+    }
+
+    @Test
     fun ceQuiNeSeRevoitPasEstDit() {
         ajouter("Une", "A/Info/1/a")
         guide("a")

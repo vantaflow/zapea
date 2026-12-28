@@ -128,6 +128,9 @@ fun EcranTele(
     var doublons by remember { mutableStateOf(emptyList<Regard>()) }
     var gestes by remember { mutableIntStateOf(0) }
     var pret by remember { mutableStateOf(false) }
+
+    // Gardé par Android : s'il ferme l'application derrière une autre, la vidéo reprend au retour.
+    var surVideo by rememberSaveable { mutableStateOf(false) }
     val vision by zappeur.etat.collectAsState()
     val listes = listes(services)
     val sousTitres by zappeur.sousTitres.collectAsState()
@@ -145,7 +148,10 @@ fun EcranTele(
     var departGuide by remember { mutableStateOf<Pair<Etendue, Chaine?>?>(null) }
 
     DisposableEffect(Unit) { onDispose { zappeur.fermer() } }
-    CouperEnArrierePlan(zappeur) {
+    val occupe: (Boolean) -> Unit = { devant ->
+        services.guides.lecture(if (devant) occupation(vision?.etat) else Occupation.LIBRE)
+    }
+    CouperEnArrierePlan(zappeur, occupe) {
         val derriere = if (mode == Mode.ACTIONS) avantActions else mode
         derriere == Mode.LISTE || (derriere in PAR_DESSUS && avantEcran == Mode.LISTE)
     }
@@ -161,10 +167,11 @@ fun EcranTele(
     Effet(listes, marquages) {
         if (listes == null) return@Effet
         chaines.rafraichir(listes, souvenir)
-        if (!pret && reprendre && zappeur.reprendre()) mode = Mode.VIDEO
+        if (!pret && (reprendre || surVideo) && zappeur.reprendre()) mode = Mode.VIDEO
         repris()
         pret = true
     }
+    Effet(pret, mode, vision == null) { if (pret) surVideo = vision != null && mode != Mode.LISTE }
     Effet(chaines.place) { chaines.place?.let { souvenir = it } }
 
     val regarder: (Regard) -> Unit = { regard ->
@@ -172,7 +179,8 @@ fun EcranTele(
         val courante = vision
         val meme = regard.enVue().memeChaine(courante?.regard?.enVue())
         val dejaLa = meme && courante?.etat !is EtatLecture.Echec
-        if (!dejaLa || regard.revue != null || courante?.regard?.revue != null) zappeur.regarder(regard)
+        val rouvrir = !dejaLa || regard.revue != null || courante?.regard?.revue != null
+        if (rouvrir) zappeur.regarder(regard) else zappeur.situer(regard)
         mode = Mode.VIDEO
     }
     val montrerListe: () -> Unit = {
@@ -214,7 +222,9 @@ fun EcranTele(
                     zappeur.fermer()
                     mode = Mode.LISTE
                 }
-                change == Genre.VERROU -> if (suite.verrouillee) zappeur.verifier() else zappeur.reessayer()
+                // Un verrou posé ailleurs ne touche pas à ce qui se regarde.
+                change == Genre.VERROU && suite.verrouillee != regardee.verrouillee ->
+                    if (suite.verrouillee) zappeur.verifier() else zappeur.relancer()
                 else -> zappeur.rafraichir()
             }
         }
@@ -296,7 +306,8 @@ fun EcranTele(
         val image = vision?.etat as? EtatLecture.Image
         val format = vision?.format ?: FormatImage.AJUSTE
         AndroidView(factory = { surface }, modifier = Modifier.dansLeCadre(format, image?.ratio ?: 0f))
-        if (image == null) Voile(vision) else SousTitres(sousTitres, image.ratio)
+        // Une radio n'a pas d'image : sans voile, celle de la chaîne précédente resterait figée derrière.
+        if (image == null || image.ratio == 0f) Voile(vision) else SousTitres(sousTitres, image.ratio)
         // Pas d'économiseur d'écran par-dessus une vidéo ; il peut revenir sur la liste ou un message d'arrêt.
         val surImage = mode != Mode.LISTE && (mode !in PAR_DESSUS || image != null) && vision?.enPause != true
         if (surImage && !enPanne) Box(Modifier.keepScreenOn())
@@ -414,7 +425,7 @@ private fun Voile(vision: Vision?) {
             ) {
                 Texte(vision.regard.chaine.titre(), taille = 32)
                 val annonce = Modifier.testTag("message-lecture").semantics { liveRegion = LiveRegionMode.Polite }
-                Texte(messageLecture(vision.etat), annonce, taille = 22)
+                if (vision.etat !is EtatLecture.Image) Texte(messageLecture(vision.etat), annonce, taille = 22)
             }
         }
     }
@@ -519,8 +530,10 @@ private fun BoxScope.PleinEcran(
             .onKeyEvent { evenement ->
                 val touche = evenement.nativeKeyEvent.keyCode
                 val appui = evenement.type == KeyEventType.KeyDown
-                val image = vision?.etat is EtatLecture.Image
-                if (revue != null && image && touche !in CHANGER_DE_CHAINE) {
+                // Une relecture qui se rouvre reste une relecture : gauche et droite n'y changent jamais de chaîne.
+                val etat = vision?.etat
+                val enRelecture = revue != null && etat !is EtatLecture.Echec && etat != EtatLecture.Verrou
+                if (enRelecture && touche !in CHANGER_DE_CHAINE) {
                     if (appui) appuis++
                     revoir.traiter(touche, appui, evenement.nativeKeyEvent.repeatCount, montrerCommandes)
                 } else if (touche in VALIDER) {
@@ -528,7 +541,9 @@ private fun BoxScope.PleinEcran(
                     true
                 } else {
                     val action = commandes.pour(touche)
-                    if (appui) action?.invoke()
+                    // Maintenue, seule une touche de zapping se répète.
+                    val repetee = evenement.nativeKeyEvent.repeatCount > 0 && commandes.zapping(touche) == null
+                    if (appui && !repetee) action?.invoke()
                     action != null
                 }
             }.focusRequester(focus)
@@ -628,6 +643,7 @@ private fun BoxScope.BandeauCommandes(
 @Composable
 private fun CouperEnArrierePlan(
     zappeur: Zappeur,
+    occupe: (devant: Boolean) -> Unit,
     enListe: () -> Boolean,
 ) {
     val activite = LocalActivity.current as? LifecycleOwner ?: return
@@ -639,8 +655,11 @@ private fun CouperEnArrierePlan(
                     coupe = true
                     zappeur.suspendre()
                     if (enListe()) zappeur.fermer()
+                    // Plus aucune vidéo : un guide peut se charger pendant ce temps.
+                    occupe(false)
                 } else if (evenement == Lifecycle.Event.ON_START && coupe) {
                     coupe = false
+                    occupe(true)
                     zappeur.continuer()
                 }
             }

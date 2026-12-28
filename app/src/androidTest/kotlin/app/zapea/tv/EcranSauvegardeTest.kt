@@ -273,4 +273,22 @@ class EcranSauvegardeTest : EssaiTele() {
         attendreLu("message", phrase(R.string.sauvegarde_etranger))
         assertEquals(listOf("Une"), noms())
     }
+
+    @Test
+    fun unFichierDejaRempliNEstRemplaceQuApresAvertissement() {
+        ajouter("Une", "A/Info/1")
+        commencer()
+        ouvrir()
+        fichier.writeText("à garder")
+        selecteur = { Uri.fromFile(fichier) }
+        regle.cliquer("sauvegarder")
+        regle.cliquer("voie-fichier")
+        motDePasse()
+        regle.attendre("existe")
+        regle.attendre("autre-fichier").assertIsFocused()
+        assertEquals("à garder", fichier.readText())
+        regle.cliquer("ecraser")
+        attendreLu("message", phrase(R.string.sauvegarde_faite))
+        assertEquals("ZAPEASAV", fichier.readBytes().decodeToString(0, 8))
+    }
 }

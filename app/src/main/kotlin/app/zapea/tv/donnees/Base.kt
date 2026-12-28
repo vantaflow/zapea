@@ -15,6 +15,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.listes.Marque
@@ -186,6 +188,9 @@ class LigneDetails(
     val verrouillee: Boolean,
 )
 
+/** Une version plus récente, revenue en arrière, a pu laisser d'autres genres : ils sont gardés, jamais lus. */
+internal const val CONNUS = "('FAVORI', 'MASQUE', 'VERROU', 'REMPLI', 'ZOOM')"
+
 private const val MEME_CHAINE = "m.liste = c.liste AND m.cle = c.cle AND m.empreinte = c.empreinte"
 internal const val COLONNES =
     "SELECT c.id, c.liste, CASE WHEN c.verrouillee THEN '' ELSE c.nom END AS nom, c.groupe, c.numero, c.relecture, " +
@@ -293,10 +298,10 @@ interface Requetes {
         generation: Int,
     ): List<Trace>
 
-    @Query("SELECT * FROM marque WHERE liste = :liste")
+    @Query("SELECT * FROM marque WHERE liste = :liste AND genre IN $CONNUS")
     suspend fun marques(liste: Long): List<LigneMarque>
 
-    @Query("DELETE FROM marque WHERE liste = :liste")
+    @Query("DELETE FROM marque WHERE liste = :liste AND genre IN $CONNUS")
     suspend fun oublierMarques(liste: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -647,7 +652,7 @@ interface Requetes {
         genre: Genre,
     )
 
-    @Query("SELECT m.genre FROM marque m JOIN chaine c ON $MEME_CHAINE WHERE c.id = :chaine")
+    @Query("SELECT m.genre FROM marque m JOIN chaine c ON $MEME_CHAINE WHERE c.id = :chaine AND m.genre IN $CONNUS")
     suspend fun genres(chaine: Long): List<Genre>
 
     /** [genre] nul : format de départ. */
@@ -671,6 +676,26 @@ interface Requetes {
     suspend fun oublierReglage(cle: String)
 }
 
+/**
+ * Valeurs inconnues de cette version : l'application s'ouvre quand même. Sans cela, revenir à une version plus
+ * ancienne la fermerait à chaque lancement.
+ */
+class Tolerance {
+    @TypeConverter
+    fun cause(nom: String?): CauseEchec? =
+        if (nom == null) null else CauseEchec.entries.firstOrNull { it.name == nom } ?: CauseEchec.SERVEUR
+
+    @TypeConverter
+    fun nom(cause: CauseEchec?): String? = cause?.name
+
+    /** Ses identifiants ne se liront pas sous ce type : la liste paraîtra « à ressaisir », avec ses favoris. */
+    @TypeConverter
+    fun type(nom: String): TypeListe = TypeListe.entries.firstOrNull { it.name == nom } ?: TypeListe.M3U
+
+    @TypeConverter
+    fun nom(type: TypeListe): String = type.name
+}
+
 @Database(
     entities = [
         LigneCoffre::class,
@@ -685,6 +710,7 @@ interface Requetes {
     ],
     version = 1,
 )
+@TypeConverters(Tolerance::class)
 abstract class Base : RoomDatabase() {
     abstract fun requetes(): Requetes
 

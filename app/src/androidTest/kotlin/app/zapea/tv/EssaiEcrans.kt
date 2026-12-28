@@ -22,6 +22,7 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -89,6 +90,7 @@ abstract class EssaiEcrans : EssaiListes() {
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var ouverture by mutableIntStateOf(0)
     private var affiches by mutableStateOf(true)
+    private val android by lazy { StateRestorationTester(regle) }
 
     @Before
     fun afficher() {
@@ -125,7 +127,7 @@ abstract class EssaiEcrans : EssaiListes() {
                 horloge = { heureGuide },
                 journal = journal::lire,
             )
-        regle.setContent { if (affiches) key(ouverture) { Factices { AppZapea(services, "TEMOIN") } } }
+        android.setContent { if (affiches) key(ouverture) { Factices { AppZapea(services, "TEMOIN") } } }
     }
 
     /** Par défaut, la boucle locale : toujours joignable, même sans réseau. */
@@ -143,6 +145,12 @@ abstract class EssaiEcrans : EssaiListes() {
         regle.waitForIdle()
         Thread.sleep(REQUETES_MS)
         finir(portee)
+    }
+
+    /** Comme si Android avait fermé l'application derrière une autre : seul ce qu'il garde revient. */
+    protected fun revenirApresFermetureParAndroid() {
+        android.emulateSavedInstanceStateRestore()
+        regle.waitForIdle()
     }
 
     /** Comme une nouvelle ouverture : aucun état d'écran n'est gardé. */

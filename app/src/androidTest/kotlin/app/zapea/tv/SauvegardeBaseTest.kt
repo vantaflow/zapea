@@ -33,6 +33,7 @@ private const val MOT = "un mot inventé"
 /** Une sauvegarde faite sur une box, relue sur une autre dont la clé est différente. */
 @RunWith(AndroidJUnit4::class)
 class SauvegardeBaseTest : EssaiBase() {
+    private val reglages = mapOf("langue" to "en", "delai_listes" to "12", "reprise" to "non")
     private val tables = listOf("coffre", "liste", "chaine", "marque", "reglage", "guide")
 
     private fun chaine(
@@ -63,7 +64,7 @@ class SauvegardeBaseTest : EssaiBase() {
         donnees.marquer(lues[3], Genre.ZOOM, true)
         donnees.marquerGroupe(fichier, "Futur", Genre.VERROU, true)
         donnees.guides.ajouter("http://x.invalid/guide.xml")
-        donnees.regler("langue", "en")
+        reglages.forEach { (cle, valeur) -> donnees.regler(cle, valeur) }
         donnees.regler("vues", "propre à cette box")
     }
 
@@ -99,11 +100,6 @@ class SauvegardeBaseTest : EssaiBase() {
         }
     }
 
-    private fun executer(sql: String) {
-        val chemin = contexte.getDatabasePath("essai.db").path
-        SQLiteDatabase.openDatabase(chemin, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL(sql) }
-    }
-
     @Test
     fun toutRevientSurUneAutreBox() =
         runBlocking {
@@ -133,7 +129,7 @@ class SauvegardeBaseTest : EssaiBase() {
             assertEquals(listOf(true, false, true), listes.map { it.active })
             assertTrue(listes.all { it.prete && !it.aRessaisir })
             assertEquals("inventé", (donnees.acces(listes[1].id) as Acces.Xtream).motDePasse)
-            assertEquals("en", donnees.reglage("langue"))
+            reglages.forEach { (cle, valeur) -> assertEquals(cle, valeur, donnees.reglage(cle)) }
             assertNull(donnees.reglage("vues"))
 
             val chaines = donnees.chaines(listes[2].id, 0, 9)
@@ -229,6 +225,27 @@ class SauvegardeBaseTest : EssaiBase() {
             assertTrue(donnees.sauvegarde.remplacer(prete, accord))
             donnees.retirerInachevees()
             assertEquals(Contenu(listes = 3, guides = 1), donnees.sauvegarde.contenu())
+        }
+
+    /** Comme après un retour à une version plus ancienne, qui ne connaît pas tout ce que la base contient. */
+    @Test
+    fun desValeursInconnuesNEmpechentPasDOuvrir() =
+        runBlocking {
+            remplir()
+            val m3u = donnees.listes().first().id
+            executer("UPDATE liste SET echec = 'CAUSE_FUTURE' WHERE id = $m3u")
+            executer("INSERT INTO marque SELECT liste, 'GENRE_FUTUR', cle, empreinte FROM marque WHERE liste = $m3u")
+            executer("UPDATE liste SET type = 'TYPE_FUTUR' WHERE nom = 'Compte'")
+            rouvrir()
+            val lues = donnees.listes()
+            assertEquals(3, lues.size)
+            assertNotNull(lues.first().historique.echec)
+            assertEquals(3, donnees.sauvegarde.contenu().listes)
+            val favori = donnees.favoris(m3u).single()
+            donnees.formatImage(favori.id)
+            donnees.importer(m3u, sequenceOf(chaine("Une"))) { InfosListe() }
+            assertEquals(listOf("Une"), donnees.favoris(m3u).map { it.nom })
+            assertTrue(copie().getValue("marque").any { "GENRE_FUTUR" in it })
         }
 
     @Test

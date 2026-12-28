@@ -78,7 +78,8 @@ class Zapea : Application() {
             journal = journal::lire,
             compte = Comptes(donnees, journal::noter)::etat,
             rythme = Rythme(),
-            lecteur = { LecteurMedia3(it) },
+            lecteur = { LecteurMedia3(it, journal::noter) },
+            noter = journal::noter,
         )
     }
 
