@@ -158,7 +158,7 @@ class SourceVideoTest : EssaiListes() {
             val source = sources.createDataSource()
             return source.open(DataSpec(Uri.parse("$base/a"))).also { source.close() } to sources.sansSauts
         }
-        // Un film trop gros pour être relu à chaque saut. Une taille est toujours dite, sinon il passerait pour du direct.
+        // Un film trop gros pour être relu à chaque saut. Sans taille du tout, il passerait pour du direct.
         assertEquals(9_000_000L to true, ouvrir(9_000_000, fichier = true))
         assertEquals(listOf("bytes=0-"), http.plages.toList())
         val (dite, sansSauts) = ouvrir(null, fichier = true)
