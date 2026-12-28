@@ -33,12 +33,24 @@ class Donnees(unittest.TestCase):
         donnees = (RACINE / 'app/src/main/kotlin/app/zapea/tv/donnees/Donnees.kt').read_text(encoding='utf-8')
         self.assertEqual(donnees.count('adresseDe('), 2)
 
+    def test_aucun_titre_d_une_chaine_masquee_ou_verrouillee(self):
+        texte = (RACINE / 'app/src/main/kotlin/app/zapea/tv/donnees/BaseGuide.kt').read_text(encoding='utf-8')
+        self.assertIn('WHERE c.masquee = 0', texte)
+        requetes = [r for r in texte.split('@Query(') if 'p.titre' in r]
+        self.assertEqual(len(requetes), 3)
+        for requete in requetes:
+            if 'CASE WHEN c.verrouillee THEN' in requete:
+                self.assertIn('c.masquee = 0', requete)
+            else:
+                self.assertIn('$DU_GUIDE', requete)
+                self.assertIn('c.verrouillee = 0', requete)
+
     def test_les_secrets_sont_des_blocs_chiffres(self):
         schema = json.loads(max(SCHEMAS.glob('*.json'), key=lambda f: int(f.stem)).read_text(encoding='utf-8'))
         genres = {(t['tableName'], c['columnName']): c['affinity']
                   for t in schema['database']['entities'] for c in t['fields']}
         for colonne in (('coffre', 'cle'), ('liste', 'acces'), ('liste', 'guide'), ('chaine', 'adresse'),
-                        ('chaine', 'logo'), ('chaine', 'relecture_source')):
+                        ('chaine', 'logo'), ('chaine', 'relecture_source'), ('guide', 'adresse')):
             self.assertEqual(genres[colonne], 'BLOB', colonne)
 
 

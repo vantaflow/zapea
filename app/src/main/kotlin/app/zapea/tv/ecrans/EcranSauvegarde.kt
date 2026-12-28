@@ -1,0 +1,465 @@
+package app.zapea.tv.ecrans
+
+import android.content.ActivityNotFoundException
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import app.zapea.coeur.sauvegarde.CauseSauvegarde
+import app.zapea.coeur.sauvegarde.MOT_DE_PASSE_MIN
+import app.zapea.tv.R
+import app.zapea.tv.donnees.Accord
+import app.zapea.tv.donnees.Contenu
+import app.zapea.tv.saisie.EtatServeur
+import app.zapea.tv.saisie.Usage
+import app.zapea.tv.sauvegarde.Derniere
+import app.zapea.tv.sauvegarde.Issue
+import app.zapea.tv.sauvegarde.Lecture
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private const val TYPE = "application/octet-stream"
+private const val MOT = "mot"
+private const val CONFIRMATION = "mot-confirmation"
+
+private enum class Sens { SAUVER, RESTAURER }
+
+private sealed interface EtapeSauvegarde {
+    class Accueil(
+        val message: Int? = null,
+    ) : EtapeSauvegarde
+
+    /** Le fichier contiendra l'empreinte du code : seul un adulte le crée. */
+    data object CodeAvant : EtapeSauvegarde
+
+    class Voie(
+        val sens: Sens,
+        val message: Int? = null,
+    ) : EtapeSauvegarde
+
+    /** [source] : fichier à restaurer ; nul s'il viendra du téléphone, ou pour sauvegarder. */
+    class MotDePasse(
+        val sens: Sens,
+        val parTelephone: Boolean,
+        val source: Uri? = null,
+        val message: Int? = null,
+    ) : EtapeSauvegarde
+
+    data object EnCours : EtapeSauvegarde
+
+    class ParTelephone(
+        val sens: Sens,
+    ) : EtapeSauvegarde
+
+    class Confirmer(
+        val actuel: Contenu,
+    ) : EtapeSauvegarde
+
+    data object QuelCode : EtapeSauvegarde
+
+    data object NouveauCode : EtapeSauvegarde
+
+    data object CodeDeLaBox : EtapeSauvegarde
+}
+
+private val CODES = setOf(EtapeSauvegarde.CodeAvant, EtapeSauvegarde.CodeDeLaBox, EtapeSauvegarde.NouveauCode)
+
+/** Sauvegarde et restauration, étape par étape. Le mot de passe ne quitte jamais la mémoire de cet écran. */
+@Composable
+fun EcranSauvegarde(
+    services: Services,
+    retour: () -> Unit,
+    fini: () -> Unit,
+) {
+    val contexte = LocalContext.current
+    val portee = rememberCoroutineScope()
+    val sauvegardes = services.sauvegardes
+    var etape by remember { mutableStateOf<EtapeSauvegarde>(EtapeSauvegarde.Accueil()) }
+    var mot by remember { mutableStateOf("") }
+    var chaines by remember { mutableIntStateOf(0) }
+    var travail by remember { mutableStateOf<Job?>(null) }
+    var prete by remember { mutableStateOf<Lecture.Prete?>(null) }
+    EcranProtege()
+    EcranAllume()
+
+    val quitter: (Int?) -> Unit = { message ->
+        travail?.cancel()
+        prete?.let(sauvegardes::abandonner)
+        prete = null
+        mot = ""
+        etape = EtapeSauvegarde.Accueil(message)
+    }
+    DisposableEffect(Unit) { onDispose { prete?.let(sauvegardes::abandonner) } }
+
+    fun remplacer(
+        accord: Accord?,
+        nouveauCode: String? = null,
+    ) {
+        val lue = prete ?: return
+        etape = EtapeSauvegarde.EnCours
+        // Dans la portée de l'écran, mais la bascule elle-même ne s'interrompt pas.
+        travail =
+            portee.launch {
+                when (sauvegardes.remplacer(lue, accord, nouveauCode)) {
+                    Issue.FAITE -> {
+                        prete = null
+                        fini()
+                    }
+                    Issue.CODE_DEMANDE -> etape = EtapeSauvegarde.CodeDeLaBox
+                    Issue.ECHEC -> quitter(R.string.sauvegarde_enregistrement)
+                }
+            }
+    }
+
+    suspend fun apresConfirmation() {
+        val actuel = sauvegardes.contenu()
+        val lue = prete ?: return
+        when {
+            actuel.verrous > 0 -> etape = EtapeSauvegarde.CodeDeLaBox
+            lue.preparee.contenu.code && !actuel.code -> etape = EtapeSauvegarde.QuelCode
+            else -> remplacer(null)
+        }
+    }
+
+    suspend fun recevoir(
+        lecture: Lecture,
+        reessayer: (Int) -> EtapeSauvegarde,
+    ) {
+        when (lecture) {
+            is Lecture.Refusee -> etape = reessayer(texteRefus(lecture.raison))
+            is Lecture.Prete -> {
+                prete = lecture
+                mot = ""
+                val actuel = sauvegardes.contenu()
+                if (actuel.vide) apresConfirmation() else etape = EtapeSauvegarde.Confirmer(actuel)
+            }
+        }
+    }
+
+    val creer =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(TYPE)) { adresse ->
+            if (adresse == null) {
+                etape = EtapeSauvegarde.Voie(Sens.SAUVER, R.string.sauvegarde_sans_fichier)
+            } else {
+                chaines = 0
+                etape = EtapeSauvegarde.EnCours
+                travail =
+                    portee.launch {
+                        val raison =
+                            sauvegardes.sauvegarder(
+                                motDePasse = mot,
+                                lieu = nomFichier(contexte, adresse),
+                                sortie = { ouvrirSortie(contexte, adresse) },
+                                relire = { ouvrirFichier(contexte, adresse) },
+                            ) { chaines = it }
+                        if (raison != null) effacerFichier(contexte, adresse)
+                        quitter(raison?.let(::texteRefus) ?: R.string.sauvegarde_faite)
+                    }
+            }
+        }
+    val choisir =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { adresse ->
+            etape =
+                if (adresse == null) {
+                    EtapeSauvegarde.Voie(Sens.RESTAURER, R.string.sauvegarde_sans_fichier)
+                } else {
+                    EtapeSauvegarde.MotDePasse(Sens.RESTAURER, parTelephone = false, source = adresse)
+                }
+        }
+
+    fun versSelecteur(sens: Sens) {
+        try {
+            if (sens == Sens.SAUVER) creer.launch(nomPropose()) else choisir.launch(arrayOf("*/*"))
+        } catch (_: ActivityNotFoundException) {
+            etape = EtapeSauvegarde.Voie(sens, R.string.sauvegarde_sans_fichier)
+        }
+    }
+
+    fun valider(demande: EtapeSauvegarde.MotDePasse) {
+        when {
+            demande.parTelephone -> etape = EtapeSauvegarde.ParTelephone(demande.sens)
+            demande.source == null -> versSelecteur(Sens.SAUVER)
+            else -> {
+                chaines = 0
+                etape = EtapeSauvegarde.EnCours
+                travail =
+                    portee.launch {
+                        val lecture =
+                            sauvegardes.preparer(mot, { ouvrirFichier(contexte, demande.source) }) { chaines = it }
+                        recevoir(lecture) { EtapeSauvegarde.MotDePasse(demande.sens, false, demande.source, it) }
+                    }
+            }
+        }
+    }
+
+    BackHandler(enabled = etape !is EtapeSauvegarde.Accueil) { quitter(null) }
+    // Le code donné ne vaut que tant que quelqu'un est devant l'écran.
+    EnArrierePlan {
+        if (etape in CODES) quitter(null)
+    }
+    key(etape) {
+        when (val ici = etape) {
+            is EtapeSauvegarde.Accueil ->
+                Accueil(services, ici.message, retour, restaurer = { etape = EtapeSauvegarde.Voie(Sens.RESTAURER) }) {
+                    portee.launch {
+                        val verrous = sauvegardes.contenu().verrous
+                        etape = if (verrous > 0) EtapeSauvegarde.CodeAvant else EtapeSauvegarde.Voie(Sens.SAUVER)
+                    }
+                }
+            EtapeSauvegarde.CodeAvant ->
+                PageCode({ quitter(null) }) { annuler ->
+                    DemanderCode(services.parental, annuler) { etape = EtapeSauvegarde.Voie(Sens.SAUVER) }
+                }
+            is EtapeSauvegarde.Voie ->
+                ChoixVoie(
+                    message = ici.message,
+                    retour = { quitter(null) },
+                    fichier = {
+                        val sauver = ici.sens == Sens.SAUVER
+                        if (sauver) etape = EtapeSauvegarde.MotDePasse(ici.sens, false) else versSelecteur(ici.sens)
+                    },
+                    telephone = { etape = EtapeSauvegarde.MotDePasse(ici.sens, true) },
+                )
+            is EtapeSauvegarde.MotDePasse ->
+                SaisieMotDePasse(ici, mot, { mot = it }, { quitter(null) }) { valider(ici) }
+            EtapeSauvegarde.EnCours -> EnCours(chaines) { quitter(null) }
+            is EtapeSauvegarde.ParTelephone ->
+                ParTelephone(
+                    services = services,
+                    sens = ici.sens,
+                    mot = mot,
+                    chaines = chaines,
+                    avancer = { chaines = it },
+                    retour = { quitter(null) },
+                    sauvee = { raison -> quitter(raison?.let(::texteRefus) ?: R.string.sauvegarde_faite_telephone) },
+                    lue = { lecture ->
+                        portee.launch { recevoir(lecture) { EtapeSauvegarde.MotDePasse(ici.sens, true, null, it) } }
+                    },
+                )
+            is EtapeSauvegarde.Confirmer ->
+                Confirmation(prete, ici.actuel, { quitter(null) }) { portee.launch { apresConfirmation() } }
+            EtapeSauvegarde.QuelCode ->
+                QuelCode({ quitter(null) }, nouveau = { etape = EtapeSauvegarde.NouveauCode }) { remplacer(null) }
+            EtapeSauvegarde.NouveauCode ->
+                PageCode({ quitter(null) }) { annuler -> SaisirDeuxFois(annuler) { remplacer(null, it) } }
+            EtapeSauvegarde.CodeDeLaBox ->
+                PageCode({ quitter(null) }) { annuler ->
+                    DemanderCode(services.parental, annuler) { remplacer(it) }
+                }
+        }
+    }
+}
+
+private fun nomPropose() = "zapea-${SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())}.zapea"
+
+private fun texteRefus(raison: CauseSauvegarde): Int =
+    when (raison) {
+        CauseSauvegarde.ETRANGER -> R.string.sauvegarde_etranger
+        CauseSauvegarde.PLUS_RECENT -> R.string.sauvegarde_plus_recent
+        CauseSauvegarde.REFUSE -> R.string.sauvegarde_refuse
+        CauseSauvegarde.TROP_GROS -> R.string.sauvegarde_trop_gros
+        CauseSauvegarde.COUPE -> R.string.sauvegarde_coupe
+        CauseSauvegarde.EMPLACEMENT -> R.string.sauvegarde_emplacement
+        CauseSauvegarde.ENREGISTREMENT -> R.string.sauvegarde_enregistrement
+    }
+
+@Composable
+private fun Accueil(
+    services: Services,
+    message: Int?,
+    retour: () -> Unit,
+    restaurer: () -> Unit,
+    sauver: () -> Unit,
+) {
+    val selection = rememberSelection("sauvegarder")
+    val enLigne by services.enLigne.collectAsState()
+    val derniere by produceState<Result<Derniere?>?>(null) {
+        value = Result.success(services.sauvegardes.derniere())
+    }
+    Page(stringResource(R.string.sauvegarde), selection, retour) {
+        if (message != null) Texte(stringResource(message), Modifier.testTag("message"), taille = 22)
+        if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
+        derniere?.let { Texte(etatDerniere(it.getOrNull()), Modifier.testTag("derniere")) }
+        Bouton(stringResource(R.string.sauvegarder), selection.de("sauvegarder"), action = sauver)
+        Bouton(stringResource(R.string.restaurer), selection.de("restaurer"), action = restaurer)
+        Texte(stringResource(R.string.sauvegarde_avis), Modifier.testTag("avis"))
+    }
+}
+
+@Composable
+private fun etatDerniere(derniere: Derniere?): String {
+    if (derniere == null) return stringResource(R.string.sauvegarde_aucune)
+    val lieu = derniere.lieu ?: stringResource(R.string.sauvegarde_lieu_telephone)
+    return stringResource(R.string.sauvegarde_derniere, jour(derniere.quand), lieu)
+}
+
+@Composable
+private fun PageCode(
+    annuler: () -> Unit,
+    contenu: @Composable (() -> Unit) -> Unit,
+) = Page(stringResource(R.string.sauvegarde), rememberSelection("code-1")) { contenu(annuler) }
+
+@Composable
+private fun ChoixVoie(
+    message: Int?,
+    retour: () -> Unit,
+    fichier: () -> Unit,
+    telephone: () -> Unit,
+) {
+    val selection = rememberSelection(if (message == null) "voie-fichier" else "voie-telephone")
+    Page(stringResource(R.string.sauvegarde), selection, retour) {
+        if (message != null) Texte(stringResource(message), Modifier.testTag("message"), taille = 22)
+        Bouton(stringResource(R.string.voie_fichier), selection.de("voie-fichier"), action = fichier)
+        Bouton(stringResource(R.string.avec_telephone), selection.de("voie-telephone"), action = telephone)
+    }
+}
+
+/** Saisi deux fois pour sauvegarder : une faute de frappe rendrait le fichier illisible pour toujours. */
+@Composable
+private fun SaisieMotDePasse(
+    demande: EtapeSauvegarde.MotDePasse,
+    mot: String,
+    changer: (String) -> Unit,
+    retour: () -> Unit,
+    valider: () -> Unit,
+) {
+    val selection = rememberSelection(MOT)
+    val deuxFois = demande.sens == Sens.SAUVER
+    var confirmation by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf(demande.message) }
+    Page(stringResource(R.string.sauvegarde), selection, retour) {
+        val suivant = if (deuxFois) CONFIRMATION else "continuer"
+        val secret = KeyboardType.Password
+        Champ(ReglageChamp(MOT, R.string.sauvegarde_mot, suivant, genre = secret), mot, selection, changer = changer)
+        if (deuxFois) {
+            val encore = ReglageChamp(CONFIRMATION, R.string.sauvegarde_mot_encore, "continuer", genre = secret)
+            Champ(encore, confirmation, selection) { confirmation = it }
+        }
+        message?.let { Texte(stringResource(it), Modifier.testTag("message"), taille = 22) }
+        Bouton(stringResource(R.string.continuer), selection.de("continuer")) {
+            message =
+                when {
+                    mot.length < MOT_DE_PASSE_MIN -> R.string.sauvegarde_mot_court
+                    deuxFois && mot != confirmation -> R.string.sauvegarde_mots_differents
+                    else -> null
+                }
+            if (message == null) valider()
+        }
+        if (deuxFois) Texte(stringResource(R.string.sauvegarde_avis), Modifier.testTag("avis"))
+    }
+}
+
+@Composable
+private fun EnCours(
+    chaines: Int,
+    annuler: () -> Unit,
+) {
+    val selection = rememberSelection("annuler")
+    Page(stringResource(R.string.sauvegarde), selection) {
+        Avancement(chaines)
+        Bouton(stringResource(R.string.annuler), selection.de("annuler"), action = annuler)
+    }
+}
+
+@Composable
+private fun Avancement(chaines: Int) {
+    val texte =
+        if (chaines == 0) {
+            stringResource(R.string.sauvegarde_preparation)
+        } else {
+            stringResource(R.string.sauvegarde_avancement, chaines)
+        }
+    Texte(texte, Modifier.testTag("avancement"), taille = 22)
+}
+
+@Composable
+private fun ParTelephone(
+    services: Services,
+    sens: Sens,
+    mot: String,
+    chaines: Int,
+    avancer: (Int) -> Unit,
+    retour: () -> Unit,
+    sauvee: (CauseSauvegarde?) -> Unit,
+    lue: (Lecture) -> Unit,
+) {
+    val selection = rememberSelection("retour")
+    val usage = if (sens == Sens.SAUVER) Usage.SAUVEGARDER else Usage.RESTAURER
+    Page(stringResource(R.string.telephone_titre), selection, retour) {
+        PageDuTelephone(services, usage, selection) { _, etat, _ ->
+            Avancement(chaines)
+            LaunchedEffect(etat) {
+                avancer(0)
+                if (etat is EtatServeur.Remet) {
+                    sauvee(services.sauvegardes.remettre(mot, etat.remise, avancer))
+                } else if (etat is EtatServeur.Recu) {
+                    lue(services.sauvegardes.recevoir(mot, etat.envoi, avancer))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Confirmation(
+    prete: Lecture.Prete?,
+    actuel: Contenu,
+    retour: () -> Unit,
+    confirmer: () -> Unit,
+) {
+    val selection = rememberSelection("retour")
+    Page(stringResource(R.string.restaurer), selection, retour) {
+        if (prete != null) {
+            val lu = prete.preparee
+            Texte(stringResource(R.string.sauvegarde_du, jour(lu.quand), resume(lu.contenu)), taille = 22)
+        }
+        Texte(stringResource(R.string.sauvegarde_remplace, resume(actuel)), Modifier.testTag("remplace"), taille = 22)
+        Bouton(stringResource(R.string.sauvegarde_remplacer), selection.de("remplacer"), action = confirmer)
+    }
+}
+
+@Composable
+private fun resume(contenu: Contenu): String =
+    stringResource(
+        R.string.sauvegarde_contenu,
+        contenu.listes,
+        contenu.favoris,
+        contenu.masques,
+        contenu.verrous,
+        contenu.guides,
+    )
+
+/** Box neuve : un code oublié ne doit pas revenir de force avec la sauvegarde. */
+@Composable
+private fun QuelCode(
+    retour: () -> Unit,
+    nouveau: () -> Unit,
+    garder: () -> Unit,
+) {
+    val selection = rememberSelection("garder-code")
+    Page(stringResource(R.string.controle_parental), selection, retour) {
+        Texte(stringResource(R.string.sauvegarde_avec_code), taille = 22)
+        Bouton(stringResource(R.string.sauvegarde_garder_code), selection.de("garder-code"), action = garder)
+        Bouton(stringResource(R.string.sauvegarde_nouveau_code), selection.de("choisir-code"), action = nouveau)
+    }
+}

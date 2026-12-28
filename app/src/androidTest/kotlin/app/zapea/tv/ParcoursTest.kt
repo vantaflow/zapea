@@ -1,0 +1,110 @@
+package app.zapea.tv
+
+import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsFocused
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Toute l'application, une fois aux flèches seules, une fois à la souris seule. */
+@RunWith(AndroidJUnit4::class)
+class ParcoursTest : EssaiGuide() {
+    private val pages =
+        listOf("vos-listes", "guides", "lecture", "masquees", "parental", "sauvegarde", "langue", "a-propos")
+
+    private fun preparer() {
+        ajouter("Une", "A/Info/1/a", "B/Info/2/b", "C/Sport/2")
+        guide("a", "b")
+        commencer()
+        regle.attendre("chaines")
+    }
+
+    private fun aller(nom: String) = regle.versLa(nom) { appuyer(it) }
+
+    private fun valider() = appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+
+    private fun attendreVideo() {
+        attendreOuverte("a:A")
+        regle.attendre("video")
+        regle.controlerLesNoms("video")
+    }
+
+    @Test
+    fun toutSeFaitAuxFleches() {
+        preparer()
+        regle.controlerLesNoms("chaines")
+        aller("ouvrir-reglages")
+        valider()
+        pages.forEach { page ->
+            aller(page)
+            valider()
+            regle.waitUntil(20_000) { !regle.onAllNodesPresent("a-propos") }
+            regle.controlerLesNoms(page)
+            appuyer(KeyEvent.KEYCODE_BACK)
+            regle.attendre(page).assertIsFocused()
+        }
+        appuyer(KeyEvent.KEYCODE_BACK)
+        regle.attendre("ouvrir-reglages").assertIsFocused()
+
+        listOf("guide" to "ecran-guide", "chercher" to "ecran-recherche").forEach { (bouton, ecran) ->
+            aller(bouton)
+            valider()
+            regle.attendre(ecran)
+            regle.controlerLesNoms(ecran)
+            appuyer(KeyEvent.KEYCODE_BACK)
+            regle.attendre("chaines")
+        }
+    }
+
+    @Test
+    fun toutSeFaitALaSouris() {
+        preparer()
+        regle.souris("ouvrir-reglages")
+        pages.forEach { page ->
+            regle.souris(page)
+            regle.waitUntil(20_000) { !regle.onAllNodesPresent("a-propos") }
+            regle.souris("retour")
+            regle.attendre(page)
+        }
+        regle.souris("retour")
+        regle.attendre("chaines")
+
+        listOf("guide" to "ecran-guide", "chercher" to "ecran-recherche").forEach { (bouton, ecran) ->
+            regle.souris(bouton)
+            regle.attendre(ecran)
+            regle.souris("fermer")
+            regle.attendre("chaines")
+        }
+
+        regle.souris("chaine-choisi")
+        attendreVideo()
+        listOf("reglages" to "son-et-image", "numero" to "chiffre-1").forEach { (bouton, ecran) ->
+            regle.souris("video")
+            regle.souris(bouton)
+            regle.attendre(ecran)
+            regle.controlerLesNoms(ecran)
+            regle.souris("fermer")
+            regle.attendre("video")
+        }
+        // Deux chaînes portent le numéro 2 : le choix se quitte aussi sans choisir.
+        regle.souris("video")
+        regle.souris("numero")
+        regle.souris("chiffre-2")
+        regle.souris("valider")
+        regle.attendre("choix-0")
+        regle.souris("fermer")
+        regle.attendre("video")
+    }
+
+    @Test
+    fun leGuideRevientApresVosGuides() {
+        preparer()
+        ouvrirGuide()
+        attendreTexte("grille", "Émission 2 de a")
+        regle.souris("vos-guides")
+        regle.attendre("guide-adresse")
+        appuyer(KeyEvent.KEYCODE_BACK)
+        regle.attendre("ecran-guide")
+        attendreTexte("grille", "Émission 2 de a")
+    }
+}

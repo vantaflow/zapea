@@ -68,8 +68,8 @@ class EcranChainesTest : EssaiTele() {
         regle.onNodeWithTag("chaine-choisi").assertIsDisplayed()
 
         // La place est retrouvée au retour d'un autre écran.
-        regle.attendre("vos-listes").performClick()
-        regle.attendre("essais")
+        regle.attendre("ouvrir-reglages").performClick()
+        regle.attendre("a-propos")
         appuyer(KeyEvent.KEYCODE_BACK)
         regle.attendre("chaines")
         attendreAnnonce("C270")

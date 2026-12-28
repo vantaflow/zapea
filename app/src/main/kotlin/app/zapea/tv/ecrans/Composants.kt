@@ -10,6 +10,8 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +41,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -85,8 +88,16 @@ internal fun Texte(
     texte: String,
     modifier: Modifier = Modifier,
     taille: Int = 18,
+    lignes: Int = Int.MAX_VALUE,
 ) {
-    Text(texte, modifier = modifier, color = TexteClair, fontSize = taille.sp)
+    Text(
+        texte,
+        modifier = modifier,
+        color = TexteClair,
+        fontSize = taille.sp,
+        maxLines = lignes,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** Élément choisi d'un écran, retrouvé au retour. Chaque élément a un nom, qui sert aussi aux essais. */
@@ -129,6 +140,17 @@ class Selection(
         }
     }
 }
+
+/** Boutons côte à côte, à la ligne s'il le faut : une souris sans molette latérale les atteint tous. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Boutons(contenu: @Composable () -> Unit) =
+    FlowRow(
+        // La marge laisse la place au bouton choisi, un peu plus grand : sans elle, il serait rogné.
+        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) { contenu() }
 
 @Composable
 fun rememberSelection(premier: String): Selection {

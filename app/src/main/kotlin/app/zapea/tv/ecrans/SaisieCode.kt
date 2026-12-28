@@ -103,6 +103,15 @@ internal fun ChoisirCode(
     fini: (Accord) -> Unit,
 ) {
     val portee = rememberCoroutineScope()
+    SaisirDeuxFois(annuler) { code -> portee.launch { parental.choisir(code, accord)?.let(fini) } }
+}
+
+/** [fini] ne reçoit le code qu'une fois confirmé. Rien n'est enregistré ici. */
+@Composable
+internal fun SaisirDeuxFois(
+    annuler: () -> Unit,
+    fini: (String) -> Unit,
+) {
     var premier by remember { mutableStateOf<String?>(null) }
     var differents by remember { mutableStateOf(false) }
     BackHandler(onBack = annuler)
@@ -116,7 +125,7 @@ internal fun ChoisirCode(
         val attendu = premier
         differents = attendu != null && attendu != code
         premier = if (attendu == null) code else null
-        if (attendu == code) portee.launch { parental.choisir(code, accord)?.let(fini) }
+        if (attendu == code) fini(code)
     }
 }
 

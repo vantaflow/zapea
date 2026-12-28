@@ -5,15 +5,24 @@ import app.zapea.coeur.essai.Constat
 import app.zapea.coeur.essai.Panne
 import app.zapea.coeur.essai.Piste
 import app.zapea.coeur.essai.TypePiste
+import app.zapea.coeur.guide.Fiche
 import app.zapea.coeur.lecture.CauseArret
+import app.zapea.coeur.lecture.Disponible
 import app.zapea.coeur.lecture.Essais
+import app.zapea.coeur.lecture.FORMES_RELECTURE
 import app.zapea.coeur.lecture.FormatImage
+import app.zapea.coeur.lecture.Revue
 import app.zapea.coeur.lecture.Rythme
 import app.zapea.coeur.lecture.Vue
 import app.zapea.coeur.lecture.Vues
 import app.zapea.coeur.lecture.causeArret
+import app.zapea.coeur.lecture.disponible
+import app.zapea.coeur.lecture.finDemandee
+import app.zapea.coeur.lecture.finie
 import app.zapea.coeur.lecture.retrouverPiste
+import app.zapea.coeur.lecture.vers
 import app.zapea.coeur.listes.EtatCompte
+import app.zapea.coeur.listes.Moment
 import app.zapea.tv.donnees.Accord
 import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.donnees.Donnees
@@ -29,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -37,6 +47,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val PAUSE_MS = 200L
+private const val SAUT_MS = 500L
 private const val VUES = "vues"
 const val REPRISE = "reprise"
 const val NON = "non"
@@ -46,6 +57,8 @@ data class Regard(
     val chaine: Chaine,
     val groupe: String?,
     val favoris: Boolean = false,
+    /** Programme revu ; nul pour le direct. */
+    val revue: Revue? = null,
 ) {
     fun enVue() = Vue(chaine.liste, groupe, chaine.trace, favoris)
 }
@@ -81,6 +94,7 @@ data class Vision(
     val etat: EtatLecture = EtatLecture.Chargement,
     val pistes: List<Piste> = emptyList(),
     val format: FormatImage = FormatImage.AJUSTE,
+    val enPause: Boolean = false,
 )
 
 /** Choix de l'utilisateur pour un type de piste ; [piste] nulle : aucune. */
@@ -94,6 +108,8 @@ private class Arret(
     val panne: Panne,
     val commencee: Boolean,
     val stable: Boolean,
+    /** Endroit atteint, compté depuis l'ouverture. */
+    val positionMs: Long,
 )
 
 /** Passe d'une chaîne à l'autre. Toute ouverture passe par [ouvrir]. À utiliser depuis le fil principal. */
@@ -105,12 +121,18 @@ class Zappeur(
     private val enLigne: StateFlow<Boolean>,
     private val compte: suspend (Long) -> EtatCompte? = { null },
     private val rythme: Rythme = Rythme(),
+    private val horloge: () -> Long = System::currentTimeMillis,
 ) {
     private val vision = MutableStateFlow<Vision?>(null)
     private val verrou = Mutex()
     private var ouverture: Job? = null
     private var vues: Vues? = null
     private var suspendu = false
+    private val pause = MutableStateFlow(false)
+
+    /** Heure visée par des appuis pas encore appliqués. */
+    private var visee: Long? = null
+    private var saut: Job? = null
 
     /** Bon code saisi pour la chaîne à l'écran, et pour elle seule. */
     private var permis: Accord? = null
@@ -124,7 +146,9 @@ class Zappeur(
         chaine: Chaine,
         groupe: String?,
         favoris: Boolean = false,
-    ) = demander { Regard(chaine, groupe, favoris) }
+    ) = regarder(Regard(chaine, groupe, favoris))
+
+    fun regarder(regard: Regard) = demander { regard }
 
     fun zapper(suivante: Boolean) =
         demander { courant ->
@@ -171,6 +195,7 @@ class Zappeur(
     fun suspendre() {
         suspendu = true
         permis = null
+        garderPlace()
         couper()
     }
 
@@ -181,6 +206,58 @@ class Zappeur(
 
     fun reessayer() {
         vision.value?.let { viser(it.regard) }
+    }
+
+    fun basculerPause() {
+        val courante = vision.value ?: return
+        if (courante.regard.revue == null || courante.etat !is EtatLecture.Image) return
+        pause.value = !pause.value
+        vision.value = courante.copy(enPause = pause.value)
+        lecteur.pause(pause.value)
+    }
+
+    /** Heure du programme revu qui passe à l'écran, ou celle qui vient d'être visée. */
+    fun heureRevue(): Long? {
+        val revue = vision.value?.regard?.revue ?: return null
+        return visee ?: (revue.depuis + lecteur.constat().positionMs)
+    }
+
+    /** Appuis cumulés : le fournisseur ne reçoit qu'une demande pour une suite d'appuis. */
+    fun sauter(ecartMs: Long) {
+        val revue = vision.value?.regard?.revue ?: return
+        val heure = heureRevue() ?: return
+        visee = revue.vers(heure + ecartMs, horloge()).depuis
+        saut?.cancel()
+        saut =
+            portee.launch(Dispatchers.Main.immediate) {
+                delay(SAUT_MS)
+                visee?.let(::allerA)
+            }
+    }
+
+    /** Dans le flux s'il le permet, sinon par une nouvelle demande, l'ancienne connexion fermée. */
+    fun allerA(heure: Long) {
+        saut?.cancel()
+        visee = null
+        val regard = vision.value?.regard ?: return
+        val revue = regard.revue ?: return
+        val voulue = revue.vers(heure, horloge())
+        val position = voulue.depuis - revue.depuis
+        if (position >= 0 && lecteur.allerA(position)) return
+        viser(regard.copy(revue = voulue))
+    }
+
+    fun direct() {
+        val regard = vision.value?.regard ?: return
+        viser(regard.copy(revue = null))
+    }
+
+    /** Pour repartir du même endroit après une interruption. */
+    private fun garderPlace() {
+        val courante = vision.value ?: return
+        val revue = courante.regard.revue ?: return
+        val heure = heureRevue() ?: return
+        vision.value = courante.copy(regard = courante.regard.copy(revue = revue.vers(heure, horloge())))
     }
 
     /** Un bon code vient d'être saisi pour la chaîne à l'écran. */
@@ -198,6 +275,28 @@ class Zappeur(
         viser(regard.copy(chaine = regard.chaine.copy(verrouillee = true)))
     }
 
+    /** Ce qui passe sur la chaîne à l'écran. Avec le bon code, le titre se voit comme l'image. */
+    suspend fun fiche(instant: Long): Fiche? {
+        val chaine = vision.value?.regard?.chaine ?: return null
+        val actuelle = donnees.actuelle(chaine) ?: return null
+        return donnees.guides.fiche(actuelle.id, instant, permis)
+    }
+
+    /** Un favori vient de changer : la chaîne à l'écran le sait, sans que la vidéo s'arrête. */
+    suspend fun rafraichir() {
+        val avant = vision.value?.regard ?: return
+        val accord = permis
+        val chaine = donnees.actuelle(avant.chaine, accord) ?: return
+        val courant = vision.value ?: return
+        // Le code a pu cesser de valoir entre-temps : le vrai nom ne doit pas revenir.
+        if (permis === accord && courant.regard.enVue().memeChaine(avant.enVue())) {
+            // Une mise à jour de la liste a pu la verrouiller : le titre du programme revu s'efface aussi.
+            val cachee = chaine.verrouillee && accord == null
+            val revue = courant.regard.revue?.let { if (cachee) it.copy(titre = null) else it }
+            vision.value = courant.copy(regard = courant.regard.copy(chaine = chaine, revue = revue))
+        }
+    }
+
     fun fermer() {
         permis = null
         couper()
@@ -206,6 +305,9 @@ class Zappeur(
 
     private fun couper() {
         ouverture?.cancel()
+        saut?.cancel()
+        visee = null
+        pause.value = false
         lecteur.fermer()
         textes.value = emptyList()
     }
@@ -250,7 +352,13 @@ class Zappeur(
         }
         // Sans le code, le vrai nom ne reste pas non plus à l'écran.
         val cachee = regard.chaine.verrouillee && permis == null
-        val montre = if (cachee) regard.copy(chaine = regard.chaine.copy(nom = "")) else regard
+        val montre =
+            if (cachee) {
+                val revue = regard.revue?.copy(titre = null)
+                regard.copy(chaine = regard.chaine.copy(nom = ""), revue = revue)
+            } else {
+                regard
+            }
         vision.value = Vision(montre, format = avant?.format.takeIf { meme } ?: FormatImage.AJUSTE)
         if (suspendu) return
         ouverture =
@@ -261,12 +369,16 @@ class Zappeur(
     }
 
     /** Une ouverture après l'autre, jusqu'à une panne définitive. Zapper annule tout, essais compris. */
-    private suspend fun suivre(demande: Regard) {
+    private suspend fun suivre(depart: Regard) {
+        var demande = depart
         var essais = Essais()
         while (true) {
             if (attendreReseau()) essais = Essais()
             val arret = ouvrir(demande) ?: return
             if (arret.stable) essais = Essais()
+            demande = vision.value?.regard?.let { reprise(it, arret) } ?: return
+            // Coupée pendant une pause : rien ne sert de rouvrir avant la reprise.
+            pause.first { !it }
             if (!enLigne.value) continue
             val suite = essais.suivant(arret.panne, arret.commencee, rythme)
             if (suite == null) {
@@ -279,6 +391,27 @@ class Zappeur(
                 delay(essai.attenteMs)
             }
         }
+    }
+
+    /** Ce qu'il faut rouvrir ; nul si le programme revu est arrivé au bout. */
+    private fun reprise(
+        regard: Regard,
+        arret: Arret,
+    ): Regard? {
+        val revue = regard.revue ?: return regard
+        val heure = revue.depuis + arret.positionMs
+        if (arret.commencee && revue.finie(heure)) {
+            changer(EtatLecture.Echec(CauseArret.FINIE))
+            return null
+        }
+        val suite =
+            if (arret.commencee) {
+                revue.vers(heure, horloge())
+            } else {
+                // Rien n'est arrivé : ce fournisseur écrit peut-être ses adresses de l'autre façon.
+                revue.copy(forme = (revue.forme + 1) % FORMES_RELECTURE)
+            }
+        return regard.copy(revue = suite).also { vision.value = vision.value?.copy(regard = it) }
     }
 
     /** Vrai s'il a fallu attendre. */
@@ -313,16 +446,50 @@ class Zappeur(
             changer(EtatLecture.Echec(CauseArret.ABSENTE))
             return null
         }
-        val regard = demande.copy(chaine = chaine)
+        val libre = !chaine.verrouillee || accord != null
+        val revue = demande.revue?.let { if (libre) completer(it, chaine, accord) else it.copy(titre = null) }
+        val regard = demande.copy(chaine = chaine, revue = revue)
         val format = donnees.formatImage(chaine.id)
         vision.value = vision.value?.copy(regard = regard, format = format)
-        return when (val passage = donnees.passage(chaine.id, accord)) {
+        val refus = revue?.takeIf { libre }?.let { refusDe(it, chaine) }
+        if (refus != null) {
+            changer(EtatLecture.Echec(refus))
+            return null
+        }
+        val maintenant = horloge()
+        val moment = revue?.let { Moment(it.depuis, it.finDemandee(maintenant), maintenant, it.forme) }
+        return when (val passage = donnees.passage(chaine.id, accord, moment)) {
             // Certaines listes ajoutent des options après « | », inconnues du lecteur.
             is Passage.Libre -> lire(regard, passage.adresse.substringBefore('|'))
+            Passage.SansRelecture -> null.also { changer(EtatLecture.Echec(CauseArret.SANS_RELECTURE)) }
             Passage.Verrouille -> null.also { changer(EtatLecture.Verrou) }
             Passage.Illisible -> null.also { changer(EtatLecture.Echec(CauseArret.A_RESSAISIR)) }
         }
     }
+
+    /** Retrouve le programme dans le guide, une fois le code donné s'il en faut un. */
+    private suspend fun completer(
+        revue: Revue,
+        chaine: Chaine,
+        accord: Accord?,
+    ): Revue {
+        if (revue.titre != null) return revue
+        val fiche = donnees.guides.fiche(chaine.id, revue.instant, accord)
+        val programme = fiche.actuel?.programme ?: return revue
+        val depuis = if (revue.depuis == revue.debut) programme.debut else revue.depuis
+        return revue.copy(debut = programme.debut, fin = programme.fin, titre = programme.titre, depuis = depuis)
+    }
+
+    private fun refusDe(
+        revue: Revue,
+        chaine: Chaine,
+    ): CauseArret? =
+        when (disponible(chaine.relecture, chaine.relectureJours, revue.debut, revue.fin, horloge())) {
+            Disponible.OUI -> null
+            Disponible.PAS_FINI -> CauseArret.PAS_FINI
+            Disponible.TROP_ANCIEN -> CauseArret.TROP_ANCIEN
+            Disponible.SANS_RELECTURE -> CauseArret.SANS_RELECTURE
+        }
 
     private suspend fun lire(
         regard: Regard,
@@ -352,20 +519,24 @@ class Zappeur(
                 restaurer.removeAll(restaurer.filter { restaurerChoix(it, constat.pistes) }.toSet())
             }
             val montrer: (List<SousTitre>) -> Unit = { if (travail.isActive) textes.value = it }
-            lecteur.ouvrir(adresse, surface, montrer, observer)
+            lecteur.ouvrir(adresse, surface, montrer, observer, depuisLeDebut = regard.revue != null)
             val garde =
                 launch {
-                    sort.collectLatest { sortVraiment ->
-                        delay(if (sortVraiment) rythme.stableMs else rythme.silenceMs)
-                        if (sortVraiment) stable = true else panne.complete(Panne.RESEAU)
-                    }
+                    // En pause, le silence est voulu.
+                    combine(sort, pause) { sortVraiment, arrete -> sortVraiment.takeIf { !arrete } }
+                        .collectLatest { sortVraiment ->
+                            if (sortVraiment == null) return@collectLatest
+                            delay(if (sortVraiment) rythme.stableMs else rythme.silenceMs)
+                            if (sortVraiment) stable = true else panne.complete(Panne.RESEAU)
+                        }
                 }
             val cause = panne.await()
             garde.cancel()
+            val position = lecteur.constat().positionMs
             // Tout de suite : l'essai suivant ne doit jamais ouvrir une seconde connexion.
             lecteur.fermer()
             textes.value = emptyList()
-            Arret(cause, commencee, stable)
+            Arret(cause, commencee, stable, position)
         }
 
     /** Remet, après une coupure, la langue choisie. Faux tant que ces pistes ne sont pas connues. */

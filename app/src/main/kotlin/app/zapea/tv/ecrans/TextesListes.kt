@@ -6,8 +6,6 @@ import androidx.compose.ui.res.stringResource
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.tv.R
 import app.zapea.tv.donnees.Liste
-import java.text.DateFormat
-import java.util.Date
 
 @StringRes
 fun texteEchec(raison: CauseEchec): Int =
@@ -30,12 +28,18 @@ fun texteEchec(raison: CauseEchec): Int =
 /** État d'une liste en une ligne. [lues] : chaînes déjà lues si une mise à jour est en cours. */
 @Composable
 internal fun Liste.enClair(lues: Int?): String {
-    val date = historique.importee?.let { DateFormat.getDateInstance(DateFormat.SHORT).format(Date(it)) }.orEmpty()
+    val date = historique.importee?.let { jour(it) }.orEmpty()
+    val echec = historique.echec
     return when {
-        lues != null -> stringResource(R.string.etat_en_cours, lues)
+        lues != null && date.isEmpty() -> stringResource(R.string.etat_en_cours, lues)
+        lues != null -> stringResource(R.string.etat_en_cours_gardee, lues, date)
         aRessaisir -> stringResource(R.string.echec_a_ressaisir)
         !active -> stringResource(R.string.etat_desactivee)
-        historique.echec != null -> stringResource(R.string.etat_echec, date)
+        echec != null -> {
+            val gardee = stringResource(R.string.etat_echec, date)
+            stringResource(R.string.etat_echec_cause, gardee, stringResource(texteEchec(echec)))
+        }
+        historique.importee == null -> stringResource(R.string.etat_jamais)
         else -> stringResource(R.string.etat_pret, chaines, date)
     }
 }

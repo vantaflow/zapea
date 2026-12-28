@@ -21,6 +21,7 @@ import java.net.URL
 private const val DELAI_MS = 8_000
 private const val REDIRECTIONS_MAX = 5
 private const val PARTIEL = 206
+private const val SAUT_MAX = 8_000_000L
 private val REDIRECTIONS = setOf(301, 302, 303, 307, 308)
 internal val PROTOCOLES = setOf("http", "https")
 
@@ -69,6 +70,8 @@ private class SourceVideo(
         flux = contenu
         // Un serveur qui ignore la position demandée renvoie tout depuis le début.
         val aSauter = if (code == PARTIEL) 0 else demande.position
+        // Relire des gigaoctets pour les jeter n'aurait pas de fin : une nouvelle demande fera mieux.
+        if (aSauter > SAUT_MAX) throw IOException("position ignorée par le serveur")
         sauter(contenu, aSauter)
         val annonce = lien.contentLengthLong
         reste =

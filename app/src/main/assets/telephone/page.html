@@ -6,19 +6,21 @@
 <title>Zapéa</title>
 <link rel="stylesheet" href="/page.css">
 </head>
-<body>
+<body data-usage="USAGE_DE_LA_PAGE">
 <h1>Zapéa</h1>
 <p class="attention">
 <span lang="fr">Utilisez cette page seulement sur le wifi de la maison. Sur un réseau partagé, saisissez plutôt sur la télé.</span>
 <span lang="en">Use this page only on your home Wi-Fi. On a shared network, type on the TV instead.</span>
 </p>
 <noscript><p><span lang="fr">Ce téléphone ne peut pas utiliser cette page. Saisissez sur la télé.</span><span lang="en">This phone cannot use this page. Type on the TV instead.</span></p></noscript>
+<h2 data-pour="RESTAURER"><span lang="fr">Restaurer une sauvegarde</span><span lang="en">Restore a backup</span></h2>
+<h2 data-pour="SAUVEGARDER"><span lang="fr">Recevoir la sauvegarde</span><span lang="en">Get the backup</span></h2>
 <form id="envoi" autocomplete="off" novalidate>
 <label for="code-tele"><span lang="fr">Code affiché sur la télé</span><span lang="en">Code shown on the TV</span></label>
 <input id="code-tele" type="tel" maxlength="6" autocomplete="off">
-<p class="choix"><label><input type="radio" name="type" value="M3U" checked> <span lang="fr">Adresse M3U</span><span lang="en">M3U address</span></label></p>
-<p class="choix"><label><input type="radio" name="type" value="XTREAM"> <span lang="fr">Compte Xtream</span><span lang="en">Xtream account</span></label></p>
-<p class="choix"><label><input type="radio" name="type" value="FICHIER"> <span lang="fr">Fichier M3U</span><span lang="en">M3U file</span></label></p>
+<p class="choix" data-pour="LISTE"><label><input type="radio" name="type" value="M3U" checked> <span lang="fr">Adresse M3U</span><span lang="en">M3U address</span></label></p>
+<p class="choix" data-pour="LISTE"><label><input type="radio" name="type" value="XTREAM"> <span lang="fr">Compte Xtream</span><span lang="en">Xtream account</span></label></p>
+<p class="choix" data-pour="LISTE"><label><input type="radio" name="type" value="FICHIER"> <span lang="fr">Fichier M3U</span><span lang="en">M3U file</span></label></p>
 <div id="pour-M3U">
 <label for="adresse"><span lang="fr">Adresse</span><span lang="en">Address</span></label>
 <input id="adresse" type="url" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
@@ -35,7 +37,7 @@
 <label for="fichier"><span lang="fr">Fichier</span><span lang="en">File</span></label>
 <input id="fichier" type="file">
 </div>
-<button id="bouton" type="submit"><span lang="fr">Envoyer à la télé</span><span lang="en">Send to the TV</span></button>
+<button id="bouton" type="submit"><span data-pour="LISTE RESTAURER"><span lang="fr">Envoyer à la télé</span><span lang="en">Send to the TV</span></span><span data-pour="SAUVEGARDER"><span lang="fr">Recevoir</span><span lang="en">Get it</span></span></button>
 </form>
 <div id="messages" role="status" aria-live="polite">
 <p id="m-envoi" hidden><span lang="fr">Envoi en cours…</span><span lang="en">Sending…</span> <span id="avancement"></span></p>
@@ -44,7 +46,10 @@
 <p id="m-ferme" hidden><span lang="fr">Demandez un nouveau code sur la télé.</span><span lang="en">Ask for a new code on the TV.</span></p>
 <p id="m-champs" hidden><span lang="fr">Remplissez tous les champs.</span><span lang="en">Fill in all the fields.</span></p>
 <p id="m-fichier" hidden><span lang="fr">Envoi non terminé. La télé dit pourquoi.</span><span lang="en">Not completed. The TV shows why.</span></p>
+<p id="m-recu" hidden><span lang="fr">Sauvegarde reçue. Touchez le lien pour la garder sur ce téléphone.</span><span lang="en">Backup received. Tap the link to keep it on this phone.</span></p>
+<p id="m-perdu" hidden><span lang="fr">Sauvegarde non reçue en entier. Recommencez sur la télé.</span><span lang="en">The backup did not arrive in full. Start again on the TV.</span></p>
 </div>
+<p><a id="enregistrer" hidden><span lang="fr">Enregistrer le fichier</span><span lang="en">Save the file</span></a></p>
 <script src="/page.js"></script>
 </body>
 </html>

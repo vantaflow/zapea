@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -53,27 +55,40 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import app.zapea.coeur.guide.Fiche
 import app.zapea.coeur.lecture.FormatImage
 import app.zapea.coeur.lecture.Numero
+import app.zapea.coeur.lecture.saut
 import app.zapea.coeur.listes.Genre
 import app.zapea.tv.R
+import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.lecture.EtatLecture
 import app.zapea.tv.lecture.Regard
 import app.zapea.tv.lecture.Vision
 import app.zapea.tv.lecture.Zappeur
+import app.zapea.tv.listes.Occupation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val BANDEAU_MS = 5_000L
 private const val SAISIE_MS = 2_000L
 private const val AVIS_MS = 3_000L
+private val CHANGER_DE_CHAINE = setOf(KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN)
+private val LECTURE_PAUSE =
+    setOf(
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        KeyEvent.KEYCODE_MEDIA_PLAY,
+        KeyEvent.KEYCODE_MEDIA_PAUSE,
+        KeyEvent.KEYCODE_SPACE,
+    )
 private val VALIDER =
     setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
-private enum class Mode { LISTE, VIDEO, COMMANDES, PAVE, CHOIX, SON_ET_IMAGE, ACTIONS, CODE }
+private enum class Mode { LISTE, VIDEO, COMMANDES, PAVE, CHOIX, SON_ET_IMAGE, ACTIONS, CODE, GUIDE, RECHERCHE }
 
 /** Là, les chiffres ne sont pas un numéro de chaîne. */
-private val SANS_NUMERO = setOf(Mode.ACTIONS, Mode.CODE)
+private val SANS_NUMERO = setOf(Mode.ACTIONS, Mode.CODE, Mode.RECHERCHE)
+private val PAR_DESSUS = setOf(Mode.GUIDE, Mode.RECHERCHE)
 
 private val GardePlace =
     listSaver<Place?, Any?>(
@@ -96,7 +111,16 @@ fun EcranTele(
         remember {
             val lecteur = services.lecteur(contexte)
             val enLigne = services.enLigne
-            Zappeur(services.donnees, lecteur, surface, portee, enLigne, services.compte, services.rythme)
+            Zappeur(
+                donnees = services.donnees,
+                lecteur = lecteur,
+                surface = surface,
+                portee = portee,
+                enLigne = enLigne,
+                compte = services.compte,
+                rythme = services.rythme,
+                horloge = services.horloge,
+            )
         }
     val chaines = remember { EtatChaines(services.donnees) }
     var souvenir by rememberSaveable(stateSaver = GardePlace) { mutableStateOf(null) }
@@ -116,11 +140,21 @@ fun EcranTele(
     var avantActions by remember { mutableStateOf(Mode.LISTE) }
     // Appui long encore maintenu : il a ouvert les actions, il ne doit pas en choisir une.
     var avaler by remember { mutableStateOf(false) }
+    var avantEcran by remember { mutableStateOf(Mode.LISTE) }
+    var guideQuitte by rememberSaveable { mutableStateOf(false) }
+    var departGuide by remember { mutableStateOf<Pair<Etendue, Chaine?>?>(null) }
 
     DisposableEffect(Unit) { onDispose { zappeur.fermer() } }
-    CouperEnArrierePlan(zappeur) { mode == Mode.LISTE || (mode == Mode.ACTIONS && avantActions == Mode.LISTE) }
+    CouperEnArrierePlan(zappeur) {
+        val derriere = if (mode == Mode.ACTIONS) avantActions else mode
+        derriere == Mode.LISTE || (derriere in PAR_DESSUS && avantEcran == Mode.LISTE)
+    }
+    // Le guide se charge en laissant la place à la vidéo.
+    LaunchedEffect(vision?.etat) { services.guides.lecture(occupation(vision?.etat)) }
+    DisposableEffect(Unit) { onDispose { services.guides.lecture(Occupation.LIBRE) } }
     EnArrierePlan {
         // Une saisie de code ne reste pas ouverte sans surveillance.
+        avaler = false
         if (mode == Mode.CODE) mode = Mode.VIDEO
         if (mode == Mode.ACTIONS) mode = avantActions
     }
@@ -135,8 +169,9 @@ fun EcranTele(
 
     val regarder: (Regard) -> Unit = { regard ->
         val courante = vision
-        val dejaLa = courante?.regard?.chaine?.id == regard.chaine.id && courante.etat !is EtatLecture.Echec
-        if (!dejaLa) zappeur.regarder(regard.chaine, regard.groupe, regard.favoris)
+        val meme = regard.enVue().memeChaine(courante?.regard?.enVue())
+        val dejaLa = meme && courante?.etat !is EtatLecture.Echec
+        if (!dejaLa || regard.revue != null || courante?.regard?.revue != null) zappeur.regarder(regard)
         mode = Mode.VIDEO
     }
     val montrerListe: () -> Unit = {
@@ -179,8 +214,36 @@ fun EcranTele(
                     mode = Mode.LISTE
                 }
                 change == Genre.VERROU -> if (suite.verrouillee) zappeur.verifier() else zappeur.reessayer()
+                else -> zappeur.rafraichir()
             }
         }
+    }
+    val ouvrirGuide: () -> Unit = {
+        val regard = vision?.regard
+        val rayon = chaines.rayon
+        departGuide =
+            if (mode != Mode.LISTE && regard != null) {
+                Etendue(regard.chaine.liste.takeIf { !regard.favoris }, regard.groupe) to regard.chaine
+            } else {
+                Etendue(rayon?.liste?.id, rayon?.groupe) to chaines.choisie
+            }
+        avantEcran = if (mode == Mode.LISTE) Mode.LISTE else Mode.VIDEO
+        mode = Mode.GUIDE
+    }
+    // « Vos guides » remplace cet écran : au retour, c'est le guide qui est attendu, pas la liste.
+    val versGuides: (Route) -> Unit = {
+        guideQuitte = true
+        ouvrir(it)
+    }
+    LaunchedEffect(pret) {
+        if (pret && guideQuitte) {
+            guideQuitte = false
+            ouvrirGuide()
+        }
+    }
+    val ouvrirRecherche: () -> Unit = {
+        avantEcran = if (mode == Mode.LISTE) Mode.LISTE else Mode.VIDEO
+        mode = Mode.RECHERCHE
     }
     // Chiffres d'une télécommande : validés seuls après un instant.
     LaunchedEffect(numero, mode) {
@@ -193,14 +256,16 @@ fun EcranTele(
         delay(AVIS_MS)
         avis = null
     }
-    BackHandler(enabled = mode != Mode.LISTE) {
+    val fermer: () -> Unit = {
         numero = null
         when {
             mode == Mode.VIDEO -> montrerListe()
             mode == Mode.ACTIONS -> mode = avantActions
+            mode in PAR_DESSUS -> mode = avantEcran
             else -> mode = if (vision == null) Mode.LISTE else Mode.VIDEO
         }
     }
+    BackHandler(enabled = mode != Mode.LISTE, onBack = fermer)
 
     Box(
         Modifier
@@ -211,12 +276,17 @@ fun EcranTele(
                 val touche = evenement.nativeKeyEvent.keyCode
                 val appui = evenement.type == KeyEventType.KeyDown
                 val chiffre = chiffre(touche).takeIf { mode !in SANS_NUMERO }
+                val premierAppui = appui && evenement.nativeKeyEvent.repeatCount == 0
+                val guide = touche == KeyEvent.KEYCODE_GUIDE && mode !in SANS_NUMERO
+                if (guide && premierAppui && mode != Mode.GUIDE) ouvrirGuide()
                 val validee = numero != null && mode != Mode.PAVE && touche in VALIDER
-                if (chiffre != null && appui) numero = (numero ?: Numero()).ajouter(chiffre)
+                if (chiffre != null && premierAppui) numero = (numero ?: Numero()).ajouter(chiffre)
                 if (validee && !appui) chercher()
                 val avalee = avaler && touche in VALIDER
                 if (avalee && !appui) avaler = false
-                chiffre != null || validee || avalee
+                val chercher = touche == KeyEvent.KEYCODE_SEARCH && mode !in SANS_NUMERO
+                if (chercher && premierAppui) ouvrirRecherche()
+                chiffre != null || validee || avalee || guide || chercher
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -225,7 +295,11 @@ fun EcranTele(
         AndroidView(factory = { surface }, modifier = Modifier.dansLeCadre(format, image?.ratio ?: 0f))
         if (image == null) Voile(vision) else SousTitres(sousTitres, image.ratio)
         // Pas d'économiseur d'écran par-dessus une vidéo ; il peut revenir sur la liste ou un message d'arrêt.
-        if (mode != Mode.LISTE && !enPanne) Box(Modifier.keepScreenOn())
+        val surImage = mode != Mode.LISTE && (mode !in PAR_DESSUS || image != null) && vision?.enPause != true
+        if (surImage && !enPanne) Box(Modifier.keepScreenOn())
+        val fiche = rememberFiche(vision?.regard?.enVue() to vision?.etat, services) { zappeur.fiche(it) }
+        val enRevue = vision?.regard?.revue != null
+        val revoir = remember(zappeur) { CommandesRevue(zappeur) }
         if (pret) {
             val commandes =
                 Commandes(
@@ -234,12 +308,36 @@ fun EcranTele(
                     numero = { mode = Mode.PAVE },
                     sonEtImage = { mode = Mode.SON_ET_IMAGE },
                     options = { vision?.let { agir(Cible.UneChaine(it.regard.chaine), false) } },
+                    guide = ouvrirGuide,
+                    recherche = ouvrirRecherche,
                     liste = montrerListe,
                 )
             when (mode) {
                 Mode.LISTE ->
-                    Liste(chaines, services, listes.orEmpty().isNotEmpty(), enLigne, agir, regarder, ouvrir)
-                Mode.ACTIONS -> cible?.let { PanneauActions(it, services, actionFinie) }
+                    Liste(
+                        chaines = chaines,
+                        services = services,
+                        avecListes = listes.orEmpty().isNotEmpty(),
+                        enLigne = enLigne,
+                        guide = ouvrirGuide,
+                        chercher = ouvrirRecherche,
+                        agir = agir,
+                        regarder = regarder,
+                        ouvrir = ouvrir,
+                    )
+                Mode.GUIDE ->
+                    departGuide?.let { (etendue, chaine) ->
+                        EcranGuide(services, etendue, chaine, enLigne, regarder, versGuides, fermer)
+                    }
+                Mode.RECHERCHE -> EcranRecherche(services, enLigne, regarder, fermer)
+                Mode.ACTIONS ->
+                    cible?.let {
+                        val voir: () -> Unit = {
+                            mode = avantActions
+                            ouvrirGuide()
+                        }
+                        PanneauActions(it, services, voir, actionFinie)
+                    }
                 Mode.CODE ->
                     Box(Modifier.background(FondVoile).padding(24.dp)) {
                         DemanderCode(services.parental, { mode = Mode.VIDEO }) {
@@ -249,22 +347,22 @@ fun EcranTele(
                     }
                 Mode.VIDEO ->
                     if (enPanne) {
-                        EcranPanne(commandes, zappeur::reessayer)
+                        EcranPanne(commandes, zappeur::reessayer, zappeur::direct.takeIf { enRevue })
                     } else {
-                        PleinEcran(vision, commandes) {
+                        PleinEcran(vision, fiche, commandes, revoir) {
                             mode = if (vision?.etat == EtatLecture.Verrou) Mode.CODE else Mode.COMMANDES
                         }
                     }
-                Mode.SON_ET_IMAGE -> vision?.let { SonEtImage(it, zappeur::choisir, zappeur::changerFormat) }
-                Mode.COMMANDES -> BandeauCommandes(vision, commandes, gestes) { mode = Mode.VIDEO }
+                Mode.SON_ET_IMAGE -> vision?.let { SonEtImage(it, zappeur::choisir, zappeur::changerFormat, fermer) }
+                Mode.COMMANDES -> BandeauCommandes(vision, fiche, commandes, revoir, gestes) { mode = Mode.VIDEO }
                 Mode.PAVE -> {
                     val selection = rememberSelection("chiffre-1")
-                    Pave(numero ?: Numero(), selection, { numero = it }, chercher)
+                    Pave(numero ?: Numero(), selection, { numero = it }, fermer, chercher)
                 }
                 Mode.CHOIX -> {
                     val selection = rememberSelection("choix-0")
                     val premier = doublons.firstOrNull()?.chaine?.numero ?: 0
-                    Choix(premier, doublons, listes.orEmpty(), selection, regarder)
+                    Choix(premier, doublons, listes.orEmpty(), selection, fermer, regarder)
                 }
             }
         }
@@ -273,6 +371,15 @@ fun EcranTele(
         avis?.let { Avis(stringResource(R.string.numero_absent, it), "avis") }
     }
 }
+
+private fun occupation(etat: EtatLecture?): Occupation =
+    when (etat) {
+        EtatLecture.Chargement -> Occupation.OUVERTURE
+        is EtatLecture.Image -> Occupation.IMAGE
+        // Des coupures répétées viennent peut-être du guide, si le compte n'admet qu'une connexion.
+        is EtatLecture.Essai -> if (etat.refus || etat.numero > 1) Occupation.REFUSEE else Occupation.OUVERTURE
+        else -> Occupation.LIBRE
+    }
 
 @Composable
 private fun BoxScope.Avis(
@@ -314,20 +421,26 @@ private fun Liste(
     services: Services,
     avecListes: Boolean,
     enLigne: Boolean,
+    guide: () -> Unit,
+    chercher: () -> Unit,
     agir: (Cible, Boolean) -> Unit,
     regarder: (Regard) -> Unit,
     ouvrir: (Route) -> Unit,
 ) {
     val vide = chaines.rayons.isEmpty()
     val focus = remember { FocusRequester() }
-    val selection = rememberSelection(if (avecListes) "vos-listes" else "ajouter")
+    val selection = rememberSelection(if (avecListes) "ouvrir-reglages" else "ajouter")
     Column(
         modifier = Modifier.fillMaxSize().background(FondVoile).padding(horizontal = 48.dp, vertical = 27.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Texte(stringResource(R.string.chaines_titre), taille = 26)
-            Bouton(stringResource(R.string.vos_listes), selection.de("vos-listes")) { ouvrir(Route(Ecran.LISTES)) }
+            Bouton(stringResource(R.string.reglages), selection.de("ouvrir-reglages")) {
+                ouvrir(Route(Ecran.REGLAGES))
+            }
+            Bouton(stringResource(R.string.guide_titre), selection.de("guide"), action = guide)
+            Bouton(stringResource(R.string.recherche), selection.de("chercher"), action = chercher)
             if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
         }
         if (vide) {
@@ -338,7 +451,25 @@ private fun Liste(
                 withFrameNanos { }
                 focus.requestFocus()
             }
-            GrilleChaines(chaines, services.logos, focus, Modifier.weight(1f).fillMaxWidth(), agir, regarder)
+            val chaine = chaines.choisie?.takeIf { chaines.dansChaines }
+            val fiche =
+                rememberFiche(chaine?.id, services) { instant ->
+                    chaine?.let { services.programmes.fiche(it.id, instant) }
+                }
+            // À côté sur une télé, dessous sur un petit écran.
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                if (maxWidth >= 720.dp) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        GrilleChaines(chaines, services.logos, focus, Modifier.weight(3f), agir, regarder)
+                        if (chaine != null) FicheProgramme(fiche, chaine.verrouillee, Modifier.weight(1f), lignes = 10)
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GrilleChaines(chaines, services.logos, focus, Modifier.weight(1f), agir, regarder)
+                        if (chaine != null) FicheProgramme(fiche, chaine.verrouillee, lignes = 2)
+                    }
+                }
+            }
         }
     }
 }
@@ -347,14 +478,20 @@ private fun Liste(
 @Composable
 private fun BoxScope.PleinEcran(
     vision: Vision?,
+    fiche: Fiche?,
     commandes: Commandes,
+    revoir: CommandesRevue,
     montrerCommandes: () -> Unit,
 ) {
+    val nom = stringResource(R.string.video_nom)
     val focus = remember { FocusRequester() }
     val selection = rememberSelection("suivante")
     var informer by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    LaunchedEffect(vision?.regard) {
+    val revue = vision?.regard?.revue
+    // Chaque appui pendant une relecture remontre l'heure.
+    var appuis by remember { mutableIntStateOf(0) }
+    LaunchedEffect(vision?.regard, appuis) {
         informer = true
         delay(BANDEAU_MS)
         informer = false
@@ -363,10 +500,15 @@ private fun BoxScope.PleinEcran(
         Modifier
             .fillMaxSize()
             .testTag("video")
+            .semantics { contentDescription = nom }
             .onKeyEvent { evenement ->
                 val touche = evenement.nativeKeyEvent.keyCode
                 val appui = evenement.type == KeyEventType.KeyDown
-                if (touche in VALIDER) {
+                val image = vision?.etat is EtatLecture.Image
+                if (revue != null && image && touche !in CHANGER_DE_CHAINE) {
+                    if (appui) appuis++
+                    revoir.traiter(touche, appui, evenement.nativeKeyEvent.repeatCount, montrerCommandes)
+                } else if (touche in VALIDER) {
                     if (!appui) montrerCommandes()
                     true
                 } else {
@@ -384,9 +526,43 @@ private fun BoxScope.PleinEcran(
                 }
             },
     )
-    if (informer && vision != null) {
-        Bandeau(vision.regard.chaine.titre(), selection, null, Modifier.align(Alignment.BottomCenter))
+    if (revue != null && (informer || vision.enPause)) {
+        BandeauRevue(vision, revue, revoir, commandes, null, Modifier.align(Alignment.BottomCenter))
+    } else if (informer && vision != null) {
+        val chaine = vision.regard.chaine
+        Bandeau(
+            chaine.titre(),
+            fiche,
+            chaine.verrouillee,
+            selection,
+            null,
+            Modifier.align(Alignment.BottomCenter),
+        )
     }
+}
+
+/** Bandeau fermé : OK met en pause, gauche et droite reculent et avancent, haut et bas ouvrent le bandeau. */
+private fun CommandesRevue.traiter(
+    touche: Int,
+    appui: Boolean,
+    repetitions: Int,
+    ouvrir: () -> Unit,
+): Boolean {
+    val ecart =
+        when (touche) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> -saut(repetitions)
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> saut(repetitions)
+            else -> 0
+        }
+    val basculer = touche in VALIDER || touche in LECTURE_PAUSE
+    val bandeau = touche == KeyEvent.KEYCODE_DPAD_UP || touche == KeyEvent.KEYCODE_DPAD_DOWN
+    when {
+        ecart != 0L -> if (appui) sauter(ecart)
+        basculer -> if (!appui) pause()
+        // Au relâchement : la même touche ne doit pas agir aussi dans le bandeau.
+        bandeau -> if (!appui) ouvrir()
+    }
+    return ecart != 0L || basculer || bandeau
 }
 
 private fun Commandes.pour(touche: Int): (() -> Unit)? =
@@ -406,11 +582,14 @@ internal fun Commandes.zapping(touche: Int): (() -> Unit)? =
 @Composable
 private fun BoxScope.BandeauCommandes(
     vision: Vision?,
+    fiche: Fiche?,
     commandes: Commandes,
+    revoir: CommandesRevue,
     gestes: Int,
     cacher: () -> Unit,
 ) {
-    val selection = rememberSelection("suivante")
+    val revue = vision?.regard?.revue
+    val selection = rememberSelection(if (revue != null) "revue-pause" else "suivante")
     var souris by remember { mutableIntStateOf(0) }
     LaunchedEffect(gestes, souris) {
         delay(BANDEAU_MS)
@@ -421,8 +600,13 @@ private fun BoxScope.BandeauCommandes(
             awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Move) souris++ }
         },
     )
-    val titre = vision?.let { it.regard.chaine.titre() }.orEmpty()
-    Bandeau(titre, selection, commandes, Modifier.align(Alignment.BottomCenter))
+    val chaine = vision?.regard?.chaine
+    val place = Modifier.align(Alignment.BottomCenter)
+    if (revue != null) {
+        BandeauRevue(vision, revue, revoir, commandes, selection, place)
+    } else {
+        Bandeau(chaine?.titre().orEmpty(), fiche, chaine?.verrouillee == true, selection, commandes, place)
+    }
 }
 
 /** Derrière une autre application, ni image, ni son, ni connexion occupée chez le fournisseur. */

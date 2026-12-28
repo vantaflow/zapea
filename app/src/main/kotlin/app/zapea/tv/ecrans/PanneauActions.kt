@@ -43,6 +43,7 @@ private enum class Etape { MENU, CHOISIR, DEMANDER }
 internal fun PanneauActions(
     cible: Cible,
     services: Services,
+    voirGuide: () -> Unit,
     fini: (Genre?) -> Unit,
 ) {
     val donnees = services.donnees
@@ -66,7 +67,7 @@ internal fun PanneauActions(
         when (etape) {
             Etape.MENU ->
                 parSonGroupe?.let { groupe ->
-                    Menu(cible, groupe, perdue, donnees, fini) { pose ->
+                    Menu(cible, groupe, perdue, donnees, voirGuide, fini) { pose ->
                         portee.launch {
                             when {
                                 !pose -> etape = Etape.DEMANDER
@@ -115,6 +116,7 @@ private fun Menu(
     parSonGroupe: Boolean,
     perdue: Boolean,
     donnees: Donnees,
+    voirGuide: () -> Unit,
     fini: (Genre?) -> Unit,
     verrou: (Boolean) -> Unit,
 ) {
@@ -147,6 +149,7 @@ private fun Menu(
             val texte = if (verrouille) R.string.deverrouiller else R.string.verrouiller
             Bouton(stringResource(texte), selection.de("action-verrou")) { verrou(!verrouille) }
         }
+        Bouton(stringResource(R.string.guide_voir), selection.de("action-guide"), action = voirGuide)
         Bouton(stringResource(R.string.annuler), selection.de("action-annuler")) { fini(null) }
     }
 }

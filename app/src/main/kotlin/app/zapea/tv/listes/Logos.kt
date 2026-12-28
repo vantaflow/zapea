@@ -4,9 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.SystemClock
 import android.util.LruCache
-import app.zapea.coeur.listes.CompteXtream
 import app.zapea.coeur.listes.EchecLecture
-import app.zapea.coeur.secrets.Acces
 import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.donnees.Donnees
 import kotlinx.coroutines.Dispatchers
@@ -55,13 +53,9 @@ class Logos(
         liste: Long,
         adresse: String,
     ): Bitmap? {
-        val origine =
-            when (val acces = donnees.acces(liste)) {
-                is Acces.M3u -> acces.adresse
-                is Acces.Xtream -> CompteXtream(acces).compte
-                Acces.Fichier -> null
-                null -> return null
-            }
+        // Identifiants illisibles : sans connaître l'origine, rien n'est demandé.
+        if (donnees.acces(liste) == null) return null
+        val origine = donnees.origine(liste)
         return try {
             val octets = telechargement.lire(adresse, origine) { it.flux.readBytes() }
             withContext(Dispatchers.Default) { reduire(octets) }

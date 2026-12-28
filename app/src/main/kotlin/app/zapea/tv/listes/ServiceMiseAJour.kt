@@ -21,8 +21,12 @@ class ServiceMiseAJour : JobService() {
         val application = application as Zapea
         travail =
             application.portee.launch {
-                application.services.misesAJour.rattraper()
-                jobFinished(parametres, false)
+                try {
+                    application.services.misesAJour.rattraper()
+                    application.services.guides.rattraper()
+                } finally {
+                    jobFinished(parametres, false)
+                }
             }
         return true
     }

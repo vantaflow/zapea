@@ -12,5 +12,5 @@ input[type="tel"], input[type="url"], input[type="text"], input[type="password"]
   background: #22303c; color: #f2f5f7; font-size: 18px;
 }
 button { width: 100%; min-height: 52px; margin-top: 20px; border: 0; border-radius: 8px; background: #ffb454; color: #101820; font-size: 20px; font-weight: bold; }
-button:disabled { opacity: 0.5; }
+button:disabled { opacity: 0.7; }
 #messages { margin-top: 16px; font-size: 20px; }

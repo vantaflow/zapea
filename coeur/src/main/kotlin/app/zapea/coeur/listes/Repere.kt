@@ -71,14 +71,17 @@ fun cleM3u(
 ): String = "m:" + Normalizer.normalize("${tvg.replace('|', ' ')}|$nom", Normalizer.Form.NFC)
 
 /** Nom affichable : une ligne, courte, et sans adresse ni identifiant glissé dedans. */
-fun nettoyerNom(texte: String): String {
+fun nettoyerNom(
+    texte: String,
+    max: Int = NOM_MAX,
+): String {
     // Le mot entier part avec le motif ; cherché ainsi, le temps reste proportionnel à la longueur du texte.
     var fin = DANS_UN_NOM.find(texte)?.range?.first ?: texte.length
     if (fin < texte.length) {
         while (fin > 0 && !texte[fin - 1].isWhitespace()) fin--
     }
     val coupe = texte.substring(0, fin)
-    return coupe.replace(CONTROLES, " ").trim().take(NOM_MAX)
+    return coupe.replace(CONTROLES, " ").trim().take(max)
 }
 
 private fun sansCompte(

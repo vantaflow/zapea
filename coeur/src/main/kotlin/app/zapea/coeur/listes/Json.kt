@@ -81,6 +81,39 @@ private fun objet(bloc: StringBuilder): Map<String, Any?>? {
 /** Objets en `Map`, tableaux en `List`, nombres en `Long` ou `Double`. */
 fun analyserJson(texte: String): Any? = Analyseur(texte).tout()
 
+/** Objet sur une seule ligne. Les champs nuls sont omis ; textes, entiers, booléens et listes de textes seulement. */
+fun ecrireJson(champs: Map<String, Any?>): String =
+    champs.entries
+        .filter { it.value != null }
+        .joinToString(",", "{", "}") { "${texteJson(it.key)}:${valeurJson(it.value)}" }
+
+private fun valeurJson(valeur: Any?): String =
+    when (valeur) {
+        is String -> texteJson(valeur)
+        is Boolean, is Int, is Long -> valeur.toString()
+        is List<*> -> valeur.joinToString(",", "[", "]") { valeurJson(it) }
+        else -> throw IllegalArgumentException("valeur imprévue")
+    }
+
+/** Une moitié de caractère isolée ne survivrait pas à UTF-8 : elle est écrite en chiffres. */
+private fun texteJson(texte: String): String {
+    val sortie = StringBuilder(texte.length + 2).append('"')
+    texte.forEachIndexed { i, c ->
+        val isolee =
+            when {
+                c.isHighSurrogate() -> texte.getOrNull(i + 1)?.isLowSurrogate() != true
+                c.isLowSurrogate() -> texte.getOrNull(i - 1)?.isHighSurrogate() != true
+                else -> false
+            }
+        when {
+            c == '"' || c == '\\' -> sortie.append('\\').append(c)
+            c < ' ' || isolee -> sortie.append("\\u%04x".format(c.code))
+            else -> sortie.append(c)
+        }
+    }
+    return sortie.append('"').toString()
+}
+
 private class Analyseur(
     private val texte: String,
 ) {

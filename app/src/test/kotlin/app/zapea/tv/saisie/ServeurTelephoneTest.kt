@@ -277,11 +277,111 @@ class ServeurTelephoneTest {
         muets.forEach { it?.close() }
     }
 
-    private fun attendreRecu(): Envoi {
+    private fun avec(
+        usage: Usage,
+        action: (ServeurTelephone, (String, ByteArray) -> String) -> Unit,
+    ) = ServeurTelephone(InetAddress.getByName("127.0.0.1"), CODE, { maintenant }, page, limites, usage).use { autre ->
+        val lieu = autre.url.removePrefix("http://").removeSuffix("/")
+
+        fun envoyer(
+            chemin: String,
+            corps: ByteArray,
+        ): String =
+            Socket("127.0.0.1", lieu.substringAfter(':').toInt()).use {
+                it.soTimeout = 15_000
+                val type = "Content-Type: application/octet-stream\r\nContent-Length: ${corps.size}\r\n"
+                val debut = "POST $chemin HTTP/1.1\r\nHost: $lieu\r\nX-Code: $CODE\r\n$type\r\n"
+                it.getOutputStream().write(debut.toByteArray() + corps)
+                it.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
+            }
+        action(autre, ::envoyer)
+    }
+
+    private fun attendreRemise(autre: ServeurTelephone): Remise {
         repeat(100) {
-            (serveur.etat.value as? EtatServeur.Recu)?.let { return it.envoi }
+            (autre.etat.value as? EtatServeur.Remet)?.let { return it.remise }
             Thread.sleep(50)
         }
-        throw AssertionError("rien reçu : ${serveur.etat.value}")
+        throw AssertionError("rien demandé : ${autre.etat.value}")
+    }
+
+    /** Assemble une réponse par morceaux ; nul si le dernier manque. */
+    private fun assembler(reponse: String): String? {
+        var reste = reponse.substringAfter("\r\n\r\n")
+        val tout = StringBuilder()
+        while (reste.isNotEmpty()) {
+            val taille = reste.substringBefore("\r\n").toInt(16)
+            reste = reste.substringAfter("\r\n")
+            if (taille == 0) return tout.toString()
+            tout.append(reste.take(taille))
+            reste = reste.drop(taille + 2)
+        }
+        return null
+    }
+
+    @Test
+    fun `chaque usage n'ouvre que ses voies`() {
+        val voies = Usage.entries.flatMap { it.voies }.toSet()
+        Usage.entries.forEach { usage ->
+            avec(usage) { autre, envoyer ->
+                (voies - usage.voies).forEach { assertEquals("$usage $it", "404", etat(envoyer(it, ByteArray(0)))) }
+                assertEquals("200", etat(envoyer("/code", ByteArray(0))))
+                assertEquals(EtatServeur.Attente, autre.etat.value)
+            }
+        }
+        assertTrue(lirePage().contains("data-usage=\"LISTE\""))
+    }
+
+    @Test
+    fun `la sauvegarde part par morceaux, une seule fois`() =
+        avec(Usage.SAUVEGARDER) { autre, envoyer ->
+            val fil = Executors.newSingleThreadExecutor()
+            val reponse = fil.submit<String> { envoyer("/sauvegarde", ByteArray(0)) }
+            val remise = attendreRemise(autre)
+            val contenu = "0123456789".repeat(10_000)
+            remise.sortie.write(contenu.toByteArray())
+            assertFalse(reponse.isDone)
+            remise.terminer(true)
+            val recu = reponse.get(10, TimeUnit.SECONDS)
+            assertEquals("200", etat(recu))
+            assertEquals(contenu, assembler(recu))
+            assertTrue(runCatching { etat(envoyer("/sauvegarde", ByteArray(0))) }.getOrDefault("") != "200")
+            fil.shutdownNow()
+        }
+
+    @Test
+    fun `une sauvegarde ratee ne passe jamais pour bonne`() {
+        listOf(0, 100_000).forEach { ecrits ->
+            avec(Usage.SAUVEGARDER) { autre, envoyer ->
+                val fil = Executors.newSingleThreadExecutor()
+                val reponse = fil.submit<String> { envoyer("/sauvegarde", ByteArray(0)) }
+                val remise = attendreRemise(autre)
+                remise.sortie.write(ByteArray(ecrits))
+                remise.terminer(false)
+                val recu = reponse.get(10, TimeUnit.SECONDS)
+                if (ecrits == 0) assertEquals("422", etat(recu)) else assertEquals(null, assembler(recu))
+                fil.shutdownNow()
+            }
+        }
+    }
+
+    @Test
+    fun `un fichier a restaurer est recu`() =
+        avec(Usage.RESTAURER) { autre, envoyer ->
+            val fil = Executors.newSingleThreadExecutor()
+            val reponse = fil.submit<String> { envoyer("/restaurer", ByteArray(5) { 7 }) }
+            val envoi = attendreRecu(autre)
+            assertEquals(5, envoi.flux!!.readBytes().size)
+            envoi.terminer(true)
+            assertEquals("200", etat(reponse.get(10, TimeUnit.SECONDS)))
+            fil.shutdownNow()
+        }
+
+    private fun attendreRecu(autre: ServeurTelephone = serveur): Envoi {
+        repeat(100) {
+            (autre.etat.value as? EtatServeur.Recu)?.let { return it.envoi }
+            Thread.sleep(50)
+        }
+        throw AssertionError("rien reçu : ${autre.etat.value}")
     }
 }

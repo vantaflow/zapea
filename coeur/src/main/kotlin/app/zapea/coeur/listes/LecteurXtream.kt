@@ -35,6 +35,23 @@ class CompteXtream(
         if (numero == cle || !numero.matches(IDENTIFIANT)) return null
         return "$serveur/live/$chemin/$numero.ts"
     }
+
+    /** Adresse pour revoir la chaîne [cle]. Les heures sont dans le [fuseau] annoncé par le serveur. */
+    fun relecture(
+        cle: String,
+        moment: Moment,
+        fuseau: String?,
+    ): String? {
+        val numero = cle.removePrefix("x:")
+        if (numero == cle || !numero.matches(IDENTIFIANT)) return null
+        val debut = dateDans(fuseauDe(fuseau), "yyyy-MM-dd:HH-mm", moment.debut)
+        val minutes = moment.minutes
+        return if (moment.forme == 0) {
+            "$serveur/timeshift/$chemin/$minutes/$debut/$numero.ts"
+        } else {
+            "$serveur/streaming/timeshift.php?$identifiants&stream=$numero&start=$debut&duration=$minutes"
+        }
+    }
 }
 
 /** Dans un chemin, un espace s'écrit %20 : « + » y serait un vrai plus. */

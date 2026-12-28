@@ -19,6 +19,7 @@ class SousTitre(
 interface Lecteur {
     /**
      * Ferme la lecture précédente, puis ouvre [adresse] une seule fois : les nouveaux essais sont décidés ailleurs.
+     * [depuisLeDebut] : une relecture part de son début, pas du direct.
      * [sousTitres] reçoit ce qu'il faut afficher, [changement] chaque nouvelle observation, jusqu'à la fermeture.
      */
     fun ouvrir(
@@ -26,7 +27,13 @@ interface Lecteur {
         surface: SurfaceView,
         sousTitres: (List<SousTitre>) -> Unit = {},
         changement: (Constat) -> Unit = {},
+        depuisLeDebut: Boolean = false,
     )
+
+    fun pause(oui: Boolean)
+
+    /** Faux si ce flux ne permet pas d'aller à cet endroit. */
+    fun allerA(positionMs: Long): Boolean
 
     /** [rang] parmi les pistes de ce type, dans l'ordre du constat. Nul : aucune. */
     fun choisir(

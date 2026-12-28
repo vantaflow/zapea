@@ -2,6 +2,7 @@ package app.zapea.tv
 
 import android.app.Application
 import android.net.ConnectivityManager
+import app.zapea.coeur.guide.LIMITE_GUIDE
 import app.zapea.coeur.lecture.Rythme
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.EnveloppeKeystore
@@ -12,12 +13,15 @@ import app.zapea.tv.ecrans.Services
 import app.zapea.tv.lecture.LecteurMedia3
 import app.zapea.tv.lecture.suivreReseau
 import app.zapea.tv.listes.Comptes
+import app.zapea.tv.listes.Delais
+import app.zapea.tv.listes.Guides
 import app.zapea.tv.listes.Importateur
 import app.zapea.tv.listes.Logos
 import app.zapea.tv.listes.MisesAJour
 import app.zapea.tv.listes.Telechargement
 import app.zapea.tv.listes.programmerMisesAJour
 import app.zapea.tv.saisie.Telephone
+import app.zapea.tv.sauvegarde.Sauvegardes
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,14 +44,38 @@ class Zapea : Application() {
         val reseau = getSystemService(ConnectivityManager::class.java)
         val importateur =
             Importateur(donnees, Telechargement(journal::noter), journal::noter) { reseau.activeNetwork != null }
+        val versGuides = Telechargement(journal::noter, LIMITE_GUIDE, Delais(15_000, 120_000, 1_800_000))
+        val guides =
+            Guides(
+                donnees = donnees,
+                telechargement = versGuides,
+                noter = journal::noter,
+                enLigne = { reseau.activeNetwork != null },
+                portee = portee,
+                libre = { filesDir.usableSpace },
+            )
+        val enLigne = suivreReseau(reseau)
+        val misesAJour = MisesAJour(donnees, importateur, portee, guides)
         Services(
             donnees = donnees,
             parental = Parental(donnees),
             importateur = importateur,
-            misesAJour = MisesAJour(donnees, importateur, portee),
+            misesAJour = misesAJour,
             telephone = Telephone(assets),
             logos = Logos(donnees),
-            enLigne = suivreReseau(reseau),
+            guides = guides,
+            sauvegardes =
+                Sauvegardes(
+                    donnees = donnees,
+                    importateur = importateur,
+                    misesAJour = misesAJour,
+                    guides = guides,
+                    enLigne = enLigne,
+                    portee = portee,
+                    noter = journal::noter,
+                ),
+            enLigne = enLigne,
+            journal = journal::lire,
             compte = Comptes(donnees, journal::noter)::etat,
             rythme = Rythme(),
             lecteur = { LecteurMedia3(it) },
@@ -58,5 +86,6 @@ class Zapea : Application() {
         super.onCreate()
         programmerMisesAJour(this)
         portee.launch { services.donnees.retirerInachevees() }
+        services.guides.demarrer()
     }
 }

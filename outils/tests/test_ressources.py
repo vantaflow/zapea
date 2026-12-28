@@ -24,6 +24,14 @@ class Ressources(unittest.TestCase):
             with self.subTest(cle):
                 self.assertEqual(*(sorted(re.findall(r'%\d\$[sd]', t[cle])) for t in (fr, en)))
 
+    def test_chaque_bibliotheque_permise_a_sa_licence(self):
+        licences = RACINE / 'app/src/main/assets/licences'
+        lignes = set((licences / 'composants.txt').read_text(encoding='utf-8').splitlines())
+        self.assertEqual((v.GROUPES | v.MODULES) - lignes, set())
+        texte = (licences / 'apache-2.0.txt').read_text(encoding='utf-8')
+        self.assertIn('Version 2.0, January 2004', texte)
+        self.assertIn('END OF TERMS AND CONDITIONS', texte)
+
     def test_dimensions_des_images(self):
         for chemin, taille in (('drawable-xhdpi/banniere.png', (320, 180)), ('mipmap-xxxhdpi/icone.png', (192, 192))):
             with self.subTest(chemin):

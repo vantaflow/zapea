@@ -17,7 +17,8 @@ CHOIX = re.compile(r'(?:Ligne|Line) (\d+) (?:choisie|selected)')
 ESSAIS = 15
 COMPRIS = r'(?:J’ai compris, ajouter une liste|I understand, add a list)'
 ESSAI = r'(?:Écran d’essai|Test screen)'
-LISTES = r'(?:Vos listes|Your lists)'
+REGLAGES = r'(?:Réglages|Settings)'
+A_PROPOS = r'(?:À propos|About)'
 
 
 class Echec(Exception):
@@ -70,10 +71,9 @@ def aller_aux_essais(appareil, attendre, premiere_fois):
         attendre_texte(appareil, re.compile('(Compte Xtream|Xtream account)'), attendre)
         appareil('shell', 'input', 'keyevent', 'BACK')
     # Après la mise à jour, l'écran de bienvenue ne doit pas revenir : la base a été gardée.
-    attendre_texte(appareil, re.compile(f'({LISTES})'), attendre)
-    cliquer(appareil, LISTES)
-    attendre_texte(appareil, re.compile(f'({ESSAI})'), attendre)
-    cliquer(appareil, ESSAI)
+    for bouton in (REGLAGES, A_PROPOS, ESSAI):
+        attendre_texte(appareil, re.compile(f'({bouton})'), attendre)
+        cliquer(appareil, bouton)
 
 
 def ouvrir(appareil, categorie):

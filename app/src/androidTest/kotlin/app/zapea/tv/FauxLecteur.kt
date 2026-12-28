@@ -32,6 +32,7 @@ class FauxLecteur : Lecteur {
         surface: SurfaceView,
         sousTitres: (List<SousTitre>) -> Unit,
         changement: (Constat) -> Unit,
+        depuisLeDebut: Boolean,
     ) {
         doublee = doublee || ouvert
         ouvert = true
@@ -44,6 +45,21 @@ class FauxLecteur : Lecteur {
     fun emettre(constat: Constat) {
         dernier = constat
         suivi(constat)
+    }
+
+    /** Faux : le flux ne permet pas d'avancer, comme beaucoup de relectures. */
+    var deplacable = false
+    var enPause = false
+        private set
+
+    override fun pause(oui: Boolean) {
+        enPause = oui
+        emettre(dernier.copy(enLecture = !oui))
+    }
+
+    override fun allerA(positionMs: Long): Boolean {
+        if (deplacable) emettre(dernier.copy(positionMs = positionMs))
+        return deplacable
     }
 
     override fun choisir(

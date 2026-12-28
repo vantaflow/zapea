@@ -1,0 +1,44 @@
+Zapéa utilise les bibliothèques libres ci-dessous, toutes sous licence Apache, version 2.0.
+Zapéa uses the open source libraries below, all under the Apache License, Version 2.0.
+
+androidx.activity
+androidx.annotation
+androidx.arch.core
+androidx.autofill
+androidx.collection
+androidx.compose
+androidx.compose.animation
+androidx.compose.foundation
+androidx.compose.material
+androidx.compose.runtime
+androidx.compose.ui
+androidx.concurrent
+androidx.core
+androidx.customview
+androidx.emoji2
+androidx.exifinterface:exifinterface
+androidx.graphics
+androidx.interpolator
+androidx.lifecycle
+androidx.media3
+androidx.navigationevent
+androidx.profileinstaller
+androidx.room
+androidx.savedstate
+androidx.sqlite
+androidx.startup
+androidx.tracing
+androidx.tv
+androidx.versionedparcelable
+com.google.guava:failureaccess
+com.google.guava:guava
+com.google.guava:listenablefuture
+org.jetbrains
+org.jetbrains.kotlin
+org.jetbrains.kotlinx
+org.jspecify
+
+AndroidX, Jetpack Compose, Media3 : Copyright The Android Open Source Project
+Kotlin, kotlinx : Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
+Guava : Copyright The Guava Authors
+JSpecify : Copyright The JSpecify Authors

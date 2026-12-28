@@ -15,7 +15,7 @@ class ContenuPage(
     val octets: ByteArray,
 )
 
-/** Page fixe du téléphone. Seule la langue change, choisie parmi deux. */
+/** Page fixe du téléphone. Seuls changent la langue, choisie parmi deux, et l'usage. */
 class PageTelephone(
     private val ouvrir: (String) -> InputStream,
 ) {
@@ -23,12 +23,13 @@ class PageTelephone(
     fun lire(
         chemin: String,
         langues: String?,
+        usage: Usage = Usage.LISTE,
     ): ContenuPage? =
         when (chemin) {
             "/" -> {
                 val langue = if (langues?.trim()?.startsWith("fr", ignoreCase = true) == true) "fr" else "en"
-                val html = octets("page.html").decodeToString()
-                ContenuPage("text/html; charset=utf-8", html.replace(LANGUE, langue).toByteArray())
+                val html = octets("page.html").decodeToString().replace(LANGUE, langue)
+                ContenuPage("text/html; charset=utf-8", html.replace(USAGE, usage.name).toByteArray())
             }
             "/page.css" -> ContenuPage("text/css; charset=utf-8", octets("page.css"))
             "/page.js" -> ContenuPage("text/javascript; charset=utf-8", octets("page.js"))
@@ -39,6 +40,7 @@ class PageTelephone(
 
     private companion object {
         const val LANGUE = "LANGUE_DE_LA_PAGE"
+        const val USAGE = "USAGE_DE_LA_PAGE"
     }
 }
 
@@ -52,7 +54,10 @@ class Telephone(
 
     fun adresses(): List<InetAddress> = adresses.invoke()
 
-    fun ouvrir(adresse: InetAddress) = ServeurTelephone(adresse, codeAuHasard(), horloge, page)
+    fun ouvrir(
+        adresse: InetAddress,
+        usage: Usage = Usage.LISTE,
+    ) = ServeurTelephone(adresse, codeAuHasard(), horloge, page, usage = usage)
 }
 
 private fun adressesDeLAppareil(): List<InetAddress> =

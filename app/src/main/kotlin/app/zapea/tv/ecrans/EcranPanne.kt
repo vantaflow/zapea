@@ -22,6 +22,7 @@ import app.zapea.tv.lecture.EtatLecture
 internal fun EcranPanne(
     commandes: Commandes,
     reessayer: () -> Unit,
+    direct: (() -> Unit)? = null,
 ) {
     val selection = rememberSelection("reessayer")
     Box(
@@ -36,6 +37,9 @@ internal fun EcranPanne(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Bouton(stringResource(R.string.reessayer), selection.de("reessayer"), action = reessayer)
+            if (direct != null) {
+                Bouton(stringResource(R.string.revenir_direct), selection.de("revue-direct"), action = direct)
+            }
             Bouton(stringResource(R.string.autre_chaine), selection.de("autre-chaine"), action = commandes.liste)
         }
     }
@@ -69,4 +73,8 @@ private fun texteArret(cause: CauseArret): Int =
         CauseArret.FORMAT -> R.string.lecture_format
         CauseArret.PROTEGE -> R.string.arret_protege
         CauseArret.CERTIFICAT -> R.string.echec_certificat
+        CauseArret.SANS_RELECTURE -> R.string.revoir_absent
+        CauseArret.TROP_ANCIEN -> R.string.revoir_trop_ancien
+        CauseArret.PAS_FINI -> R.string.revoir_pas_fini
+        CauseArret.FINIE -> R.string.revoir_fini
     }

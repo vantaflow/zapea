@@ -12,6 +12,7 @@ import app.zapea.coeur.saisie.VALIDITE_MS
 import app.zapea.coeur.saisie.estLocale
 import app.zapea.coeur.saisie.lireDemande
 import app.zapea.coeur.saisie.lireFormulaire
+import app.zapea.coeur.sauvegarde.SAUVEGARDE_MAX
 import app.zapea.coeur.secrets.Acces
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +42,17 @@ private const val CLIENTS_MAX = 4
 private const val ATTENTE_MAX = 8
 private const val FORMULAIRE_MAX = 16 * 1024L
 private const val VIDAGE_MS = 1_000L
+private const val MORCEAU = 32 * 1024
+private const val OCTETS = "application/octet-stream"
+
+/** À quoi sert la page ouverte : rien d'autre ne répond, même avec le bon code. */
+enum class Usage(
+    val voies: Set<String>,
+) {
+    LISTE(setOf("/code", "/liste", "/fichier")),
+    RESTAURER(setOf("/code", "/restaurer")),
+    SAUVEGARDER(setOf("/code", "/sauvegarde")),
+}
 
 class LimitesServeur(
     /** Première ligne, en-têtes et petit formulaire. */
@@ -68,11 +80,39 @@ class Envoi(
     override fun toString(): String = "Envoi($acces)"
 }
 
+/** Sauvegarde attendue par le téléphone : ce qui est écrit dans [sortie] part aussitôt, sans fichier sur la télé. */
+class Remise internal constructor(
+    private val morceaux: SortieMorceaux,
+) {
+    private val fin = CountDownLatch(1)
+
+    @Volatile
+    private var reussi = false
+    val sortie: OutputStream get() = morceaux
+
+    /** Sans succès, la connexion est coupée avant la fin : le téléphone le sait. Seul le premier appel compte. */
+    fun terminer(reussi: Boolean) {
+        if (fin.count == 0L) return
+        try {
+            if (reussi) morceaux.finir()
+            this.reussi = reussi
+        } finally {
+            fin.countDown()
+        }
+    }
+
+    internal fun attendre(delaiMs: Long): Boolean = fin.await(delaiMs, TimeUnit.MILLISECONDS) && reussi
+}
+
 sealed interface EtatServeur {
     data object Attente : EtatServeur
 
     class Recu(
         val envoi: Envoi,
+    ) : EtatServeur
+
+    class Remet(
+        val remise: Remise,
     ) : EtatServeur
 
     data class Ferme(
@@ -90,6 +130,7 @@ class ServeurTelephone(
     horloge: () -> Long,
     private val page: PageTelephone,
     private val limites: LimitesServeur = LimitesServeur(),
+    private val usage: Usage = Usage.LISTE,
 ) : Closeable {
     private val garde = Garde(code, horloge)
     private val ecoute = ServerSocket(0, CLIENTS_MAX, adresse)
@@ -193,16 +234,17 @@ class ServeurTelephone(
 
         private fun traiter(demande: Demande) {
             if (!demande.vientDe(hote)) throw Refus(403)
-            val contenu = page.lire(demande.chemin, demande.enTete("accept-language"))
+            val contenu = page.lire(demande.chemin, demande.enTete("accept-language"), usage)
             when {
                 contenu != null -> {
                     if (demande.methode != "GET") throw Refus(405)
                     sortie.reponse(200, contenu.type, contenu.octets)
                 }
-                demande.chemin !in VOIES -> throw Refus(404)
+                demande.chemin !in usage.voies -> throw Refus(404)
                 demande.methode != "POST" -> throw Refus(405)
                 demande.chemin == "/code" -> verifierCode(demande)
                 demande.chemin == "/liste" -> recevoirListe(demande)
+                demande.chemin == "/sauvegarde" -> remettre(demande)
                 else -> recevoirFichier(demande)
             }
         }
@@ -228,24 +270,36 @@ class ServeurTelephone(
                 client.shutdownOutput()
             } finally {
                 // Le code est usé : la liste compte, même si le téléphone est déjà parti.
-                livrer(Envoi(acces))
+                livrer(EtatServeur.Recu(Envoi(acces)))
             }
         }
 
         private fun recevoirFichier(demande: Demande) {
-            exigerType(demande, "application/octet-stream")
+            exigerType(demande, OCTETS)
             val longueur = demande.longueur()
             if (longueur == 0L) throw Refus(422)
-            if (longueur > LIMITE_LISTE) throw Refus(413)
+            val limite = if (usage == Usage.RESTAURER) SAUVEGARDE_MAX else LIMITE_LISTE
+            if (longueur > limite) throw Refus(413)
             exigerCode(demande, consommer = true)
             limiter(limites.fichierMs)
             val envoi = Envoi(Acces.Fichier, FluxExact(entree, longueur))
-            livrer(envoi)
+            livrer(EtatServeur.Recu(envoi))
             sortie.reponse(if (envoi.attendre(limites.fichierMs)) 200 else 422)
         }
 
-        private fun livrer(envoi: Envoi) {
-            courant.value = EtatServeur.Recu(envoi)
+        /** Sa taille n'est pas connue d'avance : la sauvegarde part par morceaux, à mesure qu'elle est écrite. */
+        private fun remettre(demande: Demande) {
+            if (demande.longueur() != 0L) throw Refus(413)
+            exigerCode(demande, consommer = true)
+            limiter(limites.fichierMs)
+            val morceaux = SortieMorceaux(sortie)
+            val remise = Remise(morceaux)
+            livrer(EtatServeur.Remet(remise))
+            if (!remise.attendre(limites.fichierMs) && !morceaux.commencee) sortie.reponse(422)
+        }
+
+        private fun livrer(etat: EtatServeur) {
+            courant.value = etat
             ecoute.close()
         }
 
@@ -285,10 +339,6 @@ class ServeurTelephone(
             while (entree.read(tampon) >= 0) Unit
         }
     }
-
-    private companion object {
-        val VOIES = setOf("/code", "/liste", "/fichier")
-    }
 }
 
 /** Exactement [reste] octets. Le fermer ne coupe pas la connexion : il faut encore répondre. */
@@ -314,6 +364,51 @@ private class FluxExact(
     }
 }
 
+/** Réponse par morceaux. Le dernier, vide, ne part qu'avec [finir] : sans lui, le téléphone refuse le tout. */
+internal class SortieMorceaux(
+    private val flux: OutputStream,
+) : OutputStream() {
+    private val tampon = ByteArray(MORCEAU)
+    private var taille = 0
+
+    @Volatile
+    var commencee = false
+        private set
+
+    override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+    override fun write(
+        b: ByteArray,
+        off: Int,
+        len: Int,
+    ) {
+        var fait = 0
+        while (fait < len) {
+            val morceau = minOf(MORCEAU - taille, len - fait)
+            b.copyInto(tampon, taille, off + fait, off + fait + morceau)
+            taille += morceau
+            fait += morceau
+            if (taille == MORCEAU) envoyer()
+        }
+    }
+
+    fun finir() {
+        envoyer()
+        flux.write("0\r\n\r\n".toByteArray())
+        flux.flush()
+    }
+
+    private fun envoyer() {
+        if (!commencee) flux.write(enTetes(200, OCTETS, "Transfer-Encoding: chunked"))
+        commencee = true
+        if (taille == 0) return
+        flux.write("${taille.toString(16)}\r\n".toByteArray())
+        flux.write(tampon, 0, taille)
+        flux.write("\r\n".toByteArray())
+        taille = 0
+    }
+}
+
 private const val REGLES_PAGE =
     "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; " +
         "form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
@@ -323,11 +418,20 @@ private fun OutputStream.reponse(
     type: String = "text/plain; charset=utf-8",
     corps: ByteArray = ByteArray(0),
 ) {
+    write(enTetes(etat, type, "Content-Length: ${corps.size}") + corps)
+    flush()
+}
+
+private fun enTetes(
+    etat: Int,
+    type: String,
+    longueur: String,
+): ByteArray {
     val lignes =
         listOf(
             "HTTP/1.1 $etat ${if (etat == 200) "OK" else "Refus"}",
             "Content-Type: $type",
-            "Content-Length: ${corps.size}",
+            longueur,
             "Connection: close",
             "Cache-Control: no-store",
             "X-Content-Type-Options: nosniff",
@@ -335,6 +439,5 @@ private fun OutputStream.reponse(
             "Referrer-Policy: same-origin",
             "Content-Security-Policy: $REGLES_PAGE",
         )
-    write(lignes.joinToString("\r\n", postfix = "\r\n\r\n").toByteArray() + corps)
-    flush()
+    return lignes.joinToString("\r\n", postfix = "\r\n\r\n").toByteArray()
 }

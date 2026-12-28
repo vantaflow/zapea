@@ -39,6 +39,7 @@ import app.zapea.tv.R
 import app.zapea.tv.listes.Bilan
 import app.zapea.tv.saisie.EtatServeur
 import app.zapea.tv.saisie.ServeurTelephone
+import app.zapea.tv.saisie.Usage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -55,36 +56,52 @@ fun EcranTelephone(
     retour: () -> Unit,
     fini: () -> Unit,
 ) {
+    val selection = rememberSelection("retour")
+    Page(stringResource(R.string.telephone_titre), selection, retour) {
+        PageDuTelephone(services, Usage.LISTE, selection) { serveur, etat, nouveau ->
+            if (etat is EtatServeur.Recu) Reception(serveur, etat, services, selection, corriger, nouveau, fini)
+        }
+    }
+}
+
+/**
+ * Adresse, code et image à scanner. [reception] prend la suite dès que le téléphone a envoyé ou demandé
+ * quelque chose ; son dernier paramètre recommence avec un nouveau code.
+ */
+@Composable
+internal fun PageDuTelephone(
+    services: Services,
+    usage: Usage,
+    selection: Selection,
+    reception: @Composable (ServeurTelephone, EtatServeur, () -> Unit) -> Unit,
+) {
     // Change à chaque nouveau code ; [rang] choisit parmi les adresses de l'appareil.
     var essai by remember { mutableIntStateOf(0) }
     var rang by remember { mutableIntStateOf(0) }
-    val selection = rememberSelection("retour")
     val adresses by produceState<List<InetAddress>?>(null, essai) {
         value = withContext(Dispatchers.IO) { services.telephone.adresses() }
     }
     val nouveau: () -> Unit = { essai++ }
     EcranAllume()
-    Page(stringResource(R.string.telephone_titre), selection, retour) {
-        val trouvees = adresses
-        if (trouvees != null) {
-            val adresse = if (trouvees.isEmpty()) null else trouvees[rang % trouvees.size]
-            val serveur = remember(essai, adresse) { adresse?.let { ouvrir(services, it) } }
-            DisposableEffect(serveur) { onDispose { serveur?.close() } }
-            if (serveur == null) {
-                Texte(stringResource(R.string.telephone_sans_reseau), Modifier.testTag("message"), taille = 22)
-                Bouton(stringResource(R.string.reessayer), selection.de(NOUVEAU), action = nouveau)
+    val trouvees = adresses
+    if (trouvees != null) {
+        val adresse = if (trouvees.isEmpty()) null else trouvees[rang % trouvees.size]
+        val serveur = remember(essai, adresse) { adresse?.let { ouvrir(services, it, usage) } }
+        DisposableEffect(serveur) { onDispose { serveur?.close() } }
+        if (serveur == null) {
+            Texte(stringResource(R.string.telephone_sans_reseau), Modifier.testTag("message"), taille = 22)
+            Bouton(stringResource(R.string.reessayer), selection.de(NOUVEAU), action = nouveau)
+        } else {
+            FermerEnArrierePlan(serveur)
+            val autre: () -> Unit = {
+                rang++
+                nouveau()
+            }
+            val etat = serveur.etat.collectAsState().value
+            if (etat is EtatServeur.Recu || etat is EtatServeur.Remet) {
+                reception(serveur, etat, nouveau)
             } else {
-                FermerEnArrierePlan(serveur)
-                val autre: () -> Unit = {
-                    rang++
-                    nouveau()
-                }
-                val etat = serveur.etat.collectAsState().value
-                if (etat is EtatServeur.Recu) {
-                    Reception(serveur, etat, services, selection, corriger, nouveau, fini)
-                } else {
-                    Accueil(serveur, etat, selection, autre.takeIf { trouvees.size > 1 }, nouveau)
-                }
+                Accueil(serveur, etat, selection, autre.takeIf { trouvees.size > 1 }, nouveau)
             }
         }
     }
@@ -115,9 +132,10 @@ private fun Accueil(
 private fun ouvrir(
     services: Services,
     adresse: InetAddress,
+    usage: Usage,
 ): ServeurTelephone? =
     try {
-        services.telephone.ouvrir(adresse)
+        services.telephone.ouvrir(adresse, usage)
     } catch (_: IOException) {
         // Réseau perdu entre-temps.
         null
@@ -220,14 +238,15 @@ private fun Reception(
     Bouton(stringResource(R.string.nouveau_code), selection.de(NOUVEAU)) { nouveau() }
 }
 
-/** La page ne reste pas ouverte derrière une autre application, sauf pendant la réception d'un fichier. */
+/** La page ne reste pas ouverte derrière une autre application, sauf pendant qu'un fichier passe. */
 @Composable
 private fun FermerEnArrierePlan(serveur: ServeurTelephone) {
     val activite = LocalActivity.current as? LifecycleOwner ?: return
     DisposableEffect(serveur, activite) {
         val suivi =
             LifecycleEventObserver { _, evenement ->
-                if (evenement == Lifecycle.Event.ON_STOP && serveur.etat.value !is EtatServeur.Recu) serveur.close()
+                val occupe = serveur.etat.value.let { it is EtatServeur.Recu || it is EtatServeur.Remet }
+                if (evenement == Lifecycle.Event.ON_STOP && !occupe) serveur.close()
             }
         activite.lifecycle.addObserver(suivi)
         onDispose { activite.lifecycle.removeObserver(suivi) }
@@ -236,7 +255,7 @@ private fun FermerEnArrierePlan(serveur: ServeurTelephone) {
 
 /** L'économiseur d'écran interromprait la saisie. */
 @Composable
-private fun EcranAllume() {
+internal fun EcranAllume() {
     val fenetre = LocalActivity.current?.window
     DisposableEffect(fenetre) {
         fenetre?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

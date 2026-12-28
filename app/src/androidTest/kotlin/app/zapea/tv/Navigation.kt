@@ -22,21 +22,28 @@ fun ComposeTestRule.cliquer(nom: String) {
 
 /** Depuis l'ouverture de l'application, premier lancement ou non, jusqu'à l'écran d'essai. */
 fun ComposeTestRule.allerAuxEssais() {
-    allerAuxListes()
+    allerAuxReglages()
+    cliquer("a-propos")
     cliquer("essais")
     attendre("ouvrir")
     waitForIdle()
 }
 
-/** Depuis l'ouverture, premier lancement ou non, jusqu'à « Vos listes ». */
-fun ComposeTestRule.allerAuxListes() {
-    waitUntil(ATTENTE_MS) { listOf("compris", "vos-listes").any { present(it) } }
+/** Depuis l'ouverture, premier lancement ou non, jusqu'aux réglages. */
+fun ComposeTestRule.allerAuxReglages() {
+    waitUntil(ATTENTE_MS) { listOf("compris", "ouvrir-reglages").any { present(it) } }
     if (present("compris")) {
         cliquer("compris")
         cliquer("retour")
     }
-    attendre("vos-listes").performClick()
-    attendre("essais")
+    attendre("ouvrir-reglages").performClick()
+    attendre("a-propos")
+}
+
+fun ComposeTestRule.allerAuxListes() {
+    allerAuxReglages()
+    cliquer("vos-listes")
+    attendre("delai")
 }
 
 private fun ComposeTestRule.present(nom: String) = onAllNodesWithTag(nom).fetchSemanticsNodes().isNotEmpty()

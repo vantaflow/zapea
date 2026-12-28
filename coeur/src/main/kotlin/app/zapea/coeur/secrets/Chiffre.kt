@@ -12,13 +12,19 @@ private const val NONCE = 12
 private const val SCEAU = 16
 private const val DEBUT = 1 + NONCE
 
-/** Chiffre les textes gardés sur l'appareil : version, nonce au hasard, puis texte chiffré et son sceau. */
+/**
+ * Chiffre les textes gardés sur l'appareil : version, nonce au hasard, puis texte chiffré et son sceau.
+ * [empreintes] : clé venue d'une sauvegarde, pour que favoris et verrous retrouvent leurs chaînes.
+ */
 class Chiffre(
     cle: ByteArray,
+    empreintes: ByteArray? = null,
 ) {
     private val hasard = SecureRandom()
     private val cleAes = SecretKeySpec(cle, "AES")
-    private val cleEmpreinte = hmac(SecretKeySpec(cle, HMAC), "zapea-empreinte")
+
+    /** Secrète : elle permettrait de deviner les adresses. */
+    val cleEmpreinte: ByteArray = empreintes ?: hmac(SecretKeySpec(cle, HMAC), "zapea-empreinte")
 
     /** [usage] est scellé avec le texte : un secret d'un usage ne se lit pas comme un autre. */
     fun chiffrer(

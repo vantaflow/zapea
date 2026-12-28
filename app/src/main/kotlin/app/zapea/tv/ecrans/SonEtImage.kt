@@ -39,6 +39,7 @@ internal fun BoxScope.SonEtImage(
     vision: Vision,
     choisir: (TypePiste, Int?) -> Unit,
     changerFormat: (FormatImage) -> Unit,
+    fermer: () -> Unit,
 ) {
     val sons = vision.pistes.filter { it.type == TypePiste.SON }
     val textes = vision.pistes.filter { it.type == TypePiste.TEXTE }
@@ -80,6 +81,7 @@ internal fun BoxScope.SonEtImage(
             val texte = stringResource(format.texte())
             BoutonChoix(texte, format == vision.format, selection.de(format.nom())) { changerFormat(format) }
         }
+        Bouton(stringResource(R.string.retour), selection.de("fermer"), action = fermer)
     }
 }
 
@@ -100,7 +102,7 @@ private fun BoutonPiste(
     nom: String,
     choisir: () -> Unit,
 ) {
-    val langue = piste.langue?.let { Locale.forLanguageTag(it).displayLanguage }?.ifBlank { null }
+    val langue = piste.langue?.let { Locale.forLanguageTag(it).getDisplayLanguage(langueCourante()) }?.ifBlank { null }
     val titre = langue ?: piste.nom ?: stringResource(R.string.piste_numero, rang + 1)
     if (piste.lisible) {
         BoutonChoix(titre, piste.choisie, selection.de(nom), choisir)

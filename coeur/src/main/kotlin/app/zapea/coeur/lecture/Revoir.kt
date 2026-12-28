@@ -1,0 +1,64 @@
+package app.zapea.coeur.lecture
+
+import app.zapea.coeur.guide.JOUR_MS
+
+private const val MINUTE = 60_000L
+private const val HEURE = 60 * MINUTE
+
+/** Marge demandée après l'heure prévue : beaucoup de programmes finissent en retard. */
+private const val MARGE_FIN = 5 * MINUTE
+private const val PRES_DE_LA_FIN = 2 * MINUTE
+private const val REPETITIONS_LENTES = 8
+private val MODES = setOf("xtream", "default", "append", "shift")
+
+/** Façons d'écrire l'adresse d'une relecture chez un fournisseur Xtream. */
+const val FORMES_RELECTURE = 2
+
+/**
+ * Programme revu. [instant] : moment choisi, qui sert à retrouver le programme ; [depuis] : heure demandée
+ * au fournisseur, qui change quand on avance ; [forme] : écriture d'adresse essayée.
+ */
+data class Revue(
+    val instant: Long,
+    val debut: Long = instant,
+    val fin: Long = instant + HEURE,
+    val titre: String? = null,
+    val depuis: Long = debut,
+    val forme: Int = 0,
+)
+
+enum class Disponible { OUI, PAS_FINI, TROP_ANCIEN, SANS_RELECTURE }
+
+/** [mode] et [jours] : ce que la chaîne annonce. Zéro jour : durée inconnue, un jour est supposé. */
+fun disponible(
+    mode: String?,
+    jours: Int,
+    debut: Long,
+    fin: Long,
+    maintenant: Long,
+): Disponible =
+    when {
+        mode !in MODES -> Disponible.SANS_RELECTURE
+        fin > maintenant -> Disponible.PAS_FINI
+        debut < maintenant - maxOf(1, jours) * JOUR_MS -> Disponible.TROP_ANCIEN
+        else -> Disponible.OUI
+    }
+
+/** Reprend à [heure], à la minute : c'est la précision des fournisseurs. */
+fun Revue.vers(
+    heure: Long,
+    maintenant: Long,
+): Revue {
+    val derniere = maxOf(debut, minOf(fin, maintenant) - MINUTE)
+    val bornee = heure.coerceIn(debut, derniere)
+    return copy(depuis = maxOf(debut, bornee - Math.floorMod(bornee, MINUTE)))
+}
+
+/** Fin à demander, jamais dans le futur. */
+fun Revue.finDemandee(maintenant: Long): Long = minOf(fin + MARGE_FIN, maintenant)
+
+/** Un flux qui s'arrête là est arrivé au bout ; plus tôt, il a été coupé. */
+fun Revue.finie(heure: Long): Boolean = heure >= fin - PRES_DE_LA_FIN
+
+/** Pas d'un appui sur gauche ou droite. Une touche maintenue finit par aller plus vite. */
+fun saut(repetitions: Int): Long = if (repetitions < REPETITIONS_LENTES) MINUTE else 5 * MINUTE

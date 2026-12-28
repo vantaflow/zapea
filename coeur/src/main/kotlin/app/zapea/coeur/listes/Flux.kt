@@ -67,6 +67,7 @@ private class FluxLimite(
 /** Lit ligne par ligne, sans jamais garder plus d'une ligne en mémoire. */
 class Lignes(
     private val flux: InputStream,
+    private val ligneMax: Int = LIGNE_MAX,
 ) {
     private val tampon = ByteArray(TAMPON)
     private var position = 0
@@ -94,7 +95,7 @@ class Lignes(
             apresRetour = c == '\r'.code
             if (c == '\n'.code || c == '\r'.code) return rendre(ligne)
             commencee = true
-            if (ligne.size() < LIGNE_MAX) ligne.write(c) else tropLongue = true
+            if (ligne.size() < ligneMax) ligne.write(c) else tropLongue = true
         }
     }
 
@@ -114,11 +115,22 @@ class Lignes(
     private fun rendre(ligne: ByteArrayOutputStream): String = decoder(ligne.toByteArray()).removePrefix(BOM)
 }
 
-/** UTF-8 s'il est valable, sinon l'ancien codage de Windows, encore courant. */
-private fun decoder(octets: ByteArray): String =
+/** UTF-8 s'il est valable, sinon le [codage] annoncé, sinon l'ancien codage de Windows, encore courant. */
+internal fun decoder(
+    octets: ByteArray,
+    codage: String? = null,
+): String =
     try {
         val strict = Charsets.UTF_8.newDecoder()
         strict.decode(ByteBuffer.wrap(octets)).toString()
     } catch (_: CharacterCodingException) {
-        String(octets, Charset.forName("windows-1252"))
+        String(octets, charsetDe(codage) ?: Charset.forName("windows-1252"))
+    }
+
+/** UTF-8 annoncé à tort ne compte pas : le texte vient d'être refusé en UTF-8. */
+private fun charsetDe(codage: String?): Charset? =
+    try {
+        codage?.let { Charset.forName(it) }?.takeIf { it != Charsets.UTF_8 }
+    } catch (_: IllegalArgumentException) {
+        null
     }

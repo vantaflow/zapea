@@ -51,6 +51,7 @@ class LecteurMedia3(
         surface: SurfaceView,
         sousTitres: (List<SousTitre>) -> Unit,
         changement: (Constat) -> Unit,
+        depuisLeDebut: Boolean,
     ) {
         fermer()
         constat = Constat()
@@ -70,17 +71,28 @@ class LecteurMedia3(
                 .setUsePlatformDiagnostics(false)
                 .build()
         moteur = nouveau
-        nouveau.addListener(Ecoute(sousTitres, changement))
+        nouveau.addListener(Ecoute(sousTitres, changement, depuisLeDebut))
         nouveau.setVideoSurfaceView(surface)
         nouveau.playWhenReady = true
         try {
-            nouveau.setMediaItem(MediaItem.fromUri(adresse))
+            val video = MediaItem.fromUri(adresse)
+            if (depuisLeDebut) nouveau.setMediaItem(video, 0) else nouveau.setMediaItem(video)
             nouveau.prepare()
         } catch (_: IllegalStateException) {
             // Genre de vidéo que le lecteur ne connaît pas, par exemple DASH.
             constat = Constat(panne = Panne.FORMAT)
             changement(constat)
         }
+    }
+
+    override fun pause(oui: Boolean) {
+        moteur?.playWhenReady = !oui
+    }
+
+    override fun allerA(positionMs: Long): Boolean {
+        val moteur = moteur?.takeIf { it.isCurrentMediaItemSeekable } ?: return false
+        moteur.seekTo(positionMs)
+        return true
     }
 
     override fun choisir(
@@ -109,6 +121,7 @@ class LecteurMedia3(
     private inner class Ecoute(
         private val sousTitres: (List<SousTitre>) -> Unit,
         private val changement: (Constat) -> Unit,
+        private val relecture: Boolean,
     ) : Player.Listener {
         private fun observer(nouveau: Constat) {
             constat = nouveau
@@ -143,7 +156,7 @@ class LecteurMedia3(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && !relecture) {
                 // Simple retard sur le direct : on y revient, ce n'est pas une panne.
                 moteur?.seekToDefaultPosition()
                 moteur?.prepare()

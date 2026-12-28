@@ -11,7 +11,7 @@ fun m3uFabriquee(
             for (i in 1..nombre) {
                 yield(
                     "#EXTINF:-1 tvg-id=\"essai$i.zz\" tvg-chno=\"$i\" tvg-logo=\"$serveur/logos/$i.png\" " +
-                        "group-title=\"Groupe ${i % 40}\" catchup=\"default\" catchup-days=\"3\"," +
+                        "group-title=\"Groupe ${i % 40}\" catchup=\"shift\" catchup-days=\"3\"," +
                         "Chaîne d'essai $i HD\n" +
                         "$serveur/live/quelquun/invente/$i.ts\n",
                 )

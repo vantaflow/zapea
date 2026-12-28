@@ -43,7 +43,7 @@ class Telephone(unittest.TestCase):
 
     def test_rien_d_exterieur_ni_de_dangereux(self):
         for texte in (HTML, CSS, JS):
-            self.assertNotRegex(texte, r'(?i)https?:|//[a-z]+\.|innerHTML|document\.write|eval\(|@import|url\(')
+            self.assertNotRegex(texte, r'(?i)https?:|//[a-z]+\.|innerHTML|document\.write|eval\(|@import|(?<![a-z])url\(')
         self.assertFalse([a for _, a in self.page.balises if any(k.startswith('on') or k == 'style' for k in a)])
 
     def test_javascript_compris_par_un_vieux_telephone(self):

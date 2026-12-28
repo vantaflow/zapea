@@ -82,6 +82,12 @@ enum class CauseArret {
     FORMAT,
     PROTEGE,
     CERTIFICAT,
+
+    /** Relecture : non proposée, programme trop ancien, pas encore fini, ou arrivé au bout. */
+    SANS_RELECTURE,
+    TROP_ANCIEN,
+    PAS_FINI,
+    FINIE,
 }
 
 /** [compte] : ce que dit le fournisseur, ou nul s'il ne dit rien. */

@@ -28,6 +28,7 @@ class MisesAJour(
     private val donnees: Donnees,
     private val importateur: Importateur,
     private val portee: CoroutineScope,
+    private val guides: Guides? = null,
     private val horloge: () -> Long = System::currentTimeMillis,
 ) {
     private val travaux = ConcurrentHashMap<Long, Job>()
@@ -63,6 +64,8 @@ class MisesAJour(
         travaux[liste]?.cancelAndJoin()
     }
 
+    suspend fun arreterTout() = travaux.keys.toList().forEach { annuler(it) }
+
     /** Nouveaux identifiants, puis mise à jour tout de suite. Faux si l'appareil n'a pas pu les garder. */
     suspend fun ressaisir(
         liste: Long,
@@ -72,7 +75,9 @@ class MisesAJour(
         enRessaisie += liste
         try {
             annuler(liste)
+            guides?.annulerListe(liste)
             donnees.remplacerAcces(liste, acces)
+            donnees.guides.perimer(liste)
             lancer(liste, fichier)
             return true
         } catch (_: CoffreIndisponible) {
@@ -91,6 +96,7 @@ class MisesAJour(
     ): Boolean {
         if (accord == null && donnees.nombreVerrous() > 0) return false
         annuler(liste)
+        guides?.annulerListe(liste)
         donnees.supprimer(liste)
         return true
     }

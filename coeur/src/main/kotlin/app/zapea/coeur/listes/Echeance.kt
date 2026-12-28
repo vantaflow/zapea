@@ -11,7 +11,7 @@ private val PASSAGERS =
     )
 
 /** Dernier succès, dernier essai et sa cause d'échec éventuelle. */
-class Historique(
+data class Historique(
     val importee: Long?,
     val tentative: Long?,
     val echec: CauseEchec?,

@@ -152,9 +152,14 @@ class LecteurM3u(
         val annonce = (tous["catchup"] ?: tous["catchup-type"])?.trim()?.lowercase()
         val mode = annonce?.ifEmpty { null } ?: if (duree > 0) "shift" else return null
         if (!mode.matches(MODE)) return null
-        return Relecture(mode, duree, tous["catchup-source"]?.takeIf { it.length <= ADRESSE_MAX })
+        val source = tous["catchup-source"]?.takeIf { it.isNotBlank() && it.length <= ADRESSE_MAX }
+        // Ces deux façons ne veulent rien dire sans adresse : le programme serait marqué « à revoir » à tort.
+        if (source == null && mode in AVEC_SOURCE) return null
+        return Relecture(mode, duree, source)
     }
 }
+
+private val AVEC_SOURCE = setOf("default", "append")
 
 private fun estWeb(adresse: String) = adresse.length <= ADRESSE_MAX && adresse.matches(WEB)
 

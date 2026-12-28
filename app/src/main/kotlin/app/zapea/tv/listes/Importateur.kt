@@ -54,6 +54,9 @@ class Importateur(
 ) {
     private val unSeul = Mutex()
 
+    /** Aucun import ne tourne pendant [action], et aucun n'ouvre de connexion en l'attendant. */
+    suspend fun <R> enExclusivite(action: suspend () -> R): R = unSeul.withLock { action() }
+
     /** Lit toute la liste sans rien enregistrer. [fichier] : contenu d'une liste donnée en fichier. */
     suspend fun tester(
         acces: Acces,
@@ -162,14 +165,7 @@ class Importateur(
         quoi: String,
         erreur: Exception,
     ): Bilan {
-        // Une annulation est aussi une IllegalStateException : elle doit remonter.
-        currentCoroutineContext().ensureActive()
-        val raison =
-            when {
-                erreur !is EchecLecture -> if (erreur is IOException) CauseEchec.COUPEE else CauseEchec.ENREGISTREMENT
-                erreur.raison in PANNES_RESEAU && !enLigne() -> CauseEchec.HORS_LIGNE
-                else -> erreur.raison
-            }
+        val raison = causeDe(erreur, enLigne)
         noter("$quoi : échec $raison", erreur.takeIf { it !is EchecLecture })
         return Bilan.Echec(raison)
     }
@@ -220,9 +216,5 @@ class Importateur(
             if (i >= CHAINES_MAX) throw EchecLecture(CauseEchec.TROP_GROS)
             if (i % PAS_AVANCEMENT == 0) avancement(i)
         }
-    }
-
-    private companion object {
-        val PANNES_RESEAU = setOf(CauseEchec.SANS_REPONSE, CauseEchec.INTROUVABLE, CauseEchec.COUPEE)
     }
 }

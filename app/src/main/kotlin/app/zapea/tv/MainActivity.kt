@@ -24,6 +24,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        zapea.portee.launch { zapea.services.misesAJour.rattraper() }
+        zapea.portee.launch {
+            zapea.services.misesAJour.rattraper()
+            zapea.services.guides.rattraper()
+        }
     }
 }

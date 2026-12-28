@@ -4,7 +4,9 @@ import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.essai.m3uFabriquee
 import app.zapea.coeur.listes.CauseEchec
+import app.zapea.coeur.listes.Moment
 import app.zapea.coeur.secrets.Acces
+import app.zapea.tv.donnees.Passage
 import app.zapea.tv.essai.ReponseEssai
 import app.zapea.tv.listes.Bilan
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +49,9 @@ class ListeM3uTest : EssaiListes() {
             assertEquals(listOf("Une", "Info", 7, "append", 3), lus)
             val details = donnees.details(une.id)!!
             assertEquals("http://exemple.invalid/1.png", details.logo)
-            assertEquals(listOf("un.fr", "?debut={utc}"), listOf(details.tvg, details.relectureSource))
+            assertEquals("un.fr", details.tvg)
+            val revue = donnees.passage(une.id, moment = Moment(5_000, 9_000, 9_000)) as Passage.Libre
+            assertTrue(revue.adresse, revue.adresse.endsWith("?debut=5"))
             assertEquals("http://exemple.invalid/2.ts", donnees.adresse(deux.id))
             assertEquals(listOf("http://exemple.invalid/guide.xml"), donnees.guide(liste)!!.adresses)
         }

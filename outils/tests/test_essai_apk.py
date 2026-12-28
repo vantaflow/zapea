@@ -42,14 +42,13 @@ class FauxAppareil:
         if 'BACK' in commande and self.ecran == 'ajouter':
             self.ecran = 'chaines'
         if 'mouse tap' in commande and self.souris:
-            if self.ecran == 'chaines':
-                self.ecran = 'listes'
-            elif self.ecran == 'listes':
-                self.ecran = 'essais'
+            suites = {'chaines': 'reglages', 'reglages': 'a-propos', 'a-propos': 'essais'}
+            if self.ecran in suites:
+                self.ecran = suites[self.ecran]
             else:
                 self.choix = (int(args[-1]) - 20) // 100
         autres = {'bienvenue': 'J’ai compris, ajouter une liste', 'ajouter': 'Compte Xtream',
-                  'chaines': 'Vos listes', 'listes': 'Écran d’essai'}
+                  'chaines': 'Réglages', 'reglages': 'À propos', 'a-propos': 'Écran d’essai'}
         if 'cat' in args and self.ecran in autres:
             return f'<hierarchy>{noeud(autres[self.ecran])}</hierarchy>'
         if 'cat' in args:

@@ -23,7 +23,7 @@ import app.zapea.coeur.listes.famille
 import app.zapea.coeur.listes.rapprocher
 import app.zapea.coeur.secrets.TypeListe
 
-/** Clé de données, elle-même protégée par le coffre d'Android. Une seule ligne. */
+/** Clé de données, elle-même protégée par le coffre d'Android ; en ligne 2, celle des empreintes restaurées. */
 @Entity(tableName = "coffre")
 class LigneCoffre(
     @PrimaryKey val id: Int,
@@ -36,7 +36,7 @@ class LigneListe(
     val nom: String,
     val type: TypeListe,
     @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val acces: ByteArray,
-    /** Import visible ; 0 : jamais importée. */
+    /** Import visible ; 0 : jamais importée ; -1 : supprimée ou remplacée, à effacer. */
     val generation: Int,
     /** Adresses de guide, une par ligne. */
     @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val guide: ByteArray? = null,
@@ -62,7 +62,10 @@ class LigneListe(
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("liste", "generation", "masquee", "ordre", "groupe", "favorite")],
+    indices = [
+        Index("liste", "generation", "masquee", "ordre", "groupe", "favorite", "nom_simple"),
+        Index("canal"),
+    ],
 )
 class LigneChaine(
     @PrimaryKey(autoGenerate = true) val id: Long,
@@ -70,6 +73,8 @@ class LigneChaine(
     val generation: Int,
     val ordre: Int,
     val nom: String,
+    /** Sans accents ni majuscules, pour la recherche. */
+    @ColumnInfo(name = "nom_simple") val nomSimple: String,
     val groupe: String,
     val cle: String,
     val empreinte: String,
@@ -77,6 +82,8 @@ class LigneChaine(
     val numero: Int?,
     @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val logo: ByteArray?,
     val tvg: String,
+    /** Ce qui relie la chaîne à un guide. */
+    val canal: String,
     val relecture: String?,
     @ColumnInfo(name = "relecture_jours") val relectureJours: Int,
     @ColumnInfo(name = "relecture_source", typeAffinity = ColumnInfo.BLOB) val relectureSource: ByteArray?,
@@ -162,6 +169,8 @@ class LigneAdresse(
     val cle: String,
     val adresse: ByteArray?,
     val verrouillee: Boolean,
+    val relecture: String?,
+    @ColumnInfo(name = "relecture_source") val relectureSource: ByteArray?,
 )
 
 class LigneTrace(
@@ -174,12 +183,11 @@ class LigneTrace(
 class LigneDetails(
     val logo: ByteArray?,
     val tvg: String,
-    @ColumnInfo(name = "relecture_source") val relectureSource: ByteArray?,
     val verrouillee: Boolean,
 )
 
 private const val MEME_CHAINE = "m.liste = c.liste AND m.cle = c.cle AND m.empreinte = c.empreinte"
-private const val COLONNES =
+internal const val COLONNES =
     "SELECT c.id, c.liste, CASE WHEN c.verrouillee THEN '' ELSE c.nom END AS nom, c.groupe, c.numero, c.relecture, " +
         "c.relecture_jours, c.ordre, c.cle, c.empreinte, c.favorite, c.verrouillee "
 
@@ -210,6 +218,10 @@ private const val DU_GROUPE = "AND (:groupe IS NULL OR c.groupe = :groupe)"
 interface Requetes {
     @Query("SELECT cle FROM coffre WHERE id = 1")
     suspend fun cle(): ByteArray?
+
+    /** Clé des empreintes venue d'une sauvegarde, chiffrée par la clé de données. */
+    @Query("SELECT cle FROM coffre WHERE id = 2")
+    suspend fun cleEmpreintes(): ByteArray?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun garderCle(ligne: LigneCoffre)
@@ -249,8 +261,8 @@ interface Requetes {
         echec: CauseEchec,
     )
 
-    /** Rend tout invisible d'un coup, avant une suppression par lots. */
-    @Query("UPDATE liste SET generation = 0 WHERE id = :id")
+    /** Rend tout invisible d'un coup, avant une suppression par lots. Un import en retard ne la fait pas revenir. */
+    @Query("UPDATE liste SET generation = -1 WHERE id = :id")
     suspend fun retirer(id: Long)
 
     @Query("DELETE FROM liste WHERE id = :id")
@@ -301,7 +313,7 @@ interface Requetes {
         chaines: Int,
         ignorees: Int,
     ): Boolean {
-        val ancienne = liste(liste)?.generation ?: return false
+        val ancienne = liste(liste)?.generation?.takeIf { it >= 0 } ?: return false
         val marques = marques(liste).map { Marque(it.genre, Trace(it.cle, it.empreinte)) }
         if (marques.isNotEmpty()) {
             val suivies = rapprocher(marques, ressemblantes(liste, ancienne), ressemblantes(liste, generation))
@@ -344,8 +356,11 @@ interface Requetes {
         generation: Int,
     ): Int
 
-    @Query("SELECT COUNT(*) FROM marque WHERE genre = 'VERROU'")
+    @Query("SELECT COUNT(*) FROM marque m JOIN liste l ON l.id = m.liste WHERE m.genre = 'VERROU' AND l.generation > 0")
     suspend fun nombreVerrous(): Int
+
+    @Query("SELECT COUNT(*) FROM marque WHERE genre = 'VERROU' AND liste = :liste")
+    suspend fun verrousDe(liste: Long): Int
 
     /**
      * Met les chaînes d'accord avec les marques. Une mise à jour ou un doublon ne libère jamais une chaîne :
@@ -358,7 +373,7 @@ interface Requetes {
         ancienne: Int = generation,
     ) {
         etiqueter(liste, generation)
-        if (nombreVerrous() == 0) return
+        if (verrousDe(liste) == 0) return
         etendreVerrous(liste, ancienne, generation)
         etiqueter(liste, generation)
         repeat(TOURS_MAX) {
@@ -535,6 +550,12 @@ interface Requetes {
     )
     suspend fun groupes(liste: Long): List<Groupe>
 
+    @Query("SELECT COUNT(*) $MONTREES AND c.liste = :liste $DU_GROUPE")
+    suspend fun nombreChaines(
+        liste: Long,
+        groupe: String?,
+    ): Int
+
     @Query("SELECT COUNT(*) $MONTREES AND c.liste = :liste $DU_GROUPE AND c.ordre < :ordre")
     suspend fun rang(
         liste: Long,
@@ -569,16 +590,33 @@ interface Requetes {
         empreinte: String,
     ): Chaine?
 
+    /** Chaînes dont le nom contient chaque mot ; un mot vide ne compte pas. La sous-requête ne lit que l'index. */
+    @Query(
+        "$COLONNES $MONTREES AND l.active = 1 AND c.id IN (SELECT x.id FROM liste m CROSS JOIN chaine x " +
+            "WHERE m.active = 1 AND x.liste = m.id AND x.generation = m.generation AND x.masquee = 0 " +
+            "AND instr(x.nom_simple, :un) > 0 AND instr(x.nom_simple, :deux) > 0 " +
+            "AND instr(x.nom_simple, :trois) > 0 AND instr(x.nom_simple, :quatre) > 0 " +
+            "ORDER BY instr(' ' || x.nom_simple, ' ' || :un) = 0, x.liste, x.ordre LIMIT :nombre) " +
+            "ORDER BY c.verrouillee, instr(' ' || c.nom_simple, ' ' || :un) = 0, c.liste, c.ordre",
+    )
+    suspend fun chercher(
+        un: String,
+        deux: String,
+        trois: String,
+        quatre: String,
+        nombre: Int,
+    ): List<Chaine>
+
     @Query("$COLONNES $MONTREES AND l.active = 1 AND c.numero = :numero ORDER BY c.liste, c.ordre LIMIT 50")
     suspend fun parNumero(numero: Int): List<Chaine>
 
     @Query("SELECT c.id $MONTREES AND l.active = 1 AND c.verrouillee = 0 ORDER BY RANDOM() LIMIT :nombre")
     suspend fun auHasard(nombre: Int): List<Long>
 
-    @Query("SELECT logo, tvg, relecture_source, verrouillee FROM chaine WHERE id = :chaine")
+    @Query("SELECT logo, tvg, verrouillee FROM chaine WHERE id = :chaine")
     suspend fun details(chaine: Long): LigneDetails?
 
-    @Query("SELECT liste, cle, adresse, verrouillee FROM chaine WHERE id = :chaine")
+    @Query("SELECT liste, cle, adresse, verrouillee, relecture, relecture_source FROM chaine WHERE id = :chaine")
     suspend fun adresse(chaine: Long): LigneAdresse?
 
     /** Chaînes masquées comprises. */
@@ -640,11 +678,19 @@ interface Requetes {
         LigneChaine::class,
         LigneMarque::class,
         LigneReglage::class,
+        LigneGuide::class,
+        LigneCanal::class,
+        LigneProgramme::class,
+        IndexProgramme::class,
     ],
     version = 1,
 )
 abstract class Base : RoomDatabase() {
     abstract fun requetes(): Requetes
+
+    abstract fun requetesGuide(): RequetesGuide
+
+    abstract fun requetesSauvegarde(): RequetesSauvegarde
 }
 
 /** WAL imposé : sans lui, un import bloquerait les lectures sur les box à faible mémoire. */

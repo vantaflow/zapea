@@ -11,7 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.security.SecureRandom
 
-private const val CODE = "parental_code"
+internal const val CODE_PARENTAL = "parental_code"
 private const val TENTATIVES = "parental_essais"
 private const val SEL_OCTETS = 16
 
@@ -34,6 +34,12 @@ sealed interface Reponse {
     ) : Reponse
 }
 
+/** Ce qui est gardé à la place du code. */
+internal fun empreinteNeuve(code: String): String {
+    val sel = ByteArray(SEL_OCTETS).also { SecureRandom().nextBytes(it) }
+    return empreinteCode(code, sel)
+}
+
 /** Code parental. [horloge] : temps écoulé depuis le démarrage de l'appareil, que personne ne peut régler. */
 class Parental(
     private val donnees: Donnees,
@@ -41,7 +47,7 @@ class Parental(
 ) {
     private val verrou = Mutex()
 
-    suspend fun existe(): Boolean = donnees.reglage(CODE) != null
+    suspend fun existe(): Boolean = donnees.reglage(CODE_PARENTAL) != null
 
     /** Temps avant le prochain essai permis, ou 0. */
     suspend fun attente(): Long = tentatives().attente(horloge())
@@ -55,7 +61,7 @@ class Parental(
                 if (attente > 0) return@withLock Reponse.Attendre(attente)
                 val apres = avant.compter(horloge())
                 donnees.regler(TENTATIVES, apres.enTexte())
-                val garde = donnees.reglage(CODE)
+                val garde = donnees.reglage(CODE_PARENTAL)
                 when {
                     garde != null && codeJuste(code, garde) -> {
                         donnees.regler(TENTATIVES, null)
@@ -75,8 +81,7 @@ class Parental(
         withContext(Dispatchers.Default + NonCancellable) {
             verrou.withLock {
                 if (accord == null && existe()) return@withLock null
-                val sel = ByteArray(SEL_OCTETS).also { SecureRandom().nextBytes(it) }
-                donnees.regler(CODE, empreinteCode(code, sel))
+                donnees.regler(CODE_PARENTAL, empreinteNeuve(code))
                 accord ?: BonCode()
             }
         }

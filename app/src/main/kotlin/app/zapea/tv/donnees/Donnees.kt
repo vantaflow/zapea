@@ -1,16 +1,21 @@
 package app.zapea.tv.donnees
 
 import android.database.SQLException
+import app.zapea.coeur.guide.Recherche
+import app.zapea.coeur.guide.cleGuide
+import app.zapea.coeur.guide.simplifier
 import app.zapea.coeur.lecture.FormatImage
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.CompteXtream
 import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.listes.Historique
 import app.zapea.coeur.listes.InfosListe
+import app.zapea.coeur.listes.Moment
 import app.zapea.coeur.listes.Trace
 import app.zapea.coeur.listes.cleGroupe
 import app.zapea.coeur.listes.famille
 import app.zapea.coeur.listes.nettoyerNom
+import app.zapea.coeur.listes.relectureM3u
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
 import app.zapea.coeur.secrets.Chiffre
@@ -25,13 +30,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.TimeZone
 
-private const val ACCES = "acces"
-private const val ADRESSE = "adresse"
-private const val LOGO = "logo"
-private const val GUIDE = "guide"
-private const val RELECTURE = "relecture"
+internal const val ACCES = "acces"
+internal const val ADRESSE = "adresse"
+internal const val LOGO = "logo"
+internal const val GUIDE = "guide"
+internal const val RELECTURE = "relecture"
 private const val LOT_AJOUT = 200
+private const val MOTS_CHAINE = 4
+internal const val RESULTATS_MAX = 60
 private const val LOT_PURGE = 500
 
 /** Aucune génération à garder. */
@@ -55,7 +63,6 @@ data class Liste(
 class Details(
     val logo: String?,
     val tvg: String,
-    val relectureSource: String?,
 )
 
 class Guide(
@@ -72,6 +79,8 @@ sealed interface Passage {
 
     /** Chaîne disparue, ou identifiants à saisir de nouveau. */
     data object Illisible : Passage
+
+    data object SansRelecture : Passage
 }
 
 data class Verrou(
@@ -94,6 +103,8 @@ class Donnees(
     private val requetes = base.requetes()
     private val coffre = Coffre(requetes, enveloppe)
     private val unSeulImport = Mutex()
+    val guides = DonneesGuide(base.requetesGuide(), coffre, this, horloge)
+    val sauvegarde = DonneesSauvegarde(base, coffre, unSeulImport, this, horloge)
     private val ecritures = MutableStateFlow(0)
 
     /** Change à chaque écriture qui touche les listes : à observer pour rafraîchir un écran. */
@@ -134,13 +145,14 @@ class Donnees(
             signaler()
             unSeulImport.withLock { purger(liste, AUCUNE) }
             requetes.effacer(liste)
+            guides.nettoyer()
             signaler()
         }
     }
 
-    /** Finit ce qu'une coupure a interrompu : premier import jamais réussi, ou suppression à moitié faite. */
+    /** Finit ce qu'une coupure a interrompu : premier import jamais réussi, suppression ou restauration. */
     suspend fun retirerInachevees() {
-        requetes.listes().filter { it.generation == 0 }.forEach { supprimer(it.id) }
+        requetes.listes().filter { it.generation <= 0 }.forEach { supprimer(it.id) }
     }
 
     suspend fun noterEchec(
@@ -163,7 +175,18 @@ class Donnees(
         }
 
     suspend fun acces(liste: Long): Acces? =
-        withContext(Dispatchers.IO) { requetes.liste(liste)?.let { coffre.lire()?.acces(it) } }
+        withContext(Dispatchers.IO) {
+            val ligne = requetes.liste(liste)?.takeIf { it.generation >= 0 }
+            ligne?.let { coffre.lire()?.acces(it) }
+        }
+
+    /** Adresse d'où vient la liste : ce qu'elle annonce ne peut pas viser la maison si elle est sur internet. */
+    suspend fun origine(liste: Long): String? =
+        when (val acces = acces(liste)) {
+            is Acces.M3u -> acces.adresse
+            is Acces.Xtream -> CompteXtream(acces).compte
+            else -> null
+        }
 
     suspend fun remplacerAcces(
         liste: Long,
@@ -190,6 +213,7 @@ class Donnees(
         withContext(Dispatchers.IO) {
             unSeulImport.withLock {
                 val active = checkNotNull(requetes.liste(liste)) { "liste absente" }.generation
+                check(active >= 0) { "liste supprimée" }
                 purger(liste, active)
                 try {
                     val nombre = ecrire(liste, active + 1, chaines)
@@ -207,6 +231,11 @@ class Donnees(
         nombre: Int,
         groupe: String? = null,
     ): List<Chaine> = requetes.chaines(liste, depuis, nombre, groupe)
+
+    suspend fun nombreChaines(
+        liste: Long,
+        groupe: String?,
+    ): Int = requetes.nombreChaines(liste, groupe)
 
     suspend fun groupes(liste: Long): List<Groupe> = requetes.groupes(liste)
 
@@ -261,6 +290,13 @@ class Donnees(
         trace: Trace,
     ): Chaine? = requetes.retrouver(liste, trace.cle, trace.empreinte)
 
+    /** Une chaîne verrouillée est trouvée, mais sans son nom ni son numéro : elle passe en dernier. */
+    suspend fun chercher(recherche: Recherche): List<Chaine> {
+        val mots = List(MOTS_CHAINE) { recherche.mots.getOrNull(it).orEmpty() }
+        val trouvees = requetes.chercher(mots[0], mots[1], mots[2], mots[3], RESULTATS_MAX)
+        return trouvees.map { if (it.verrouillee) it.copy(numero = null, groupe = "") else it }
+    }
+
     suspend fun parNumero(numero: Int): List<Chaine> = requetes.parNumero(numero)
 
     suspend fun auHasard(nombre: Int): List<Long> = requetes.auHasard(nombre)
@@ -275,19 +311,36 @@ class Donnees(
     suspend fun passage(
         chaine: Long,
         accord: Accord? = null,
+        moment: Moment? = null,
     ): Passage =
         withContext(Dispatchers.IO) {
             val ligne = requetes.adresse(chaine)
+            // Avant toute autre question : une chaîne verrouillée ne dit même pas ce qui peut être revu.
             if (ligne != null && ligne.verrouillee && accord == null) return@withContext Passage.Verrouille
-            val adresse = ligne?.let { adresseDe(it) }
-            if (adresse == null) Passage.Illisible else Passage.Libre(adresse)
+            val adresse = ligne?.let { adresseDe(it, moment) }
+            when {
+                adresse != null -> Passage.Libre(adresse)
+                moment != null -> Passage.SansRelecture
+                else -> Passage.Illisible
+            }
         }
 
-    private suspend fun adresseDe(ligne: LigneAdresse): String? {
+    /** [moment] : période à revoir ; nul pour le direct. */
+    private suspend fun adresseDe(
+        ligne: LigneAdresse,
+        moment: Moment?,
+    ): String? {
         val chiffre = coffre.lire() ?: return null
-        if (ligne.adresse != null) return chiffre.dechiffrer(ADRESSE, ligne.adresse)
-        val compte = requetes.liste(ligne.liste)?.let { chiffre.acces(it) } as? Acces.Xtream
-        return compte?.let { CompteXtream(it).direct(ligne.cle) }
+        val directe = ligne.adresse?.let { chiffre.dechiffrer(ADRESSE, it) }
+        if (ligne.adresse == null) {
+            val liste = requetes.liste(ligne.liste)
+            val acces = liste?.let { chiffre.acces(it) } as? Acces.Xtream ?: return null
+            val compte = CompteXtream(acces)
+            return if (moment == null) compte.direct(ligne.cle) else compte.relecture(ligne.cle, moment, liste.fuseau)
+        }
+        if (moment == null || directe == null) return directe
+        val source = ligne.relectureSource?.let { chiffre.dechiffrer(RELECTURE, it) }
+        return relectureM3u(directe, ligne.relecture.orEmpty(), source, moment, TimeZone.getDefault())
     }
 
     /** Rien pour une chaîne verrouillée. */
@@ -297,8 +350,7 @@ class Donnees(
             val chiffre = coffre.lire()
             ligne?.let {
                 val logo = it.logo?.let { secret -> chiffre?.dechiffrer(LOGO, secret) }
-                val source = it.relectureSource?.let { secret -> chiffre?.dechiffrer(RELECTURE, secret) }
-                Details(logo, it.tvg, source)
+                Details(logo, it.tvg)
             }
         }
 
@@ -412,7 +464,7 @@ class Donnees(
     suspend fun nombreVerrousSansChaine(): Int = requetes.listes().sumOf { sansChaine(it).size }
 
     private suspend fun sansChaine(liste: LigneListe): List<LigneMarque> =
-        if (liste.generation == 0) emptyList() else requetes.verrousSansChaine(liste.id, liste.generation)
+        if (liste.generation <= 0) emptyList() else requetes.verrousSansChaine(liste.id, liste.generation)
 
     /** Avec leurs vrais noms. */
     suspend fun verrous(
@@ -457,6 +509,12 @@ class Donnees(
     fun fermer() = base.close()
 
     private fun signaler() = ecritures.update { it + 1 }
+
+    /** Après une restauration : tous les écrans relisent tout. */
+    internal fun toutAChange() {
+        signaler()
+        marques.update { it + 1 }
+    }
 
     /** Nom retrouvé dans la clé d'une chaîne M3U ou d'un groupe ; pour un compte Xtream, son numéro. */
     private fun nomDeCle(cle: String): String =
@@ -524,7 +582,7 @@ private fun LigneListe.enListe(aRessaisir: Boolean) =
         historique = Historique(importee, tentative, echec),
     )
 
-private fun Chiffre.acces(ligne: LigneListe): Acces? = dechiffrer(ACCES, ligne.acces)?.let(Acces::depuis)
+internal fun Chiffre.acces(ligne: LigneListe): Acces? = dechiffrer(ACCES, ligne.acces)?.let(Acces::depuis)
 
 private fun ChaineImportee.enLigne(
     liste: Long,
@@ -537,6 +595,7 @@ private fun ChaineImportee.enLigne(
     generation = generation,
     ordre = ordre,
     nom = nom,
+    nomSimple = simplifier(nom),
     groupe = groupe,
     cle = cle,
     empreinte = repere?.let(chiffre::empreinte).orEmpty(),
@@ -544,6 +603,7 @@ private fun ChaineImportee.enLigne(
     numero = numero,
     logo = logo?.let { chiffre.chiffrer(LOGO, it) },
     tvg = tvg,
+    canal = cleGuide(tvg, nom),
     relecture = relecture?.mode,
     relectureJours = relecture?.jours ?: 0,
     relectureSource = relecture?.source?.let { chiffre.chiffrer(RELECTURE, it) },

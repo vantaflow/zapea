@@ -49,6 +49,13 @@ class ChiffreTest {
     }
 
     @Test
+    fun `la cle des empreintes voyage d'un appareil a l'autre`() {
+        val autre = Chiffre(ByteArray(32), chiffre.cleEmpreinte)
+        assertEquals(chiffre.empreinte("repere"), autre.empreinte("repere"))
+        assertNull(autre.dechiffrer("acces", chiffre.chiffrer("acces", clair)))
+    }
+
+    @Test
     fun `un acces se relit et ne s'affiche jamais`() {
         val m3u = Acces.depuis(Acces.M3u("adresse-secrete").enTexte()) as Acces.M3u
         assertEquals("adresse-secrete", m3u.adresse)

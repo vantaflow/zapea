@@ -33,10 +33,14 @@ import app.zapea.tv.ecrans.AppZapea
 import app.zapea.tv.ecrans.Services
 import app.zapea.tv.lecture.Lecteur
 import app.zapea.tv.listes.Comptes
+import app.zapea.tv.listes.Delais
+import app.zapea.tv.listes.Guides
 import app.zapea.tv.listes.Logos
 import app.zapea.tv.listes.MisesAJour
+import app.zapea.tv.listes.Telechargement
 import app.zapea.tv.saisie.PageTelephone
 import app.zapea.tv.saisie.Telephone
+import app.zapea.tv.sauvegarde.Sauvegardes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -51,6 +55,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 
 /** Temps laissé aux lectures de la base commencées par un écran qui vient de se fermer. */
 private const val REQUETES_MS = 200L
+private const val PLACE_LIBRE = 1_000_000_000L
 
 /**
  * L'application entière, sur une base neuve et un faux fournisseur, avec un clavier et un sélecteur factices.
@@ -67,6 +72,7 @@ abstract class EssaiEcrans(
     protected val claviers = mutableListOf<EditorInfo>()
     protected lateinit var services: Services
     protected lateinit var misesAJour: MisesAJour
+    protected lateinit var guides: Guides
     protected val reseau = MutableStateFlow(true)
     protected val lecteur = FauxLecteur()
 
@@ -77,6 +83,9 @@ abstract class EssaiEcrans(
     protected open fun vraiLecteur(contexte: Context): Lecteur? = null
 
     protected var maintenant = System.currentTimeMillis()
+
+    /** Heure vue par le guide des programmes. */
+    protected var heureGuide = System.currentTimeMillis()
 
     /** Temps écoulé depuis le démarrage de l'appareil, pour le code parental. */
     protected var depuisDemarrage = 1_000_000L
@@ -89,8 +98,11 @@ abstract class EssaiEcrans(
 
     @Before
     fun afficher() {
-        misesAJour = MisesAJour(donnees, importateur, portee) { maintenant }
         val logos = Logos(donnees)
+        val telechargement = Telechargement(journal::noter, delais = Delais(5_000, 10_000))
+        guides =
+            Guides(donnees, telechargement, journal::noter, { reseau.value }, portee, { PLACE_LIBRE }) { maintenant }
+        misesAJour = MisesAJour(donnees, importateur, portee, guides) { maintenant }
         services =
             Services(
                 donnees = donnees,
@@ -99,10 +111,25 @@ abstract class EssaiEcrans(
                 misesAJour = misesAJour,
                 telephone = telephone(),
                 logos = logos,
+                guides = guides,
+                sauvegardes =
+                    Sauvegardes(
+                        donnees = donnees,
+                        importateur = importateur,
+                        misesAJour = misesAJour,
+                        guides = guides,
+                        enLigne = reseau,
+                        portee = portee,
+                        noter = journal::noter,
+                        // Le minimum permis : la clé se calcule assez vite pour un émulateur.
+                        iterations = 100_000,
+                    ),
                 enLigne = reseau,
                 compte = Comptes(donnees, journal::noter)::etat,
                 rythme = rythme,
                 lecteur = { vraiLecteur(it) ?: lecteur },
+                horloge = { heureGuide },
+                journal = journal::lire,
             )
         regle.setContent { if (affiches) key(ouverture) { Factices { AppZapea(services, "TEMOIN") } } }
     }

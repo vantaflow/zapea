@@ -6,11 +6,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import app.zapea.coeur.listes.InfosListe
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
+import app.zapea.coeur.secrets.Relecture
 import kotlinx.coroutines.runBlocking
 
 /** L'écran de télévision, avec des listes fabriquées et une fausse vidéo. */
 abstract class EssaiTele : EssaiEcrans() {
-    /** « nom/groupe/numéro ». */
+    /** « nom/groupe/numéro », ou avec l'identifiant de guide, puis la façon de revoir. */
     protected fun ajouter(
         nom: String,
         vararg chaines: String,
@@ -23,8 +24,19 @@ abstract class EssaiTele : EssaiEcrans() {
     ) {
         val lues =
             chaines.asSequence().map {
-                val (titre, groupe, numero) = it.split('/')
-                ChaineImportee(titre, groupe, "m:|$titre", "r$titre", "a:$titre", numero.toIntOrNull())
+                val morceaux = it.split('/')
+                val (titre, groupe, numero) = morceaux
+                val guide = morceaux.getOrNull(3).orEmpty()
+                ChaineImportee(
+                    nom = titre,
+                    groupe = groupe,
+                    cle = "m:|$titre",
+                    repere = "r$titre",
+                    adresse = "a:$titre",
+                    numero = numero.toIntOrNull(),
+                    tvg = guide,
+                    relecture = morceaux.getOrNull(4)?.let { Relecture(it, 3) },
+                )
             }
         runBlocking { donnees.importer(liste, lues) { InfosListe() } }
     }

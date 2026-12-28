@@ -79,7 +79,7 @@ class EcranFavorisTest : EssaiTele() {
         appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
         regle.waitUntil(20_000) { !annonce().contains("Sport") }
 
-        regle.attendre("vos-listes").performClick()
+        regle.allerAuxReglages()
         regle.cliquer("masquees")
         // Le groupe d'abord, puis la chaîne.
         regle.attendre("retablir-0").assertTextContains("Sport", substring = true)

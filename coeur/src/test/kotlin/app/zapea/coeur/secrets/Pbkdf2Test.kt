@@ -1,8 +1,11 @@
 package app.zapea.coeur.secrets
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 class Pbkdf2Test {
     private fun hexa(
@@ -27,6 +30,16 @@ class Pbkdf2Test {
             "4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56" +
                 "a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d"
         assertEquals(deux, hexa("Password", "NaCl", 80_000, 64))
+    }
+
+    @Test
+    fun `le calcul de Java donne la meme chose`() {
+        val reglages = PBEKeySpec("mot secret".toCharArray(), "un sel".toByteArray(), 20_000, 256)
+        val attendu = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(reglages).encoded
+        var pas = 0
+        val obtenu = pbkdf2("mot secret".toByteArray(), "un sel".toByteArray(), 20_000) { pas++ }
+        assertArrayEquals(attendu, obtenu)
+        assertEquals(5, pas)
     }
 
     @Test

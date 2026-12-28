@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import app.zapea.coeur.guide.Cadre
 import app.zapea.coeur.guide.Case
+import app.zapea.coeur.guide.JOUR_MS
+import app.zapea.coeur.guide.Motif
 import app.zapea.coeur.guide.Position
 import app.zapea.coeur.guide.Sens
 import app.zapea.coeur.guide.SourceGuide
@@ -76,6 +78,16 @@ class EtatGuide(
         return position != avant
     }
 
+    fun revenirAMaintenant(maintenant: Long) {
+        position = cadre.ouvrir(source.nombre, position.ligne, maintenant)
+    }
+
+    /** Même heure, un autre jour. */
+    fun changerJour(ecart: Int) {
+        val voulu = (position.instant + ecart * JOUR_MS).coerceIn(cadre.debut, cadre.fin - 1)
+        position = cadre.ouvrir(source.nombre, position.ligne, voulu)
+    }
+
     fun viser(
         ligne: Int,
         case: Case,
@@ -92,9 +104,9 @@ class EtatGuide(
 fun GrilleGuide(
     etat: EtatGuide,
     modifier: Modifier = Modifier,
+    focus: FocusRequester = remember { FocusRequester() },
     choisir: (Position, Case) -> Unit = { _, _ -> },
 ) {
-    val focus = remember { FocusRequester() }
     LaunchedEffect(etat) { focus.requestFocus() }
     val annonce = etat.annonce()
     Column(
@@ -129,7 +141,9 @@ fun GrilleGuide(
 @Composable
 fun EtatGuide.annonce(): String {
     val case = choisie
-    val titre = case.programme?.titre ?: stringResource(R.string.guide_non_communique)
+    val nom = case.programme?.titre ?: texteVide(position.ligne, case)
+    val revoir = source.aRevoir(position.ligne, case)
+    val titre = if (revoir) "$nom, ${stringResource(R.string.revoir_marque)}" else nom
     val fuseau = TimeZone.getDefault()
     return stringResource(
         R.string.guide_selection,
@@ -140,6 +154,18 @@ fun EtatGuide.annonce(): String {
     )
 }
 
+/** Ce qui remplace le titre : rien n'est communiqué, pas encore lu, ou chaîne verrouillée. */
+@Composable
+private fun EtatGuide.texteVide(
+    ligne: Int,
+    case: Case,
+): String =
+    when (source.motif(ligne, case.debut, case.fin)) {
+        Motif.ABSENT -> stringResource(R.string.guide_non_communique)
+        Motif.ATTENTE -> "…"
+        Motif.MASQUE -> stringResource(R.string.programme_masque)
+    }
+
 @Composable
 private fun Heures(
     cadre: Cadre,
@@ -147,7 +173,8 @@ private fun Heures(
 ) {
     val fuseau = TimeZone.getDefault()
     Row(Modifier.fillMaxWidth()) {
-        Box(Modifier.weight(1f))
+        // Le jour se voit toujours : le guide remonte à une semaine.
+        Etiquette(jour(fenetre), Modifier.weight(1f).testTag("guide-jour"))
         Row(Modifier.weight(4f)) {
             repeat((cadre.duree / cadre.pas).toInt()) { i ->
                 Etiquette(repere(fenetre + i * cadre.pas, fuseau), Modifier.weight(1f))
@@ -177,7 +204,10 @@ private fun Rangee(
         Row(Modifier.weight(4f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             cases.forEach { case ->
                 val visible = minOf(case.fin, fin) - maxOf(case.debut, fenetre)
-                CaseProgramme(case, visible, choisie = instant != null && instant in case.debut until case.fin, viser)
+                val choisie = instant != null && instant in case.debut until case.fin
+                val nom = case.programme?.titre ?: etat.texteVide(ligne, case)
+                val titre = if (etat.source.aRevoir(ligne, case)) stringResource(R.string.guide_a_revoir, nom) else nom
+                CaseProgramme(case, titre, visible, choisie, viser)
             }
         }
     }
@@ -186,6 +216,7 @@ private fun Rangee(
 @Composable
 private fun RowScope.CaseProgramme(
     case: Case,
+    titre: String,
     visible: Long,
     choisie: Boolean,
     viser: (Case) -> Unit,
@@ -201,11 +232,13 @@ private fun RowScope.CaseProgramme(
                 .border(3.dp, if (choisie) Accent else Color.Transparent, Forme)
                 .focusProperties { canFocus = false }
                 .clickable { viser(case) }
+                // Trop étroite, la case ne montre rien : son titre se lit quand même.
+                .semantics { contentDescription = titre }
                 .testTag(if (choisie) "case-choisie" else "case"),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (choisie || visible >= SANS_TEXTE) {
-            Etiquette(case.programme?.titre ?: stringResource(R.string.guide_non_communique))
+            Etiquette(titre)
         }
     }
 }

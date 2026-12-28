@@ -1,7 +1,6 @@
 package app.zapea.tv.ecrans
 
 import android.content.ActivityNotFoundException
-import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,7 +26,6 @@ import app.zapea.tv.R
 import app.zapea.tv.listes.Bilan
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.io.IOException
 import java.io.InputStream
 
 private const val TESTER = "tester"
@@ -231,14 +229,3 @@ internal fun ChoixFichier(
         }
     }
 }
-
-/** Toute erreur du fournisseur de fichiers devient une erreur de lecture ordinaire. */
-internal fun ouvrirFichier(
-    contexte: Context,
-    adresse: Uri,
-): InputStream =
-    try {
-        contexte.contentResolver.openInputStream(adresse) ?: throw IOException()
-    } catch (e: RuntimeException) {
-        throw IOException(e)
-    }

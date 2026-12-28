@@ -21,6 +21,9 @@ data class Case(
     val programme: Programme?,
 )
 
+/** Pourquoi un moment est sans titre : rien n'est communiqué, pas encore chargé, ou chaîne verrouillée. */
+enum class Motif { ABSENT, ATTENTE, MASQUE }
+
 interface SourceGuide {
     val nombre: Int
 
@@ -32,6 +35,18 @@ interface SourceGuide {
         debut: Long,
         fin: Long,
     ): List<Programme>?
+
+    fun motif(
+        ligne: Int,
+        debut: Long,
+        fin: Long,
+    ): Motif = Motif.ABSENT
+
+    /** Programme passé que le fournisseur permet de revoir. */
+    fun aRevoir(
+        ligne: Int,
+        case: Case,
+    ): Boolean = false
 }
 
 enum class Sens { HAUT, BAS, GAUCHE, DROITE }

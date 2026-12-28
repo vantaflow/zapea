@@ -107,7 +107,7 @@ class EcranParentalTest : EssaiTele() {
     @Test
     fun apresCinqErreursLAttenteSAfficheMemeApresUneReouverture() {
         protegee()
-        regle.attendre("vos-listes").performClick()
+        regle.allerAuxReglages()
         regle.cliquer("parental")
         regle.attendre("code-1").assertIsFocused()
         repeat(5) { taper("9999") }
@@ -119,7 +119,7 @@ class EcranParentalTest : EssaiTele() {
         regle.cliquer("aide-fermer")
 
         rouvrirEcrans()
-        regle.attendre("vos-listes").performClick()
+        regle.allerAuxReglages()
         regle.cliquer("parental")
         attendreMessageCode(attente)
         depuisDemarrage += 60_000
@@ -142,7 +142,7 @@ class EcranParentalTest : EssaiTele() {
     fun supprimerUneListeDemandeLeCodeSIlResteUnVerrou() {
         protegee()
         val autre = ajouter("Autre", "Z/Info/1")
-        regle.attendre("vos-listes").performClick()
+        regle.allerAuxListes()
         regle.cliquer("liste-$autre")
         regle.cliquer("supprimer")
         regle.cliquer("confirmer")
