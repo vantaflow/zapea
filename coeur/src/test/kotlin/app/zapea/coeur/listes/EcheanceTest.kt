@@ -34,12 +34,14 @@ class EcheanceTest {
                     CauseEchec.HORS_LIGNE -> 0
                     CauseEchec.SANS_REPONSE, CauseEchec.COUPEE, CauseEchec.SERVEUR -> HEURE_MS
                     CauseEchec.INTROUVABLE, CauseEchec.A_RESSAISIR -> HEURE_MS
+                    // Insister ne rouvre pas un abonnement terminé.
+                    CauseEchec.EXPIRE -> jour
                     else -> jour
                 }
             assertTrue("$cause", echue(3 * jour, attente, cause))
             if (attente > 0) assertFalse("$cause", echue(3 * jour, attente - 1, cause))
         }
-        assertEquals(14, CauseEchec.entries.size)
+        assertEquals(15, CauseEchec.entries.size)
     }
 
     @Test
