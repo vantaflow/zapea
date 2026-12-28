@@ -77,7 +77,10 @@ class EcranRechercheTest : EssaiTele() {
             runCatching { regle.onNodeWithTag("trouvee-0").assertTextContains(cachee) }.isSuccess
         }
         regle.attendre("trouvee-0").performClick()
-        regle.attendre("message-lecture").assertTextContains(phrase(R.string.lecture_verrou))
+        val demande = phrase(R.string.lecture_verrou)
+        regle.waitUntil(20_000) {
+            runCatching { regle.onNodeWithTag("message-lecture").assertTextContains(demande) }.isSuccess
+        }
         assertTrue(lecteur.ouvertes.isEmpty())
     }
 }

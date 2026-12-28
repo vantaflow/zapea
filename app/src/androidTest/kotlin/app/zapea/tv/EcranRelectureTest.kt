@@ -76,7 +76,7 @@ class EcranRelectureTest : EssaiGuide() {
         assertFalse(lecteur.doublee)
 
         commander("revue-direct")
-        attendreOuverte("a:A")
+        attendreOuverte("http://x.invalid/A")
         regle.waitUntil(20_000) { !regle.onAllNodesPresent("bandeau-revue") }
     }
 

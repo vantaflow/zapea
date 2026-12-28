@@ -139,6 +139,8 @@ fun EcranTele(
     // Appui long encore maintenu : il a ouvert les actions, il ne doit pas en choisir une.
     var avaler by remember { mutableStateOf(false) }
     var avantEcran by remember { mutableStateOf(Mode.LISTE) }
+    // Bouton du haut par lequel on est sorti de la liste : la sélection y revient.
+    var sortie by rememberSaveable { mutableStateOf<String?>(null) }
     var guideQuitte by rememberSaveable { mutableStateOf(false) }
     var departGuide by remember { mutableStateOf<Pair<Etendue, Chaine?>?>(null) }
 
@@ -166,6 +168,7 @@ fun EcranTele(
     Effet(chaines.place) { chaines.place?.let { souvenir = it } }
 
     val regarder: (Regard) -> Unit = { regard ->
+        sortie = null
         val courante = vision
         val meme = regard.enVue().memeChaine(courante?.regard?.enVue())
         val dejaLa = meme && courante?.etat !is EtatLecture.Echec
@@ -316,6 +319,8 @@ fun EcranTele(
                         chaines = chaines,
                         services = services,
                         avecListes = listes.orEmpty().isNotEmpty(),
+                        sortie = sortie,
+                        sortir = { sortie = it },
                         enLigne = enLigne,
                         guide = ouvrirGuide,
                         chercher = ouvrirRecherche,
@@ -418,6 +423,8 @@ private fun Liste(
     chaines: EtatChaines,
     services: Services,
     avecListes: Boolean,
+    sortie: String?,
+    sortir: (String?) -> Unit,
     enLigne: Boolean,
     guide: () -> Unit,
     chercher: () -> Unit,
@@ -435,10 +442,17 @@ private fun Liste(
         Boutons {
             Texte(stringResource(R.string.chaines_titre), taille = 26)
             Bouton(stringResource(R.string.reglages), selection.de("ouvrir-reglages")) {
+                sortir("ouvrir-reglages")
                 ouvrir(Route(Ecran.REGLAGES))
             }
-            Bouton(stringResource(R.string.guide_titre), selection.de("guide"), action = guide)
-            Bouton(stringResource(R.string.recherche), selection.de("chercher"), action = chercher)
+            Bouton(stringResource(R.string.guide_titre), selection.de("guide")) {
+                sortir("guide")
+                guide()
+            }
+            Bouton(stringResource(R.string.recherche), selection.de("chercher")) {
+                sortir("chercher")
+                chercher()
+            }
             if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
         }
         if (vide) {
@@ -447,7 +461,8 @@ private fun Liste(
         } else {
             Effet(Unit) {
                 withFrameNanos { }
-                focus.requestFocus()
+                if (sortie == null) focus.requestFocus() else selection.viser(sortie)
+                sortir(null)
             }
             val chaine = chaines.choisie?.takeIf { chaines.dansChaines }
             val fiche =

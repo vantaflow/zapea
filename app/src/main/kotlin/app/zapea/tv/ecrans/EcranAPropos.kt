@@ -29,6 +29,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.zapea.coeur.journal.sansAdresses
 import app.zapea.tv.BuildConfig
@@ -118,7 +119,11 @@ private fun LongTexte(
                 .border(3.dp, if (choisi) Accent else Color.Transparent, Forme)
                 .verticalScroll(defilement)
                 .padding(16.dp)
-        Texte(texte, modifier, taille = 14)
+                .semantics(mergeDescendants = true) { }
+        // Paragraphe par paragraphe : un seul bloc de douze mille lettres arrête Android 7.1.
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            texte.split("\n\n").forEach { Texte(it, taille = 14) }
+        }
         Bouton(stringResource(R.string.retour), selection.de("retour"), action = retour)
     }
 }

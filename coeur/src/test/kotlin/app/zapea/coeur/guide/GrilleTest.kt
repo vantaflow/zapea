@@ -63,6 +63,29 @@ class GrilleTest {
     }
 
     @Test
+    fun `une chaine verrouillee se parcourt heure par heure, sans aucun titre`() {
+        val libre = Source(emptyList())
+        val cachee =
+            object : SourceGuide by libre {
+                override fun motif(
+                    ligne: Int,
+                    debut: Long,
+                    fin: Long,
+                ) = Motif.MASQUE
+            }
+        val maintenant = 630 * MIN
+        val position = cadre.ouvrir(1, 0, maintenant)
+        assertEquals(Case(600 * MIN, 660 * MIN, null), cadre.caseChoisie(cachee, position))
+        val avant = cadre.deplacer(cachee, position, GAUCHE)
+        // Terminée : elle peut se revoir, une fois le code donné.
+        assertEquals(Case(540 * MIN, 600 * MIN, null), cadre.caseChoisie(cachee, avant))
+        val cases = cadre.cases(cachee, 0, position.fenetre)
+        cases.zipWithNext().forEach { (a, b) -> assertEquals(a.fin, b.debut) }
+        // Sans verrou, un vide reste d'un seul tenant.
+        assertEquals(1, cadre.cases(libre, 0, position.fenetre).size)
+    }
+
+    @Test
     fun `les cases couvrent tout le temps sans trou ni chevauchement`() {
         val source = Source(listOf(130 to 150, 60 to 100, 90 to 120, 140 to 140, 170 to 160))
         val cases = cadre.cases(source, 0, 0)

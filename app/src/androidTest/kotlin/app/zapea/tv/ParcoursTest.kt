@@ -53,6 +53,7 @@ class ParcoursTest : EssaiGuide() {
             regle.controlerLesNoms(ecran)
             appuyer(KeyEvent.KEYCODE_BACK)
             regle.attendre("chaines")
+            regle.attendre(bouton).assertIsFocused()
         }
     }
 

@@ -16,7 +16,13 @@ fun ComposeTestRule.attendre(nom: String): SemanticsNodeInteraction {
 }
 
 fun ComposeTestRule.cliquer(nom: String) {
-    attendre(nom).performScrollTo().performClick()
+    val noeud = attendre(nom)
+    try {
+        noeud.performScrollTo()
+    } catch (_: AssertionError) {
+        // Rien ne défile sur cet écran : tout y est visible.
+    }
+    noeud.performClick()
     waitForIdle()
 }
 

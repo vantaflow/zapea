@@ -103,6 +103,12 @@ class EcranSauvegardeTest : EssaiTele() {
         }
     }
 
+    /** L'écran n'avance que si l'essai le laisse vivre : attendre sans rien bloquer. */
+    private fun recu(reponse: Future<Pair<Int, ByteArray>>): Pair<Int, ByteArray> {
+        regle.waitUntil(60_000) { reponse.isDone }
+        return reponse.get()
+    }
+
     @Test
     fun uneBoxNeuveRetrouveToutDepuisLAccueil() {
         val liste = ajouter("Une", "A/Info/1", "B/Info/2")
@@ -222,7 +228,7 @@ class EcranSauvegardeTest : EssaiTele() {
         regle.cliquer("voie-telephone")
         motDePasse()
         regle.attendre("qr")
-        val (etat, sauvegarde) = telephone("/sauvegarde").get()
+        val (etat, sauvegarde) = recu(telephone("/sauvegarde"))
         assertEquals(200, etat)
         assertTrue(sauvegarde.decodeToString(0, 8) == "ZAPEASAV")
         attendreLu("message", phrase(R.string.sauvegarde_faite_telephone))
@@ -233,7 +239,7 @@ class EcranSauvegardeTest : EssaiTele() {
         regle.attendre("qr")
         val envoi = telephone("/restaurer", sauvegarde)
         regle.waitUntil(60_000) { regle.onAllNodesPresent("remplacer") }
-        assertEquals(200, envoi.get().first)
+        assertEquals(200, recu(envoi).first)
         regle.cliquer("remplacer")
         regle.attendre("chaines")
         assertEquals(listOf("Une"), noms())

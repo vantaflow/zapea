@@ -22,6 +22,8 @@ data class Case(
 )
 
 /** Pourquoi un moment est sans titre : rien n'est communiqué, pas encore chargé, ou chaîne verrouillée. */
+private const val HEURE_MS = 3_600_000L
+
 enum class Motif { ABSENT, ATTENTE, MASQUE }
 
 interface SourceGuide {
@@ -91,12 +93,28 @@ data class Cadre(
             val d = maxOf(p.debut, atteint)
             val f = minOf(p.fin, a)
             if (f <= d) continue
-            if (d > atteint) cases += Case(atteint, d, null)
+            if (d > atteint) cases += vides(source, ligne, atteint, d)
             cases += Case(d, f, p)
             atteint = f
         }
-        if (atteint < a) cases += Case(atteint, a, null)
+        if (atteint < a) cases += vides(source, ligne, atteint, a)
         return cases
+    }
+
+    /**
+     * Un vide sans programme tient en une case. Une chaîne verrouillée, elle, est coupée d'heure en heure :
+     * rien n'est dit de ses programmes, mais un moment passé peut se choisir, puis se revoir avec le code.
+     */
+    private fun vides(
+        source: SourceGuide,
+        ligne: Int,
+        de: Long,
+        a: Long,
+    ): List<Case> {
+        if (source.motif(ligne, de, a) != Motif.MASQUE) return listOf(Case(de, a, null))
+        val premiere = de - Math.floorMod(de, HEURE_MS) + HEURE_MS
+        val coupes = listOf(de) + (premiere until a step HEURE_MS) + a
+        return coupes.zipWithNext { d, f -> Case(d, f, null) }
     }
 
     fun caseChoisie(

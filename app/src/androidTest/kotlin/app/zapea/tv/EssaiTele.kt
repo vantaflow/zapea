@@ -32,7 +32,8 @@ abstract class EssaiTele : EssaiEcrans() {
                     groupe = groupe,
                     cle = "m:|$titre",
                     repere = "r$titre",
-                    adresse = "a:$titre",
+                    // Une relecture se construit seulement sur une vraie adresse web.
+                    adresse = if (morceaux.size > 4) "http://x.invalid/$titre" else "a:$titre",
                     numero = numero.toIntOrNull(),
                     tvg = guide,
                     relecture = morceaux.getOrNull(4)?.let { Relecture(it, 3) },
