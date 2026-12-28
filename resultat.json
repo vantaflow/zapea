@@ -1,0 +1,12 @@
+{
+  "ref": "refs/heads/sab-s29",
+  "commit": "d46f648f73956988bbb6881bf33204bd6f0cd129",
+  "resultats": {
+    "secrets": "success",
+    "style": "success",
+    "controle": "failure",
+    "signature": "skipped",
+    "emulateurs": "skipped",
+    "remise": "skipped"
+  }
+}
