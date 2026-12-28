@@ -18,9 +18,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.platform.app.InstrumentationRegistry
@@ -36,9 +39,11 @@ import app.zapea.tv.saisie.PageTelephone
 import app.zapea.tv.saisie.Telephone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -48,9 +53,14 @@ import java.net.InetAddress
 private const val REQUETES_MS = 200L
 
 /** L'application entière, sur une base neuve et un faux fournisseur, avec un clavier et un sélecteur factices. */
+@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 abstract class EssaiEcrans : EssaiListes() {
+    /**
+     * Les effets des écrans passent par une file, comme dans l'application. Par défaut, l'outil d'essai les exécute
+     * sur le fil qui les réveille, base comprise : l'affichage plante alors environ une fois sur sept sous Android 7.1.
+     */
     @get:Rule
-    val regle = createAndroidComposeRule<ComponentActivity>()
+    val regle = createAndroidComposeRule<ComponentActivity>(StandardTestDispatcher())
 
     /** Réglages demandés au clavier, champ après champ. */
     protected val claviers = mutableListOf<EditorInfo>()
@@ -151,16 +161,22 @@ abstract class EssaiEcrans : EssaiListes() {
 
     /** Un bouton du bandeau. Il s'efface seul, parfois entre la recherche du bouton et le clic : on le rappelle. */
     protected fun commander(bouton: String) {
+        var raison: AssertionError? = null
         repeat(3) {
             try {
                 regle.attendre("video").performClick()
-                regle.cliquer(bouton)
+                val noeud = regle.attendre(bouton)
+                // Déjà visible, il n'y a rien à faire défiler.
+                if (!noeud.isDisplayed()) noeud.performScrollTo()
+                noeud.performClick()
+                regle.waitForIdle()
                 return
-            } catch (_: AssertionError) {
+            } catch (e: AssertionError) {
+                raison = e
                 regle.waitForIdle()
             }
         }
-        throw AssertionError("bouton $bouton introuvable dans le bandeau")
+        throw AssertionError("bouton $bouton introuvable dans le bandeau", raison)
     }
 
     protected fun verifierMessage(texte: Int) {

@@ -123,6 +123,8 @@ class EcranAjouterTest : EssaiEcrans() {
         listOf({ throw ActivityNotFoundException() }, { null }).forEach { reponse ->
             selecteur = reponse
             rouvrirEcrans()
+            // La base répond après l'ouverture : attendre l'un des deux écrans avant de choisir.
+            regle.waitUntil(20_000) { listOf("compris", "ajouter").any(regle::onAllNodesPresent) }
             val premiere = regle.onAllNodesPresent("compris")
             regle.attendre(if (premiere) "compris" else "ajouter").performClick()
             regle.cliquer("type-FICHIER")

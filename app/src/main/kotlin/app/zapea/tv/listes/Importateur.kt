@@ -18,6 +18,7 @@ import app.zapea.coeur.secrets.ChaineImportee
 import app.zapea.tv.donnees.CoffreIndisponible
 import app.zapea.tv.donnees.Donnees
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -83,14 +84,16 @@ class Importateur(
         fichier: (() -> InputStream)? = null,
         avancement: (Int) -> Unit = {},
     ): Bilan {
-        val liste =
-            try {
-                donnees.ajouterListe(nom, meilleur(acces))
-            } catch (e: CoffreIndisponible) {
-                return echec("Ajout", e)
-            } catch (e: SQLException) {
-                return echec("Ajout", e)
-            }
+        val retenu = meilleur(acces)
+        var liste = 0L
+        try {
+            // Annuler pendant l'écriture ferait perdre le numéro, et la ligne vide resterait affichée.
+            withContext(NonCancellable) { liste = donnees.ajouterListe(nom, retenu) }
+        } catch (e: CoffreIndisponible) {
+            return echec("Ajout", e)
+        } catch (e: SQLException) {
+            return echec("Ajout", e)
+        }
         var reussi = false
         try {
             val bilan = importerSansNoter(liste, fichier, avancement)

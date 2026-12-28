@@ -70,6 +70,7 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.coroutines.android)
+    androidTestImplementation(libs.coroutines.test)
     implementation(libs.room.runtime)
     ksp(libs.room.compiler)
 

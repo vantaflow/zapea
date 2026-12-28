@@ -7,9 +7,11 @@ import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.secrets.Acces
 import app.zapea.tv.essai.ReponseEssai
 import app.zapea.tv.listes.Bilan
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -33,6 +35,22 @@ class GestionListesTest : EssaiListes() {
         assertTrue(importateur.ajouter(nom, acces("/$nom")) is Bilan.Reussi)
         return donnees.listes().last().id
     }
+
+    @Test
+    fun annulerPendantLEcritureNeLaisseAucuneListe() =
+        runBlocking {
+            reponses["/a"] = { texte(m3u("A=http://x.invalid/a")) }
+            val avant = donnees.changements.value
+            val ajout = launch(Dispatchers.Default, CoroutineStart.LAZY) { importateur.ajouter("Une", acces("/a")) }
+            // Sans fil d'exécution propre : annule à l'instant où la ligne est écrite, avant que son numéro soit rendu.
+            launch(Dispatchers.Unconfined) {
+                donnees.changements.first { it != avant }
+                ajout.cancel()
+            }
+            ajout.join()
+            assertTrue(ajout.isCancelled)
+            assertTrue(donnees.listes().isEmpty())
+        }
 
     @Test
     fun douzeListesSeGerentSansSeGener() =
