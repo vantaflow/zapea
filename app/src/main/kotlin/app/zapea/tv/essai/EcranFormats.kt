@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -39,6 +38,7 @@ import app.zapea.coeur.essai.Verdict
 import app.zapea.tv.BuildConfig
 import app.zapea.tv.R
 import app.zapea.tv.ecrans.Bouton
+import app.zapea.tv.ecrans.Effet
 import app.zapea.tv.ecrans.Fond
 import app.zapea.tv.ecrans.Texte
 import app.zapea.tv.lecture.Lecteur
@@ -87,7 +87,7 @@ private fun EssaiEnCours(
     val focus = remember { FocusRequester() }
     var confirme by remember { mutableStateOf(false) }
     var sousTitre by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
+    Effet(Unit) {
         focus.requestFocus()
         fini(essayer(essai, serveurs, lecteur, surface, { sousTitre = it }) { confirme })
     }
@@ -119,7 +119,7 @@ private fun Tableau(
     relancer: (Essai) -> Unit,
 ) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    Effet(Unit) { focus.requestFocus() }
     Column(
         modifier =
             Modifier

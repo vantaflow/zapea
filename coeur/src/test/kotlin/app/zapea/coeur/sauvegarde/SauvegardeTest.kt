@@ -220,6 +220,27 @@ class SauvegardeTest {
     }
 
     @Test
+    fun `des valeurs hors de toute mesure sont refusees`() {
+        val fichier = """{"g":"liste","nom":"A","type":"FICHIER","active":true,"guides":[],"ignorees":0}"""
+        val long = "x".repeat(1_001)
+        val chaine = """{"g":"chaine","nom":"$long","groupe":"","cle":"m:1","empreinte":""}"""
+        assertEquals(CauseSauvegarde.TROP_GROS, raison { lire(fabriquer(debut, empreintes, fichier, chaine, fin(5))) })
+        val guide = """{"g":"guide","adresse":"${"x".repeat(70_001)}"}"""
+        assertEquals(CauseSauvegarde.TROP_GROS, raison { lire(fabriquer(debut, empreintes, guide, fin(4))) })
+        val jours = """{"g":"chaine","nom":"A","groupe":"","cle":"m:1","empreinte":"","mode":"shift","jours":-1}"""
+        assertEquals(CauseSauvegarde.REFUSE, raison { lire(fabriquer(debut, empreintes, fichier, jours, fin(5))) })
+    }
+
+    @Test
+    fun `des lignes inconnues sans fin s'arretent a la demande`() {
+        val lignes = arrayOf(debut) + Array(5_000) { """{"g":"futur"}""" }
+        var appels = 0
+        val fichier = fabriquer(*lignes).inputStream()
+        val lecteur = LecteurSauvegarde(MOT, fichier) { if (++appels > 1_000) throw InterruptedException() }
+        assertThrows(InterruptedException::class.java) { lecteur.elements().toList() }
+    }
+
+    @Test
     fun `l'ecriture suit les memes regles que la lecture`() {
         assertEquals(CauseSauvegarde.REFUSE, raison { ecrire(base.drop(1)) })
         assertEquals(CauseSauvegarde.REFUSE, raison { ecrire(base.take(1)) })

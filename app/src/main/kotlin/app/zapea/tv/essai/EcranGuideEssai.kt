@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +28,7 @@ import app.zapea.coeur.essai.sensDuParcours
 import app.zapea.coeur.guide.Cadre
 import app.zapea.tv.R
 import app.zapea.tv.ecrans.Bouton
+import app.zapea.tv.ecrans.Effet
 import app.zapea.tv.ecrans.EtatGuide
 import app.zapea.tv.ecrans.Fond
 import app.zapea.tv.ecrans.GrilleGuide
@@ -59,8 +59,8 @@ fun EcranGuideEssai(quitter: () -> Unit) {
     var fait by remember { mutableIntStateOf(0) }
     BackHandler(onBack = quitter)
     GuideMesure(etat, mesures)
-    LaunchedEffect(parcours) {
-        if (!parcours) return@LaunchedEffect
+    Effet(parcours) {
+        if (!parcours) return@Effet
         mesures.recommencerMemoire()
         repeat(DEPLACEMENTS) {
             mesures.appui(SystemClock.uptimeMillis(), etat.position)
@@ -110,7 +110,7 @@ fun GuideMesure(
     etat: EtatGuide,
     mesures: MesuresGuide,
 ) {
-    LaunchedEffect(etat.position) {
+    Effet(etat.position) {
         withFrameNanos { }
         mesures.image(SystemClock.uptimeMillis())
     }

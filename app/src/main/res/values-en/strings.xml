@@ -283,7 +283,7 @@
     <string name="sauvegarde_aucune">No backup yet</string>
     <string name="sauvegarde_derniere">Last backup: %1$s, %2$s</string>
     <string name="sauvegarde_lieu_telephone">on a phone</string>
-    <string name="sauvegarde_avis">This password cannot be recovered. Write it down.</string>
+    <string name="sauvegarde_avis">This password cannot be recovered. Make it long, and write it down.</string>
     <string name="sauvegarde_mot">Backup password</string>
     <string name="sauvegarde_mot_encore">The same password again</string>
     <string name="sauvegarde_mot_court">Password too short: at least 8 characters</string>
@@ -311,4 +311,5 @@
     <string name="sauvegarde_nouveau_code">Choose a new code</string>
     <string name="compris_restaurer">I understand, restore a backup</string>
     <string name="video_nom">Video. OK shows the controls</string>
+    <string name="sauvegarde_bascule">Replacing…</string>
 </resources>

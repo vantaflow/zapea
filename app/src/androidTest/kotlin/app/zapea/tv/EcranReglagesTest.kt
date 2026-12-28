@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.listes.CauseEchec
+import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.secrets.Acces
 import app.zapea.tv.essai.ReponseEssai
 import kotlinx.coroutines.runBlocking
@@ -112,6 +113,20 @@ class EcranReglagesTest : EssaiTele() {
         val noeud = regle.onNodeWithTag("long-texte").fetchSemanticsNode()
         val texte = noeud.config.toString()
         listOf(code, "quelquun", "localhost", "ancien.invalid").forEach { assertFalse(it, texte.contains(it)) }
+    }
+
+    @Test
+    fun unVerrouResteSansChaineEstSignale() {
+        val liste = ajouter("Une", "A/Info/1", "B/Info/2")
+        runBlocking {
+            services.parental.choisir("0042", null)
+            donnees.marquer(donnees.chaines(liste, 0, 1).single(), Genre.VERROU, true)
+        }
+        commencer()
+        regle.allerAuxReglages()
+        lue("parental", phrase(R.string.controle_parental))
+        remplir(liste, "B/Info/2")
+        lue("parental", phrase(R.string.controle_a_revoir, 1))
     }
 
     @Test

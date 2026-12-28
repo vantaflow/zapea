@@ -1,12 +1,10 @@
 package app.zapea.tv.ecrans
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -25,12 +23,12 @@ fun EcranGuides(
     retour: () -> Unit,
 ) {
     val selection = rememberSelection("guide-adresse")
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val changement by services.programmes.changements.collectAsState()
     val enCours by services.guides.enCours.collectAsState()
     val listes = listes(services).orEmpty()
     var suivis by remember { mutableStateOf<List<GuideSuivi>>(emptyList()) }
-    LaunchedEffect(changement, listes) { suivis = services.programmes.suivis() }
+    Effet(changement, listes) { suivis = services.programmes.suivis() }
     Page(stringResource(R.string.vos_guides), selection, retour) {
         if (suivis.isEmpty()) Texte(stringResource(R.string.guide_absent), Modifier.testTag("sans-guide"))
         suivis.forEach { guide ->
@@ -54,7 +52,7 @@ private fun AjoutGuide(
     services: Services,
     selection: Selection,
 ) {
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     var adresse by remember { mutableStateOf("") }
     var occupe by remember { mutableStateOf(false) }
     var bilan by remember { mutableStateOf<BilanGuides?>(null) }

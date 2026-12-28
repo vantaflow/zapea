@@ -6,11 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -108,7 +106,7 @@ fun AppZapea(
     temoin: String,
 ) {
     val donnees = services.donnees
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val pile = rememberSaveable(saver = GardePile) { listOf(Route(Ecran.CHAINES)).toMutableStateList() }
     // Rien n'est montré avant de savoir : pas d'éclair de l'écran de bienvenue.
     var droits by remember { mutableStateOf<Boolean?>(null) }
@@ -117,7 +115,7 @@ fun AppZapea(
     suspend fun relire() {
         langue = Langue.depuis(donnees.reglage(LANGUE))
     }
-    LaunchedEffect(Unit) {
+    Effet(Unit) {
         relire()
         droits = donnees.reglage(DROITS) != null
     }

@@ -8,13 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.KeyEventType
@@ -45,13 +43,13 @@ internal fun DemanderCode(
     annuler: () -> Unit,
     bon: (Accord) -> Unit,
 ) {
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val activite = LocalActivity.current as? LifecycleOwner
     var restantes by remember { mutableIntStateOf(0) }
     var attente by remember { mutableLongStateOf(0) }
     var aide by remember { mutableStateOf(false) }
     // Le temps vient toujours de l'appareil : l'écran ne fait que l'afficher.
-    LaunchedEffect(attente > 0) {
+    Effet(attente > 0) {
         attente = parental.attente()
         while (attente > 0) {
             delay(SECONDE_MS)
@@ -102,7 +100,7 @@ internal fun ChoisirCode(
     annuler: () -> Unit,
     fini: (Accord) -> Unit,
 ) {
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     SaisirDeuxFois(annuler) { code -> portee.launch { parental.choisir(code, accord)?.let(fini) } }
 }
 
@@ -141,7 +139,7 @@ private fun PaveCode(
 ) {
     var saisi by remember { mutableStateOf("") }
     val selection = rememberSelection(if (actif) "code-1" else "code-annuler")
-    LaunchedEffect(actif) { selection.viser(if (actif) "code-1" else "code-annuler") }
+    Effet(actif) { selection.viser(if (actif) "code-1" else "code-annuler") }
     val ajouter: (Int) -> Unit = { chiffre ->
         saisi += chiffre
         if (saisi.length == CHIFFRES_CODE) {

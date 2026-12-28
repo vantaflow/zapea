@@ -21,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
@@ -86,8 +87,9 @@ class Sauvegardes(
         cause("Sauvegarde", CauseSauvegarde.EMPLACEMENT) {
             val arret = arretDemande()
             // Une mise à jour en cours finit d'abord : la sienne resterait sinon bloquée, connexion ouverte.
+            donnees.sauvegarde.verifierCoffre()
             importateur.enExclusivite {
-                sortie().buffered().use { flux ->
+                SortieTardive(sortie).use { flux ->
                     EcrivainSauvegarde(motDePasse, flux, iterations, arret).use { ecrivain ->
                         val compteur = Compteur(avancement)
                         donnees.sauvegarde.exporter {
@@ -170,26 +172,31 @@ class Sauvegardes(
         accord: Accord?,
         nouveauCode: String? = null,
     ): Issue {
-        var faite = false
-        val raison =
-            cause("Remplacement", CauseSauvegarde.ENREGISTREMENT) {
-                misesAJour.arreterTout()
-                guides.arreterTout()
-                faite = donnees.sauvegarde.remplacer(prete.preparee, accord, nouveauCode)
+        // Hors de la portée de l'écran : le quitter ne coupe ni la bascule, ni ce qui doit la suivre.
+        val travail =
+            portee.async {
+                var faite = false
+                val raison =
+                    cause("Remplacement", CauseSauvegarde.ENREGISTREMENT) {
+                        misesAJour.arreterTout()
+                        guides.arreterTout()
+                        faite = donnees.sauvegarde.remplacer(prete.preparee, accord, nouveauCode)
+                    }
+                if (faite) portee.launch { poursuivre() }
+                when {
+                    raison != null -> Issue.ECHEC
+                    faite -> Issue.FAITE
+                    else -> Issue.CODE_DEMANDE
+                }
             }
-        if (faite) {
-            portee.launch {
-                donnees.retirerInachevees()
-                donnees.guides.nettoyer()
-                enLigne.first { it }
-                misesAJour.rattraper()
-            }
-        }
-        return when {
-            raison != null -> Issue.ECHEC
-            faite -> Issue.FAITE
-            else -> Issue.CODE_DEMANDE
-        }
+        return travail.await()
+    }
+
+    private suspend fun poursuivre() {
+        donnees.retirerInachevees()
+        donnees.guides.nettoyer()
+        enLigne.first { it }
+        misesAJour.rattraper()
     }
 
     /** Un calcul ou une lecture n'entend pas l'annulation tout seul : il la demande régulièrement. */
@@ -241,5 +248,26 @@ private class Compteur(
 
     fun voir(element: Element) {
         if (element is Element.Chaine && ++chaines % PAS_AVANCEMENT == 0) annoncer(chaines)
+    }
+}
+
+/** N'ouvre, donc ne vide, le fichier de l'utilisateur qu'au premier octet : la clé est alors prête. */
+private class SortieTardive(
+    private val ouvrir: () -> OutputStream,
+) : OutputStream() {
+    private var ouverte: OutputStream? = null
+
+    private fun flux() = ouverte ?: ouvrir().buffered().also { ouverte = it }
+
+    override fun write(b: Int) = flux().write(b)
+
+    override fun write(
+        b: ByteArray,
+        off: Int,
+        len: Int,
+    ) = flux().write(b, off, len)
+
+    override fun close() {
+        ouverte?.close()
     }
 }

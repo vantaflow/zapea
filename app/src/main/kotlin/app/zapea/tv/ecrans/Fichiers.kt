@@ -49,6 +49,17 @@ internal fun nomFichier(
     return (lu ?: adresse.lastPathSegment.orEmpty()).ifBlank { "?" }.take(NOM_MAX)
 }
 
+/** Vrai aussi si l'appareil ne le dit pas : le sélecteur vient alors d'en créer un neuf. */
+internal fun estVide(
+    contexte: Context,
+    adresse: Uri,
+): Boolean =
+    try {
+        ouvrirFichier(contexte, adresse).use { it.read() < 0 }
+    } catch (_: IOException) {
+        true
+    }
+
 /** Un fichier incomplet ne doit pas être pris un jour pour une sauvegarde. Sans garantie : l'appareil décide. */
 internal fun effacerFichier(
     contexte: Context,

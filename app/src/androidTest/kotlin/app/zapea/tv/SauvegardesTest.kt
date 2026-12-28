@@ -149,6 +149,19 @@ class SauvegardesTest : EssaiListes() {
         }
 
     @Test
+    fun unAncienFichierNEstVideQuUneFoisLaClePrete() =
+        runBlocking {
+            remplir()
+            fichier.writeText("ancienne sauvegarde")
+            val ici = sauvegardes(iterations = 2_000_000)
+            val travail = launch(Dispatchers.Default) { ecrire(ici) }
+            delay(500)
+            assertEquals("ancienne sauvegarde", fichier.readText())
+            travail.cancelAndJoin()
+            assertEquals("ancienne sauvegarde", fichier.readText())
+        }
+
+    @Test
     fun leCalculDeLaCleSAnnule() =
         runBlocking {
             remplir()

@@ -232,6 +232,28 @@ class SauvegardeBaseTest : EssaiBase() {
         }
 
     @Test
+    fun abandonnerTropTardNEffaceRien() =
+        runBlocking {
+            remplir()
+            val prete = preparer(elements())
+            val accord = (Parental(donnees).essayer("0042") as Reponse.Bon).accord
+            assertTrue(donnees.sauvegarde.remplacer(prete, accord))
+            donnees.sauvegarde.abandonner(prete)
+            donnees.retirerInachevees()
+            assertEquals(3, donnees.listes().count { it.prete })
+            assertEquals(1, donnees.sauvegarde.contenu().favoris)
+        }
+
+    @Test
+    fun unCodeSansVerrouEstProtegeAussi() =
+        runBlocking {
+            Parental(donnees).choisir("0042", null)
+            val elements = elements().filterNot { it is Element.Code } + Element.Code("empreinte d'un autre")
+            assertFalse(donnees.sauvegarde.remplacer(preparer(elements), null))
+            assertTrue(Parental(donnees).essayer("0042") is Reponse.Bon)
+        }
+
+    @Test
     fun uneBoxNeuvePeutChoisirUnNouveauCode() =
         runBlocking {
             remplir()

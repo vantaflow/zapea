@@ -1,13 +1,11 @@
 package app.zapea.tv.ecrans
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import app.zapea.tv.R
@@ -19,7 +17,7 @@ import kotlinx.coroutines.launch
 internal fun listes(services: Services): List<Liste>? {
     val changement by services.donnees.changements.collectAsState()
     var listes by remember { mutableStateOf<List<Liste>?>(null) }
-    LaunchedEffect(changement) { listes = services.donnees.listes().filter { it.prete } }
+    Effet(changement) { listes = services.donnees.listes().filter { it.prete } }
     return listes
 }
 
@@ -31,10 +29,10 @@ fun EcranListes(
 ) {
     val listes = listes(services) ?: return
     val lues by services.misesAJour.enCours.collectAsState()
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val selection = rememberSelection(listes.firstOrNull()?.let { "liste-${it.id}" } ?: "ajouter")
     var delai by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { delai = services.misesAJour.delaiHeures() }
+    Effet(Unit) { delai = services.misesAJour.delaiHeures() }
     Page(stringResource(R.string.vos_listes), selection, retour) {
         if (listes.isEmpty()) Texte(stringResource(R.string.aucune_liste), taille = 22)
         listes.forEach { liste ->

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -118,7 +117,7 @@ private fun Accueil(
 ) {
     if (etat is EtatServeur.Ferme) {
         val texte = if (etat.raison == Fermeture.CODES_FAUX) R.string.codes_faux else R.string.code_expire
-        LaunchedEffect(etat) { selection.viser(NOUVEAU) }
+        Effet(etat) { selection.viser(NOUVEAU) }
         Texte(stringResource(texte), Modifier.testTag("message"), taille = 22)
         Bouton(stringResource(R.string.nouveau_code), selection.de(NOUVEAU), action = nouveau)
     } else {
@@ -206,8 +205,8 @@ private fun Reception(
     var echec by remember(recu) { mutableStateOf<CauseEchec?>(null) }
     val numero = produceState(0) { value = services.donnees.listes().count { it.prete } + 1 }.value
     val nom = stringResource(R.string.nom_propose, numero)
-    LaunchedEffect(recu, essai, numero) {
-        if (numero == 0) return@LaunchedEffect
+    Effet(recu, essai, numero) {
+        if (numero == 0) return@Effet
         echec = null
         var reussi = false
         try {

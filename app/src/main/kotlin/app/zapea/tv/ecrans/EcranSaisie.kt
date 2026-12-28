@@ -5,12 +5,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -68,7 +66,7 @@ fun EcranSaisie(
     fini: () -> Unit,
 ) {
     val contexte = LocalContext.current
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val nouvelle = route.liste == 0L
     val champs = champs(route.type, nouvelle)
     val selection = rememberSelection(if (route.type == TypeListe.FICHIER) "fichier" else champs.first().nom)
@@ -79,7 +77,7 @@ fun EcranSaisie(
     var rang by remember { mutableStateOf(1) }
     val nomPropose = stringResource(R.string.nom_propose, rang)
     EcranProtege()
-    LaunchedEffect(Unit) { rang = services.donnees.listes().size + 1 }
+    Effet(Unit) { rang = services.donnees.listes().size + 1 }
 
     fun acces(): Acces? =
         when (route.type) {

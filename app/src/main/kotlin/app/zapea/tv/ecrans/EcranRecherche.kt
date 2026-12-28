@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,7 +55,7 @@ internal fun EcranRecherche(
     var programmes by remember { mutableStateOf<Trouvailles?>(null) }
     var vise by remember { mutableStateOf<ProgrammeVise?>(null) }
     var choisi by remember { mutableIntStateOf(0) }
-    LaunchedEffect(texte, marques, listes, guides, relance) {
+    Effet(texte, marques, listes, guides, relance) {
         val demande = recherche(texte)
         // Un verrou vient peut-être d'être posé : les anciens résultats ne restent pas.
         chaines = emptyList()
@@ -67,7 +66,7 @@ internal fun EcranRecherche(
         }
         if (demande == null) {
             etat = EtatResultats.TROP_COURT
-            return@LaunchedEffect
+            return@Effet
         }
         etat = EtatResultats.EN_COURS
         delay(REPOS_MS)

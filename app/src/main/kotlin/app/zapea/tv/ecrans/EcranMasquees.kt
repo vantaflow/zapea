@@ -1,13 +1,11 @@
 package app.zapea.tv.ecrans
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -27,12 +25,12 @@ fun EcranMasquees(
     retour: () -> Unit,
 ) {
     val donnees = services.donnees
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val selection = rememberSelection("retour")
     val changement by donnees.marquages.collectAsState()
     var page by remember { mutableIntStateOf(0) }
     var lues by remember { mutableStateOf<List<Masquee>?>(null) }
-    LaunchedEffect(changement, page) {
+    Effet(changement, page) {
         val suivantes = donnees.masquees(page * PAR_PAGE, PAR_PAGE + 1)
         // La dernière ligne de la page vient d'être rétablie.
         if (suivantes.isEmpty() && page > 0) page-- else lues = suivantes

@@ -19,13 +19,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -105,7 +103,7 @@ fun EcranTele(
     ouvrir: (Route) -> Unit,
 ) {
     val contexte = LocalContext.current
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val surface = remember { SurfaceView(contexte) }
     val zappeur =
         remember {
@@ -150,7 +148,7 @@ fun EcranTele(
         derriere == Mode.LISTE || (derriere in PAR_DESSUS && avantEcran == Mode.LISTE)
     }
     // Le guide se charge en laissant la place à la vidéo.
-    LaunchedEffect(vision?.etat) { services.guides.lecture(occupation(vision?.etat)) }
+    Effet(vision?.etat) { services.guides.lecture(occupation(vision?.etat)) }
     DisposableEffect(Unit) { onDispose { services.guides.lecture(Occupation.LIBRE) } }
     EnArrierePlan {
         // Une saisie de code ne reste pas ouverte sans surveillance.
@@ -158,14 +156,14 @@ fun EcranTele(
         if (mode == Mode.CODE) mode = Mode.VIDEO
         if (mode == Mode.ACTIONS) mode = avantActions
     }
-    LaunchedEffect(listes, marquages) {
-        if (listes == null) return@LaunchedEffect
+    Effet(listes, marquages) {
+        if (listes == null) return@Effet
         chaines.rafraichir(listes, souvenir)
         if (!pret && reprendre && zappeur.reprendre()) mode = Mode.VIDEO
         repris()
         pret = true
     }
-    LaunchedEffect(chaines.place) { chaines.place?.let { souvenir = it } }
+    Effet(chaines.place) { chaines.place?.let { souvenir = it } }
 
     val regarder: (Regard) -> Unit = { regard ->
         val courante = vision
@@ -235,7 +233,7 @@ fun EcranTele(
         guideQuitte = true
         ouvrir(it)
     }
-    LaunchedEffect(pret) {
+    Effet(pret) {
         if (pret && guideQuitte) {
             guideQuitte = false
             ouvrirGuide()
@@ -246,13 +244,13 @@ fun EcranTele(
         mode = Mode.RECHERCHE
     }
     // Chiffres d'une télécommande : validés seuls après un instant.
-    LaunchedEffect(numero, mode) {
-        if (numero == null || mode == Mode.PAVE) return@LaunchedEffect
+    Effet(numero, mode) {
+        if (numero == null || mode == Mode.PAVE) return@Effet
         delay(SAISIE_MS)
         chercher()
     }
-    LaunchedEffect(enPanne) { if (enPanne && mode == Mode.SON_ET_IMAGE) mode = Mode.VIDEO }
-    LaunchedEffect(avis) {
+    Effet(enPanne) { if (enPanne && mode == Mode.SON_ET_IMAGE) mode = Mode.VIDEO }
+    Effet(avis) {
         delay(AVIS_MS)
         avis = null
     }
@@ -434,7 +432,7 @@ private fun Liste(
         modifier = Modifier.fillMaxSize().background(FondVoile).padding(horizontal = 48.dp, vertical = 27.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Boutons {
             Texte(stringResource(R.string.chaines_titre), taille = 26)
             Bouton(stringResource(R.string.reglages), selection.de("ouvrir-reglages")) {
                 ouvrir(Route(Ecran.REGLAGES))
@@ -447,7 +445,7 @@ private fun Liste(
             Texte(stringResource(R.string.aucune_chaine), Modifier.testTag("aucune-chaine"), taille = 22)
             Bouton(stringResource(R.string.ajouter_liste), selection.de("ajouter")) { ouvrir(Route(Ecran.AJOUTER)) }
         } else {
-            LaunchedEffect(Unit) {
+            Effet(Unit) {
                 withFrameNanos { }
                 focus.requestFocus()
             }
@@ -487,11 +485,11 @@ private fun BoxScope.PleinEcran(
     val focus = remember { FocusRequester() }
     val selection = rememberSelection("suivante")
     var informer by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    Effet(Unit) { focus.requestFocus() }
     val revue = vision?.regard?.revue
     // Chaque appui pendant une relecture remontre l'heure.
     var appuis by remember { mutableIntStateOf(0) }
-    LaunchedEffect(vision?.regard, appuis) {
+    Effet(vision?.regard, appuis) {
         informer = true
         delay(BANDEAU_MS)
         informer = false
@@ -591,7 +589,7 @@ private fun BoxScope.BandeauCommandes(
     val revue = vision?.regard?.revue
     val selection = rememberSelection(if (revue != null) "revue-pause" else "suivante")
     var souris by remember { mutableIntStateOf(0) }
-    LaunchedEffect(gestes, souris) {
+    Effet(gestes, souris) {
         delay(BANDEAU_MS)
         cacher()
     }

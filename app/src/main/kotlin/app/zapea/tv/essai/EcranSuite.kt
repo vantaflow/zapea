@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -28,6 +27,7 @@ import app.zapea.coeur.essai.nomCodec
 import app.zapea.tv.R
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.ecrans.Bouton
+import app.zapea.tv.ecrans.Effet
 import app.zapea.tv.ecrans.EnArrierePlan
 import app.zapea.tv.ecrans.Fond
 import app.zapea.tv.ecrans.Texte
@@ -120,7 +120,7 @@ private fun Suite(
     DisposableEffect(Unit) { onDispose { lecteur.fermer() } }
     EnArrierePlan(quitter)
     // Le moteur vidéo n'accepte que le fil principal.
-    LaunchedEffect(cle) { withContext(Dispatchers.Main) { essayer(lecteur, surface) } }
+    Effet(cle) { withContext(Dispatchers.Main) { essayer(lecteur, surface) } }
     Box(Modifier.fillMaxSize().background(Fond)) {
         AndroidView(factory = { surface }, modifier = Modifier.fillMaxSize())
         Column(

@@ -284,7 +284,7 @@
     <string name="sauvegarde_aucune">Aucune sauvegarde</string>
     <string name="sauvegarde_derniere">Dernière sauvegarde : le %1$s, %2$s</string>
     <string name="sauvegarde_lieu_telephone">sur un téléphone</string>
-    <string name="sauvegarde_avis">Ce mot de passe ne peut pas être retrouvé. Notez-le.</string>
+    <string name="sauvegarde_avis">Ce mot de passe ne peut pas être retrouvé. Choisissez-le long, et notez-le.</string>
     <string name="sauvegarde_mot">Mot de passe de la sauvegarde</string>
     <string name="sauvegarde_mot_encore">Le même mot de passe, une seconde fois</string>
     <string name="sauvegarde_mot_court">Mot de passe trop court : 8 caractères au moins</string>
@@ -312,4 +312,5 @@
     <string name="sauvegarde_nouveau_code">Choisir un nouveau code</string>
     <string name="compris_restaurer">J’ai compris, restaurer une sauvegarde</string>
     <string name="video_nom">Vidéo. OK montre les commandes</string>
+    <string name="sauvegarde_bascule">Remplacement en cours…</string>
 </resources>

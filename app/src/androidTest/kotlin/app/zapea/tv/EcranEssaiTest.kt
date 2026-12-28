@@ -37,7 +37,9 @@ class EcranEssaiTest {
         regle.onNodeWithTag("ouvrir").assertIsFocused()
         appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
         regle.onNodeWithTag("creer").assertIsFocused()
-        appuyer(KeyEvent.KEYCODE_DPAD_DOWN, fois = 12)
+        // Les boutons tiennent sur une ou plusieurs rangées, selon la largeur de l'écran.
+        regle.versLa("ligne-1") { appuyer(it) }
+        appuyer(KeyEvent.KEYCODE_DPAD_DOWN, fois = 11)
         regle.onNodeWithTag("ligne-12").assertIsFocused()
         appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
         verifierChoix(12)

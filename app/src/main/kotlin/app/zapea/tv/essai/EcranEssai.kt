@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +33,7 @@ import app.zapea.tv.R
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.ecrans.Bouton
 import app.zapea.tv.ecrans.Boutons
+import app.zapea.tv.ecrans.Effet
 import app.zapea.tv.ecrans.Fond
 import app.zapea.tv.ecrans.Texte
 
@@ -69,7 +69,7 @@ private fun Accueil(
 ) {
     var choisie by rememberSaveable { mutableIntStateOf(0) }
     val depart = remember { FocusRequester() }
-    LaunchedEffect(Unit) { depart.requestFocus() }
+    Effet(Unit) { depart.requestFocus() }
 
     Column(
         // Marges de 5 % : certaines télés rognent les bords.

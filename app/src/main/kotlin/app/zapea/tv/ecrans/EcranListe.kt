@@ -2,12 +2,10 @@ package app.zapea.tv.ecrans
 
 import android.net.Uri
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,7 +28,7 @@ fun EcranListe(
     val listes = listes(services) ?: return
     val liste = listes.firstOrNull { it.id == id }
     if (liste == null) {
-        LaunchedEffect(Unit) { retour() }
+        Effet(Unit) { retour() }
         return
     }
     var suppression by remember { mutableStateOf(false) }
@@ -49,7 +47,7 @@ private fun Actions(
     retour: () -> Unit,
     supprimer: () -> Unit,
 ) {
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val lues by services.misesAJour.enCours.collectAsState()
     val selection = rememberSelection("mettre-a-jour")
     var nom by remember(liste.nom) { mutableStateOf(liste.nom) }
@@ -85,7 +83,7 @@ private fun MiseAJour(
     selection: Selection,
 ) {
     val contexte = LocalContext.current
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     var message by remember { mutableStateOf<Int?>(null) }
     message?.let { Texte(stringResource(it), Modifier.testTag("message")) }
     when {
@@ -123,7 +121,7 @@ private fun Suppression(
     services: Services,
     annuler: () -> Unit,
 ) {
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val selection = rememberSelection("annuler")
     var demande by remember { mutableStateOf(false) }
     val supprimer: (Accord?) -> Unit = { accord ->

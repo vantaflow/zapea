@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
@@ -94,7 +93,7 @@ private fun LongTexte(
 ) {
     val selection = rememberSelection("long-texte")
     val defilement = rememberScrollState()
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val interactions = remember { MutableInteractionSource() }
     val choisi by interactions.collectIsFocusedAsState()
     Column(

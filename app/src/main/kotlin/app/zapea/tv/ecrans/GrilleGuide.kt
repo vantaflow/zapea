@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -107,7 +106,7 @@ fun GrilleGuide(
     focus: FocusRequester = remember { FocusRequester() },
     choisir: (Position, Case) -> Unit = { _, _ -> },
 ) {
-    LaunchedEffect(etat) { focus.requestFocus() }
+    Effet(etat) { focus.requestFocus() }
     val annonce = etat.annonce()
     Column(
         modifier =

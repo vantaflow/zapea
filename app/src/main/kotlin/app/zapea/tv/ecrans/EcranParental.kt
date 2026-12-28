@@ -2,12 +2,10 @@ package app.zapea.tv.ecrans
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -29,7 +27,7 @@ fun EcranParental(
     var existe by remember { mutableStateOf<Boolean?>(null) }
     var accord by remember { mutableStateOf<Accord?>(null) }
     var nouveau by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { existe = services.parental.existe() }
+    Effet(Unit) { existe = services.parental.existe() }
     EnArrierePlan {
         accord = null
         nouveau = false
@@ -57,11 +55,11 @@ private fun ColumnScope.Verrous(
     changerCode: () -> Unit,
 ) {
     val donnees = services.donnees
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val changement by donnees.marquages.collectAsState()
     var verrous by remember { mutableStateOf<List<Verrou>?>(null) }
-    LaunchedEffect(changement) { verrous = donnees.verrous(accord).sortedByDescending { it.sansChaine } }
-    LaunchedEffect(Unit) { selection.viser("changer-code") }
+    Effet(changement) { verrous = donnees.verrous(accord).sortedByDescending { it.sansChaine } }
+    Effet(Unit) { selection.viser("changer-code") }
     Bouton(stringResource(R.string.code_changer), selection.de("changer-code"), action = changerCode)
     Texte(stringResource(R.string.code_aide), Modifier.testTag("code-aide"))
     if (verrous?.isEmpty() == true) Texte(stringResource(R.string.aucun_verrou), Modifier.testTag("aucun-verrou"))

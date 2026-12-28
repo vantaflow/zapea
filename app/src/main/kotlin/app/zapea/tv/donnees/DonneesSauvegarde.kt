@@ -5,6 +5,7 @@ import app.zapea.coeur.guide.simplifier
 import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.listes.Marque
 import app.zapea.coeur.listes.Trace
+import app.zapea.coeur.listes.nettoyerNom
 import app.zapea.coeur.sauvegarde.DepuisFichier
 import app.zapea.coeur.sauvegarde.Element
 import app.zapea.coeur.secrets.Chiffre
@@ -39,6 +40,9 @@ data class Contenu(
     val code: Boolean = false,
 ) {
     val vide: Boolean get() = this == Contenu(code = code)
+
+    /** Un code sans aucun verrou compte aussi : le remplacer en silence livrerait les verrous à venir. */
+    val protege: Boolean get() = code || verrous > 0
 }
 
 /** Sauvegarde lue en entier et contrôlée. Ses listes sont écrites, mais invisibles. */
@@ -64,7 +68,7 @@ class DonneesSauvegarde internal constructor(
     private val propres = base.requetesSauvegarde()
 
     suspend fun contenu(): Contenu {
-        val genres = propres.marques().groupingBy { it.genre }.eachCount()
+        val genres = propres.compterMarques().associate { it.genre to it.nombre }
         return Contenu(
             listes = donnees.listes().count { it.prete },
             favoris = genres[Genre.FAVORI] ?: 0,
@@ -73,6 +77,11 @@ class DonneesSauvegarde internal constructor(
             guides = propres.guidesAjoutes().size,
             code = requetes.reglage(CODE_PARENTAL) != null,
         )
+    }
+
+    /** À appeler avant de toucher au fichier de l'utilisateur. Lève [CoffreIndisponible] si rien ne pourra se lire. */
+    suspend fun verifierCoffre() {
+        withContext(Dispatchers.IO) { coffre.ecrire() }
     }
 
     /** Aucune mise à jour ne bascule pendant ce temps : la liste lue reste la même du début à la fin. */
@@ -137,7 +146,9 @@ class DonneesSauvegarde internal constructor(
     suspend fun abandonner(preparee: Preparee) = abandonner(preparee.listes)
 
     private suspend fun abandonner(listes: List<Long>) =
-        withContext(NonCancellable) { listes.forEach { donnees.supprimer(it) } }
+        withContext(NonCancellable) {
+            listes.forEach { if (propres.retirerPreparee(it) == 1) donnees.supprimer(it) }
+        }
 
     /**
      * Remplace tout d'un seul coup. Faux, sans rien changer, s'il faut le code parental de cette box et que
@@ -161,7 +172,7 @@ class DonneesSauvegarde internal constructor(
                     reglages = reglages.map { LigneReglage(it.key, it.value) },
                     oublies = EMPORTES + CODE_PARENTAL + DERNIERES_VUES,
                     permis = accord != null,
-                    absent = CODE_PARENTAL.takeIf { nouveauCode != null },
+                    nouveauCode = nouveauCode != null,
                 )
             val faite = coffre.adopter(preparee.empreintes) { propres.remplacer(voulu, it) }
             if (faite) donnees.toutAChange()
@@ -213,7 +224,7 @@ class DonneesSauvegarde internal constructor(
             val ligne =
                 LigneListe(
                     id = 0,
-                    nom = element.nom,
+                    nom = nettoyerNom(element.nom),
                     type = element.type,
                     // Vide : illisible, donc « à ressaisir ».
                     acces = element.acces?.let { chiffre.chiffrer(ACCES, it.enTexte()) } ?: ByteArray(0),
@@ -294,8 +305,9 @@ private fun Element.Chaine.enLigne(
     liste = liste,
     generation = PREMIERE,
     ordre = ordre,
-    nom = nom,
-    nomSimple = simplifier(nom),
+    // Le nom seulement : la clé et l'empreinte rattachent les verrous, elles restent intactes.
+    nom = nettoyerNom(nom),
+    nomSimple = simplifier(nettoyerNom(nom)),
     groupe = groupe,
     cle = cle,
     empreinte = empreinte,

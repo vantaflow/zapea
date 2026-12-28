@@ -19,6 +19,12 @@ class Style(unittest.TestCase):
                                                    and CHAINE.search(code))
                     self.assertFalse(fautive, f'{f.relative_to(RACINE)}:{n} {ligne.strip()}')
 
+    def test_les_ecrans_ne_travaillent_que_sur_le_fil_principal(self):
+        """Deux fils sur le même écran le font planter à sa fermeture : tout passe par FilPrincipal.kt."""
+        for f in (RACINE / 'app/src/main/kotlin').rglob('*.kt'):
+            if f.name != 'FilPrincipal.kt':
+                self.assertNotRegex(f.read_text(encoding='utf-8'), r'\bLaunchedEffect\(|\brememberCoroutineScope\(', f)
+
 
 if __name__ == '__main__':
     unittest.main()

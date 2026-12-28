@@ -1,13 +1,11 @@
 package app.zapea.tv.ecrans
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,7 +28,7 @@ fun EcranReglages(
     val marques by services.donnees.marquages.collectAsState()
     val selection = rememberSelection("vos-listes")
     var perdus by remember { mutableIntStateOf(0) }
-    LaunchedEffect(listes, marques) { perdus = services.donnees.nombreVerrousSansChaine() }
+    Effet(listes, marques) { perdus = services.donnees.nombreVerrousSansChaine() }
     Page(stringResource(R.string.reglages), selection, retour) {
         if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
         Bouton(stringResource(R.string.vos_listes), selection.de("vos-listes")) { ouvrir(Route(Ecran.LISTES)) }
@@ -63,10 +61,10 @@ fun EcranLecture(
     services: Services,
     retour: () -> Unit,
 ) {
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val selection = rememberSelection("reprise")
     var reprise by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { reprise = services.donnees.reglage(REPRISE) != NON }
+    Effet(Unit) { reprise = services.donnees.reglage(REPRISE) != NON }
     Page(stringResource(R.string.lecture), selection, retour) {
         val texte = if (reprise) R.string.reprise_oui else R.string.reprise_non
         Bouton(stringResource(texte), selection.de("reprise")) {

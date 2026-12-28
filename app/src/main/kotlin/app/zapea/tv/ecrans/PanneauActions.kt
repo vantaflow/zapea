@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -47,13 +45,13 @@ internal fun PanneauActions(
     fini: (Genre?) -> Unit,
 ) {
     val donnees = services.donnees
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     var etape by remember { mutableStateOf(Etape.MENU) }
     // Nul tant que la base n'a pas répondu.
     var parSonGroupe by remember { mutableStateOf<Boolean?>(null) }
     // La liste a changé juste avant l'action : rien n'a été fait, et il faut le dire.
     var perdue by remember { mutableStateOf(false) }
-    LaunchedEffect(cible) {
+    Effet(cible) {
         val chaine = (cible as? Cible.UneChaine)?.chaine?.let { donnees.actuelle(it) }
         parSonGroupe = chaine != null && chaine.verrouillee && !donnees.porte(chaine.id, Genre.VERROU)
     }
@@ -120,7 +118,7 @@ private fun Menu(
     fini: (Genre?) -> Unit,
     verrou: (Boolean) -> Unit,
 ) {
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val chaine = (cible as? Cible.UneChaine)?.chaine
     val verrouille = chaine?.verrouillee ?: (cible as Cible.UnGroupe).verrouille
     val selection = rememberSelection(if (chaine != null) "action-favori" else "action-masquer")

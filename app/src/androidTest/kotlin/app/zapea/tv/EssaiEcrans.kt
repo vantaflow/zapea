@@ -18,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -50,23 +49,15 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import java.net.InetAddress
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 
 /** Temps laissé aux lectures de la base commencées par un écran qui vient de se fermer. */
 private const val REQUETES_MS = 200L
 private const val PLACE_LIBRE = 1_000_000_000L
 
-/**
- * L'application entière, sur une base neuve et un faux fournisseur, avec un clavier et un sélecteur factices.
- * [effets] : façon d'exécuter les effets des écrans ; par défaut, celle de l'outil d'essai.
- */
-@OptIn(ExperimentalTestApi::class)
-abstract class EssaiEcrans(
-    effets: CoroutineContext = EmptyCoroutineContext,
-) : EssaiListes() {
+/** L'application entière, sur une base neuve et un faux fournisseur, avec un clavier et un sélecteur factices. */
+abstract class EssaiEcrans : EssaiListes() {
     @get:Rule
-    val regle = createAndroidComposeRule<ComponentActivity>(effets)
+    val regle = createAndroidComposeRule<ComponentActivity>()
 
     /** Réglages demandés au clavier, champ après champ. */
     protected val claviers = mutableListOf<EditorInfo>()

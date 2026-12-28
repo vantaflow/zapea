@@ -24,6 +24,12 @@ private const val CLAIR_MAX = 1_000_000_000L
 private const val LISTES_MAX = 500
 private const val CHAINES_MAX = 200_000
 private const val GUIDES_MAX = 500
+private const val MARQUES_MAX = 400_000
+
+/** Bien au-delà de ce qu'un import accepte : seul un fichier fabriqué les dépasse. */
+private const val NOM_MAX = 1_000
+private const val TEXTE_MAX = 70_000
+private val JOURS_PERMIS = 0..3_650
 
 /** Mêmes règles à l'écriture et à la lecture : ce qui s'écrit se relit toujours. */
 private class Regles {
@@ -31,6 +37,7 @@ private class Regles {
     private var octets = 0L
     private var listes = 0
     private var guides = 0
+    private var marques = 0
     private var chaines = 0
     private var enFichier = false
     private var empreintes = false
@@ -52,19 +59,27 @@ private class Regles {
             is Element.CleEmpreintes -> empreintes = if (empreintes) refuser() else true
             is Element.Code -> code = if (code) refuser() else true
             is Element.Liste -> {
+                borner(NOM_MAX, element.nom)
+                element.fichier?.guides?.forEach { borner(TEXTE_MAX, it) }
                 if (++listes > LISTES_MAX) trop()
                 chaines = 0
                 enFichier = element.type == TypeListe.FICHIER
             }
             is Element.Chaine -> {
                 if (!enFichier) refuser()
+                verifier(element)
                 if (++chaines > CHAINES_MAX) trop()
             }
             is Element.Choix -> {
                 if (listes == 0) refuser()
+                if (++marques > MARQUES_MAX) trop()
+                borner(TEXTE_MAX, element.marque.trace.cle, element.marque.trace.empreinte)
                 verrou = verrou || element.marque.genre == Genre.VERROU
             }
-            is Element.Guide -> if (++guides > GUIDES_MAX) trop()
+            is Element.Guide -> {
+                borner(TEXTE_MAX, element.adresse)
+                if (++guides > GUIDES_MAX) trop()
+            }
             is Element.Fin -> {
                 // Un verrou sans code ne protégerait plus rien.
                 if (element.lignes != lignes || !empreintes || (verrou && !code)) refuser()
@@ -72,6 +87,21 @@ private class Regles {
             }
             is Element.Debut, is Element.Reglage, null -> Unit
         }
+    }
+
+    private fun verifier(chaine: Element.Chaine) {
+        borner(NOM_MAX, chaine.nom, chaine.groupe)
+        borner(TEXTE_MAX, chaine.cle, chaine.empreinte, chaine.tvg, chaine.adresse, chaine.logo)
+        val relecture = chaine.relecture ?: return
+        borner(TEXTE_MAX, relecture.mode, relecture.source)
+        if (relecture.jours !in JOURS_PERMIS) refuser()
+    }
+
+    private fun borner(
+        maximum: Int,
+        vararg textes: String?,
+    ) {
+        if (textes.any { it != null && it.length > maximum }) trop()
     }
 
     fun fin() = Element.Fin(lignes + 1)
@@ -157,6 +187,8 @@ class LecteurSauvegarde(
             val regles = Regles()
             while (true) {
                 val ligne = suivante(lignes) ?: break
+                // Même une suite de lignes inconnues doit pouvoir s'arrêter.
+                avancer()
                 regles.compter(ligne.toByteArray().size)
                 val element = elementDepuis(objet(ligne))
                 regles.suivre(element)

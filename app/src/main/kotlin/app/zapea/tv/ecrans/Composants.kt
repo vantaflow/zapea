@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -156,7 +155,7 @@ internal fun Boutons(contenu: @Composable () -> Unit) =
 fun rememberSelection(premier: String): Selection {
     val garde = Saver<Selection, String>(save = { it.courant }, restore = { Selection(it) })
     val selection = rememberSaveable(saver = garde) { Selection(premier) }
-    LaunchedEffect(selection.demandes) {
+    Effet(selection.demandes) {
         withFrameNanos { }
         selection.demander()
     }

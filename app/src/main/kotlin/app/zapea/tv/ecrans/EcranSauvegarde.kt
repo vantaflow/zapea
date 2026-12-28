@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -15,7 +14,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -32,8 +30,11 @@ import app.zapea.tv.saisie.Usage
 import app.zapea.tv.sauvegarde.Derniere
 import app.zapea.tv.sauvegarde.Issue
 import app.zapea.tv.sauvegarde.Lecture
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -67,6 +68,9 @@ private sealed interface EtapeSauvegarde {
 
     data object EnCours : EtapeSauvegarde
 
+    /** Ne s'annule plus : tout change d'un coup. */
+    data object Bascule : EtapeSauvegarde
+
     class ParTelephone(
         val sens: Sens,
     ) : EtapeSauvegarde
@@ -92,13 +96,17 @@ fun EcranSauvegarde(
     fini: () -> Unit,
 ) {
     val contexte = LocalContext.current
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val sauvegardes = services.sauvegardes
     var etape by remember { mutableStateOf<EtapeSauvegarde>(EtapeSauvegarde.Accueil()) }
     var mot by remember { mutableStateOf("") }
     var chaines by remember { mutableIntStateOf(0) }
     var travail by remember { mutableStateOf<Job?>(null) }
     var prete by remember { mutableStateOf<Lecture.Prete?>(null) }
+
+    // Le code vient d'ouvrir la sauvegarde ; il ne vaut plus si la télé reste seule.
+    var codeDonne by remember { mutableStateOf(false) }
+    var selecteurOuvert by remember { mutableStateOf(false) }
     EcranProtege()
     EcranAllume()
 
@@ -107,6 +115,7 @@ fun EcranSauvegarde(
         prete?.let(sauvegardes::abandonner)
         prete = null
         mot = ""
+        codeDonne = false
         etape = EtapeSauvegarde.Accueil(message)
     }
     DisposableEffect(Unit) { onDispose { prete?.let(sauvegardes::abandonner) } }
@@ -116,8 +125,7 @@ fun EcranSauvegarde(
         nouveauCode: String? = null,
     ) {
         val lue = prete ?: return
-        etape = EtapeSauvegarde.EnCours
-        // Dans la portée de l'écran, mais la bascule elle-même ne s'interrompt pas.
+        etape = EtapeSauvegarde.Bascule
         travail =
             portee.launch {
                 when (sauvegardes.remplacer(lue, accord, nouveauCode)) {
@@ -135,8 +143,8 @@ fun EcranSauvegarde(
         val actuel = sauvegardes.contenu()
         val lue = prete ?: return
         when {
-            actuel.verrous > 0 -> etape = EtapeSauvegarde.CodeDeLaBox
-            lue.preparee.contenu.code && !actuel.code -> etape = EtapeSauvegarde.QuelCode
+            actuel.protege -> etape = EtapeSauvegarde.CodeDeLaBox
+            lue.preparee.contenu.code -> etape = EtapeSauvegarde.QuelCode
             else -> remplacer(null)
         }
     }
@@ -156,29 +164,39 @@ fun EcranSauvegarde(
         }
     }
 
+    suspend fun sauverDans(adresse: Uri) {
+        // Un document déjà rempli appartient à l'utilisateur : un échec ne l'efface pas.
+        val neuf = withContext(Dispatchers.IO) { estVide(contexte, adresse) }
+        var reussi = false
+        try {
+            val raison =
+                sauvegardes.sauvegarder(
+                    motDePasse = mot,
+                    lieu = nomFichier(contexte, adresse),
+                    sortie = { ouvrirSortie(contexte, adresse) },
+                    relire = { ouvrirFichier(contexte, adresse) },
+                ) { chaines = it }
+            reussi = raison == null
+            quitter(raison?.let(::texteRefus) ?: R.string.sauvegarde_faite)
+        } finally {
+            if (neuf && !reussi) withContext(Dispatchers.IO + NonCancellable) { effacerFichier(contexte, adresse) }
+        }
+    }
+
     val creer =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(TYPE)) { adresse ->
+            selecteurOuvert = false
             if (adresse == null) {
                 etape = EtapeSauvegarde.Voie(Sens.SAUVER, R.string.sauvegarde_sans_fichier)
             } else {
                 chaines = 0
                 etape = EtapeSauvegarde.EnCours
-                travail =
-                    portee.launch {
-                        val raison =
-                            sauvegardes.sauvegarder(
-                                motDePasse = mot,
-                                lieu = nomFichier(contexte, adresse),
-                                sortie = { ouvrirSortie(contexte, adresse) },
-                                relire = { ouvrirFichier(contexte, adresse) },
-                            ) { chaines = it }
-                        if (raison != null) effacerFichier(contexte, adresse)
-                        quitter(raison?.let(::texteRefus) ?: R.string.sauvegarde_faite)
-                    }
+                travail = portee.launch { sauverDans(adresse) }
             }
         }
     val choisir =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { adresse ->
+            selecteurOuvert = false
             etape =
                 if (adresse == null) {
                     EtapeSauvegarde.Voie(Sens.RESTAURER, R.string.sauvegarde_sans_fichier)
@@ -188,9 +206,11 @@ fun EcranSauvegarde(
         }
 
     fun versSelecteur(sens: Sens) {
+        selecteurOuvert = true
         try {
             if (sens == Sens.SAUVER) creer.launch(nomPropose()) else choisir.launch(arrayOf("*/*"))
         } catch (_: ActivityNotFoundException) {
+            selecteurOuvert = false
             etape = EtapeSauvegarde.Voie(sens, R.string.sauvegarde_sans_fichier)
         }
     }
@@ -212,23 +232,27 @@ fun EcranSauvegarde(
         }
     }
 
-    BackHandler(enabled = etape !is EtapeSauvegarde.Accueil) { quitter(null) }
+    BackHandler(enabled = etape !is EtapeSauvegarde.Accueil) { if (etape != EtapeSauvegarde.Bascule) quitter(null) }
     // Le code donné ne vaut que tant que quelqu'un est devant l'écran.
     EnArrierePlan {
-        if (etape in CODES) quitter(null)
+        val ouverte = codeDonne && !selecteurOuvert && etape.prepareUneSauvegarde()
+        if (etape in CODES || ouverte) quitter(null)
     }
     key(etape) {
         when (val ici = etape) {
             is EtapeSauvegarde.Accueil ->
                 Accueil(services, ici.message, retour, restaurer = { etape = EtapeSauvegarde.Voie(Sens.RESTAURER) }) {
                     portee.launch {
-                        val verrous = sauvegardes.contenu().verrous
-                        etape = if (verrous > 0) EtapeSauvegarde.CodeAvant else EtapeSauvegarde.Voie(Sens.SAUVER)
+                        val protege = sauvegardes.contenu().protege
+                        etape = if (protege) EtapeSauvegarde.CodeAvant else EtapeSauvegarde.Voie(Sens.SAUVER)
                     }
                 }
             EtapeSauvegarde.CodeAvant ->
                 PageCode({ quitter(null) }) { annuler ->
-                    DemanderCode(services.parental, annuler) { etape = EtapeSauvegarde.Voie(Sens.SAUVER) }
+                    DemanderCode(services.parental, annuler) {
+                        codeDonne = true
+                        etape = EtapeSauvegarde.Voie(Sens.SAUVER)
+                    }
                 }
             is EtapeSauvegarde.Voie ->
                 ChoixVoie(
@@ -243,6 +267,7 @@ fun EcranSauvegarde(
             is EtapeSauvegarde.MotDePasse ->
                 SaisieMotDePasse(ici, mot, { mot = it }, { quitter(null) }) { valider(ici) }
             EtapeSauvegarde.EnCours -> EnCours(chaines) { quitter(null) }
+            EtapeSauvegarde.Bascule -> Bascule()
             is EtapeSauvegarde.ParTelephone ->
                 ParTelephone(
                     services = services,
@@ -253,6 +278,8 @@ fun EcranSauvegarde(
                     retour = { quitter(null) },
                     sauvee = { raison -> quitter(raison?.let(::texteRefus) ?: R.string.sauvegarde_faite_telephone) },
                     lue = { lecture ->
+                        // Retenue tout de suite : quitter maintenant doit encore l'effacer.
+                        prete = lecture as? Lecture.Prete
                         portee.launch { recevoir(lecture) { EtapeSauvegarde.MotDePasse(ici.sens, true, null, it) } }
                     },
                 )
@@ -269,6 +296,13 @@ fun EcranSauvegarde(
         }
     }
 }
+
+private fun EtapeSauvegarde.prepareUneSauvegarde(): Boolean =
+    when (this) {
+        is EtapeSauvegarde.Voie -> sens == Sens.SAUVER
+        is EtapeSauvegarde.MotDePasse -> sens == Sens.SAUVER
+        else -> false
+    }
 
 private fun nomPropose() = "zapea-${SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())}.zapea"
 
@@ -382,6 +416,14 @@ private fun EnCours(
 }
 
 @Composable
+private fun Bascule() {
+    val selection = rememberSelection("bascule")
+    Page(stringResource(R.string.restaurer), selection) {
+        Texte(stringResource(R.string.sauvegarde_bascule), Modifier.testTag("bascule"), taille = 22)
+    }
+}
+
+@Composable
 private fun Avancement(chaines: Int) {
     val texte =
         if (chaines == 0) {
@@ -408,7 +450,7 @@ private fun ParTelephone(
     Page(stringResource(R.string.telephone_titre), selection, retour) {
         PageDuTelephone(services, usage, selection) { _, etat, _ ->
             Avancement(chaines)
-            LaunchedEffect(etat) {
+            Effet(etat) {
                 avancer(0)
                 if (etat is EtatServeur.Remet) {
                     sauvee(services.sauvegardes.remettre(mot, etat.remise, avancer))

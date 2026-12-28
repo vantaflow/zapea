@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -235,7 +234,7 @@ fun GrilleChaines(
     agir: (Cible, clavier: Boolean) -> Unit,
     regarder: (Regard) -> Unit,
 ) {
-    LaunchedEffect(etat.rayon, etat.droite.premiere) { etat.charger() }
+    Effet(etat.rayon, etat.droite.premiere) { etat.charger() }
     val valider = { etat.choisie?.let { regarder(Regard(it, etat.rayon?.groupe, etat.rayon?.favoris == true)) } }
     val options = { clavier: Boolean -> etat.cible()?.let { agir(it, clavier) } }
     val annonce = etat.annonce()
