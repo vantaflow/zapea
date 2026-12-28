@@ -90,4 +90,22 @@ class RepereTest {
         assertEquals(cleM3u("a", "T\u00e9l\u00e9"), cleM3u("a", "Te\u0301le\u0301"))
         assertNotEquals(cleM3u("a|b", "c"), cleM3u("a", "b|c"))
     }
+
+    @Test
+    fun `un film garde son repere quand le code change, meme si la liste ne dit pas le compte`() {
+        listOf("movie" to "5.mkv", "series" to "5.avi").forEach { (dossier, fichier) ->
+            val attendu = "tele.invalid:8080/$dossier/5?"
+            assertEquals(attendu, repere("$s/$dossier/moi/c%40de/$fichier", film = true))
+            assertEquals(attendu, repere("$s/$dossier/moi/nouveau/$fichier", film = true))
+            assertEquals(attendu, repere("$s/$dossier/moi/c%40de/$fichier", compte, film = true))
+        }
+        assertNotEquals(repere("$s/movie/a/b/5.mkv", film = true), repere("$s/series/a/b/5.mkv", film = true))
+    }
+
+    /** Ces empreintes sont déjà gardées sur les télés : favoris et verrous en dépendent. */
+    @Test
+    fun `le repere d'une chaine ne change pas, meme rangee dans un dossier de films`() {
+        assertEquals("tele.invalid:8080/movie/moi/abc/5.ts?", repere("$s/movie/moi/abc/5.ts"))
+        assertEquals("tele.invalid:8080/series/moi/abc/5?", repere("$s/series/moi/abc/5|User-Agent=x"))
+    }
 }

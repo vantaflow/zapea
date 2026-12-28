@@ -1,5 +1,6 @@
 package app.zapea.coeur.listes
 
+import app.zapea.coeur.essai.FluxFabrique
 import app.zapea.coeur.essai.titresFabriques
 import app.zapea.coeur.secrets.Acces
 import org.junit.Assert.assertEquals
@@ -111,12 +112,23 @@ class LecteurTitresTest {
         assertEquals("Film inventé numéro 1", titres.next().nom)
         assertTrue("${grande.fournis} octets", grande.fournis < 1_000_000)
         var lus = 1
-        while (titres.hasNext()) {
-            titres.next()
-            lus++
-        }
-        assertEquals(500_000, lus)
+        val raison =
+            cause {
+                while (titres.hasNext()) {
+                    titres.next()
+                    lus++
+                }
+            }
+        // Le plafond de textes arrive bien après les 50 000 titres qu'une catégorie peut garder.
+        assertEquals(CauseEchec.TROP_GROS, raison)
+        assertTrue("$lus lus", lus > 150_000)
         assertTrue("${grande.fournis / lus} octets par titre", grande.fournis / lus in 350..450)
+
+        // Un fournisseur qui ignore la demande envoie tout : lu jusqu'au bout, sans rien garder.
+        val tout = titresFabriques(500_000)
+        val lecteur = LecteurTitres(ouvrirFlux(tout, Long.MAX_VALUE), Sorte.FILM, "2")
+        assertEquals(CauseEchec.PAS_UNE_LISTE, cause { lecteur.titres().count() })
+        assertEquals(500_000, lecteur.etrangers)
     }
 
     @Test
@@ -128,5 +140,26 @@ class LecteurTitresTest {
         assertEquals("$base&action=get_vod_categories", compte.categoriesFilms)
         assertEquals("$base&action=get_series_categories", compte.categoriesSeries)
         listOf("", "1&x=2", "../a", "é").forEach { assertNull(it, compte.titres(Sorte.FILM, it)) }
+    }
+
+    @Test
+    fun `un titre range dans trop de categories est ignore, sans perdre aucune des autres`() {
+        fun range(nombre: Int) = "\"category_ids\":" + (1..nombre).joinToString(",", "[", "]")
+        val trop = "{\"stream_id\":1,\"name\":\"Un\",${range(101)}}"
+        val lecteur = lecteur("[$trop,{\"stream_id\":2,\"name\":\"Deux\",${range(100)}}]")
+        val lu = lecteur.titres().single()
+        assertEquals("f:2" to 100, lu.cle to lu.categories.size)
+        assertEquals(1 to 0, lecteur.ignores to lecteur.etrangers)
+    }
+
+    @Test
+    fun `des titres demesures arretent la lecture avant de remplir la memoire`() {
+        val affiche = "http://x.invalid/" + "x".repeat(8_000)
+        val titre = "{\"stream_id\":1,\"name\":\"Un\",\"stream_icon\":\"$affiche\"}"
+        val flux = FluxFabrique(sequenceOf("[$titre") + generateSequence { ",$titre" }.take(5_000))
+        var lus = 0
+        val titres = LecteurTitres(flux, Sorte.FILM, "5").titres()
+        assertEquals(CauseEchec.TROP_GROS, cause { titres.forEach { _ -> lus++ } })
+        assertTrue("$lus lus", lus in 1_900..2_000)
     }
 }

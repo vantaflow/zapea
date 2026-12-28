@@ -143,4 +143,12 @@ class LecteurXtreamTest {
         val infos = LecteurXtream(flux("[]"), emptyMap(), "guide-secret", null).infos()
         assertFalse(infos.toString().contains("guide-secret"))
     }
+
+    @Test
+    fun `seul le mot de passe peut changer sans changer de compte`() {
+        val compte = CompteXtream(Acces.Xtream("tele.invalid:80", "moi", "a"))
+        assertTrue(compte.memeCompte(CompteXtream(Acces.Xtream("http://TELE.invalid:80/", "moi", "b"))))
+        assertFalse(compte.memeCompte(CompteXtream(Acces.Xtream("tele.invalid:80", "autre", "a"))))
+        assertFalse(compte.memeCompte(CompteXtream(Acces.Xtream("autre.invalid:80", "moi", "a"))))
+    }
 }

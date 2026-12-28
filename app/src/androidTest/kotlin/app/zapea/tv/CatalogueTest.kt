@@ -1,5 +1,6 @@
 package app.zapea.tv
 
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.essai.titresFabriques
 import app.zapea.coeur.listes.CauseEchec
@@ -18,6 +19,7 @@ import app.zapea.tv.essai.ReponseEssai
 import app.zapea.tv.essai.ServeurEssai
 import app.zapea.tv.listes.Catalogues
 import app.zapea.tv.listes.Delais
+import app.zapea.tv.listes.MisesAJour
 import app.zapea.tv.listes.Telechargement
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,9 +39,12 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.FilterInputStream
+import java.io.InputStream
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val UTILISATEUR = "quelquun-invente"
 private const val CODE = "code-invente"
@@ -69,7 +74,7 @@ class CatalogueTest : EssaiListes() {
         reponses["/player_api.php"] = { adresse ->
             val action = adresse.substringAfter("&action=")
             vus += action
-            appels.getValue(action)()
+            appels[action]?.invoke() ?: ReponseEssai("404 Absent")
         }
     }
 
@@ -175,6 +180,8 @@ class CatalogueTest : EssaiListes() {
             withTimeout(5_000) {
                 assertEquals(400, donnees.films.nombre(drames.id))
                 assertEquals("Film 1", noms(drames).first())
+                // Comptés tout de suite : un arrêt brutal ne les ferait pas sortir du plafond.
+                assertEquals(400, etat(drames).titres)
                 assertFalse(etat(drames).complete)
             }
             reprendre.countDown()
@@ -465,4 +472,156 @@ class CatalogueTest : EssaiListes() {
             assertEquals(0, gardes())
             assertNull(donnees.films.categorie(drames.id))
         }
+
+    /** Beaucoup de fournisseurs ne donnent qu'une catégorie par réponse. */
+    @Test
+    fun unFilmVerrouilleDansUneCategorieLEstDansLesAutres() =
+        runBlocking {
+            val liste = compte()
+            val (drames, nuit) = rangees(liste, "Drames", "Nuit")
+            donnees.films.remplir(drames.id, titres(1..3))
+            donnees.films.remplir(nuit.id, titres(3..4))
+            donnees.verrouillerCategorie(nuit.id)
+            assertEquals(listOf("Film 1", "Film 2", ""), noms(drames))
+            val cache = donnees.films.page(drames.id, 2, 1).single()
+            assertEquals("Titre(${cache.id})", cache.toString())
+        }
+
+    /** Garde-fou large : un émulateur ne prouve pas les 0,2 s, réservées à la box. */
+    @Test
+    fun unePageParmiVingtMilleTitresVerrouillesSeLitVite() =
+        runBlocking {
+            val (grande, doubles) = rangees(compte(), "Grande", "Doubles")
+            donnees.films.remplir(grande.id, titres(1..20_000))
+            donnees.films.remplir(doubles.id, titres(1..20_000))
+            donnees.verrouillerCategorie(doubles.id)
+            val autres = (1..300).joinToString { "(${grande.liste}, 'VERROU', 'cf:9$it', '')" }
+            executer("INSERT INTO marque (liste, genre, cle, empreinte) VALUES $autres")
+            donnees.films.page(grande.id, 0, 100)
+            val debut = SystemClock.elapsedRealtime()
+            val page = donnees.films.page(grande.id, 19_900, 100)
+            val duree = SystemClock.elapsedRealtime() - debut
+            println("ZAPEA page de 100 titres au rang 19 900, 301 verrous : $duree ms")
+            assertEquals(100, page.count { it.verrouille && it.nom.isEmpty() })
+            assertTrue("$duree ms", duree < 1_000)
+        }
+
+    @Test
+    fun lesRestesDUnArretBrutalPartentAuChargementSuivant() =
+        runBlocking {
+            val (une, deux) = rangees(compte(), "Une", "Deux")
+            donnees.films.remplir(une.id, titres(1..300))
+            // Comme si l'application s'était arrêtée pendant un rafraîchissement.
+            executer("UPDATE categorie SET generation = generation + 1 WHERE id = ${une.id}")
+            assertEquals(300, gardes())
+            donnees.films.remplir(deux.id, titres(1..2))
+            assertEquals(2, gardes())
+        }
+
+    @Test
+    fun changerDeCompteOublieLeCatalogueMaisPasLesVerrous() =
+        runBlocking {
+            val liste = compte()
+            val serveur = "localhost:${http.port}"
+            val misesAJour = MisesAJour(donnees, importateur, portee, catalogues = catalogues)
+            catalogues.rafraichir()
+            val drames = donnees.films.categories(liste, Sorte.FILM).first()
+            ouvrir(drames)
+            val accord = Parental(donnees).choisir("1234", null)!!
+            donnees.verrouillerCategorie(drames.id)
+
+            // Le mot de passe seul : les mêmes numéros désignent les mêmes films.
+            assertTrue(misesAJour.ressaisir(liste, Acces.Xtream(serveur, UTILISATEUR, "neuf"), accord = accord))
+            assertEquals(3, donnees.films.nombre(drames.id))
+            assertEquals(null, donnees.films.catalogue(liste, Sorte.FILM)!!.echec)
+
+            // Un chargement est en route avec l'ancien compte : il s'arrête avant le changement.
+            appels["get_vod_streams&category_id=5"] = { ReponseEssai(corps = Lent()) }
+            val chargement = catalogues.ouvrir(drames.id, forcer = true)
+            withTimeout(10_000) { catalogues.enCours.first { drames.id in it } }
+            withTimeout(10_000) {
+                assertTrue(misesAJour.ressaisir(liste, Acces.Xtream(serveur, "autre", "neuf"), accord = accord))
+                chargement.join()
+            }
+            assertTrue(donnees.films.categories(liste, Sorte.FILM).isEmpty())
+            assertNull(donnees.films.catalogue(liste, Sorte.FILM))
+            assertEquals(0, gardes())
+            assertEquals(1, donnees.nombreVerrous())
+
+            // Rien n'attend : le nouveau compte est lu aussitôt, et le verrou y vaut encore.
+            appels["get_vod_streams&category_id=5"] = { texte(films(1..3, "5")) }
+            catalogues.rafraichir()
+            val neuve = donnees.films.categories(liste, Sorte.FILM).first()
+            ouvrir(neuve)
+            assertEquals(listOf("", "", ""), noms(neuve))
+        }
+
+    @Test
+    fun annulerNEffacePasLAttenteApresUnRefus() =
+        runBlocking {
+            val liste = compte()
+            catalogues.rafraichir()
+            val drames = donnees.films.categories(liste, Sorte.FILM).first()
+            appels["get_vod_streams&category_id=5"] = { ReponseEssai("403 Forbidden") }
+            ouvrir(drames)
+            val refus = etat(drames)
+            assertEquals(CauseEchec.REFUSE, refus.echec)
+
+            appels["get_vod_streams&category_id=5"] = { ReponseEssai(corps = Lent()) }
+            val force = catalogues.ouvrir(drames.id, forcer = true)
+            withTimeout(10_000) { catalogues.enCours.first { drames.id in it } }
+            delay(500)
+            catalogues.arreter()
+            withTimeout(5_000) { force.join() }
+            val apres = etat(drames)
+            assertEquals(refus.tentative to refus.echec, apres.tentative to apres.echec)
+            vus.clear()
+            ouvrir(drames)
+            assertTrue("$vus", vus.isEmpty())
+        }
+
+    @Test
+    fun uneSeuleConnexionALaFois() =
+        runBlocking {
+            val liste = compte()
+            catalogues.rafraichir()
+            val drames = donnees.films.categories(liste, Sorte.FILM).first()
+            val ouvertes = AtomicInteger()
+            val plusHaut = AtomicInteger()
+            appels.toMap().forEach { (action, normale) ->
+                appels[action] = {
+                    val nombre = ouvertes.incrementAndGet()
+                    plusHaut.updateAndGet { maxOf(it, nombre) }
+                    ReponseEssai(corps = Retarde(normale().corps) { ouvertes.decrementAndGet() })
+                }
+            }
+            vus.clear()
+            val listes = async { catalogues.rafraichir(forcer = true) }
+            delay(100)
+            ouvrir(drames, forcer = true)
+            withTimeout(20_000) { listes.await() }
+            assertEquals(3, vus.size)
+            assertEquals(1, plusHaut.get())
+        }
+
+    /** Fait attendre sa réponse ; [avant] est appelé juste avant de la donner. */
+    private class Retarde(
+        corps: InputStream,
+        private val avant: () -> Unit,
+    ) : FilterInputStream(corps) {
+        private var attendu = false
+
+        override fun read(
+            b: ByteArray,
+            off: Int,
+            len: Int,
+        ): Int {
+            if (!attendu) {
+                attendu = true
+                Thread.sleep(400)
+                avant()
+            }
+            return super.read(b, off, len)
+        }
+    }
 }

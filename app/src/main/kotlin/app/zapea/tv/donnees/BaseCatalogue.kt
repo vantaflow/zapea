@@ -60,7 +60,7 @@ class LigneCategorie(
     val ordre: Int,
     /** Chargement visible. */
     val generation: Int = 0,
-    /** Compté à la fin d'un chargement : 0 tant que le premier n'est pas fini. */
+    /** Titres montrés dans la grille, comptés à chaque lot : même coupée net, elle compte dans la place occupée. */
     val titres: Int = 0,
     val complete: Boolean = false,
     /** Nulle si elle est incomplète : elle est alors à reprendre. */
@@ -94,7 +94,7 @@ class LigneTitre(
     val nom: String,
     val conteneur: String,
     val adulte: Boolean,
-    /** Verrous de toutes ses catégories, « |cf:5|cf:12| » : verrouillé dans l'une, un film l'est partout. */
+    /** Verrous de toutes ses catégories, chacun entre deux [SEPARE], comme écrit par [verrousDe]. */
     val verrous: String,
     val annee: String?,
     val note: String?,
@@ -106,7 +106,7 @@ class LigneTitre(
     @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val adresse: ByteArray?,
 )
 
-/** Titre à montrer, sans aucune adresse. [nom] est vide s'il est verrouillé. */
+/** Titre à montrer, sans aucune adresse. [nom] est vide s'il est verrouillé, mais [cle] peut encore le contenir. */
 data class Titre(
     val id: Long,
     val liste: Long,
@@ -120,7 +120,18 @@ data class Titre(
     val note: String?,
 ) {
     val trace: Trace get() = Trace(cle, empreinte)
+
+    /** Rien d'autre : la clé d'un film M3U contient son nom, même verrouillé. */
+    override fun toString(): String = "Titre($id)"
 }
+
+/** Titre d'une liste M3U, le temps de lui rendre ses verrous. */
+class LigneVerrous(
+    val id: Long,
+    val cle: String,
+    val empreinte: String,
+    val verrous: String,
+)
 
 /** Catégorie M3U écrite à côté de l'ancienne, prête à la remplacer. */
 class CategorieEcrite(
@@ -130,10 +141,25 @@ class CategorieEcrite(
     val titres: Int,
 )
 
-/** Seul endroit qui dit si un titre est verrouillé. Les bornes gardent « cf: », « cs: » et « g: ». */
+/** Caractère qu'aucun nom ne contient : un groupe peut s'appeler « FR| Films ». En SQL : `char(31)`. */
+private const val SEPARE = "\u001F"
+private const val VERROUS_LUS = 200
+
+internal fun verrousDe(cles: List<String>): String = cles.joinToString(SEPARE, SEPARE, SEPARE)
+
+private fun clesDe(verrous: String): List<String> = verrous.split(SEPARE).filter { it.isNotEmpty() }
+
+/**
+ * Seul endroit qui dit si un titre est verrouillé. Verrouillé dans une catégorie, il l'est dans toutes celles de la
+ * liste, et un épisode l'est avec sa série. Limite : un compte peut ne donner qu'une catégorie par film ; celles qui
+ * ne sont pas chargées ne se devinent pas. Les bornes gardent « cf: », « cs: » et « g: ». L'ordre des tables est
+ * imposé.
+ */
 internal const val TITRE_VERROUILLE =
-    "(EXISTS (SELECT 1 FROM marque m WHERE m.liste = t.liste AND m.genre = 'VERROU' " +
-        "AND m.cle >= 'c' AND m.cle < 'h' AND instr(t.verrous, '|' || m.cle || '|') > 0) " +
+    "(EXISTS (SELECT 1 FROM titre x CROSS JOIN categorie y CROSS JOIN marque m WHERE x.liste = t.liste " +
+        "AND x.cle IN (t.cle, t.serie) AND y.id = x.categorie AND y.generation = x.generation " +
+        "AND m.liste = x.liste AND m.genre = 'VERROU' AND m.cle >= 'c' AND m.cle < 'h' " +
+        "AND instr(x.verrous, char(31) || m.cle || char(31)) > 0) " +
         "OR (t.adulte = 1 AND EXISTS (SELECT 1 FROM reglage r WHERE r.cle = '$CODE_PARENTAL')))"
 
 /** Seul endroit qui dit quels titres se montrent. */
@@ -141,6 +167,10 @@ internal const val TITRES_VISIBLES =
     "FROM titre t JOIN categorie k ON k.id = t.categorie AND k.generation = t.generation " +
         "JOIN liste l ON l.id = t.liste WHERE l.generation > 0 AND l.active = 1"
 
+/** Titres montrés d'une liste, avant une bascule, qui portent un de ces verrous. */
+private const val VERROUILLES =
+    "FROM titre x JOIN categorie z ON z.id = x.categorie AND z.generation = x.generation " +
+        "WHERE x.liste = :liste AND x.verrous IN (:verrous)"
 private const val DES_COMPTES = "FROM categorie k JOIN liste l ON l.id = k.liste WHERE l.type = 'XTREAM'"
 
 @Dao
@@ -185,6 +215,9 @@ interface RequetesCatalogue {
     @Insert
     suspend fun ajouterCategorie(categorie: LigneCategorie): Long
 
+    @Insert
+    suspend fun ajouterCategories(categories: List<LigneCategorie>): List<Long>
+
     @Query("UPDATE categorie SET nom = :nom, ordre = :ordre WHERE id = :id")
     suspend fun placer(
         id: Long,
@@ -221,6 +254,7 @@ interface RequetesCatalogue {
         quand: Long,
         surplus: Int,
     ) {
+        reporterVerrous(liste)
         val gardees = ecrites.mapTo(mutableSetOf()) { it.id }
         toutesLesCategories(liste).filter { it.id !in gardees }.forEach { placer(it.id, it.nom, -1) }
         ecrites.forEach {
@@ -230,6 +264,71 @@ interface RequetesCatalogue {
         garderCatalogue(LigneCatalogue(liste, Sorte.FILM, quand, quand, null, surplus))
         garderCatalogue(LigneCatalogue(liste, Sorte.SERIE, quand, quand, null))
     }
+
+    /** Un film verrouillé le reste si son groupe change de nom, ou s'il change de groupe. Avant la bascule. */
+    @Transaction
+    suspend fun reporterVerrous(liste: Long) {
+        val poses = groupesVerrouilles(liste).toSet()
+        if (poses.isEmpty()) return
+        val concernes = verrousMontres(liste).filter { verrous -> clesDe(verrous).any { it in poses } }
+        for (lot in concernes.chunked(VERROUS_LUS)) {
+            val anciens = verrouilles(liste, lot)
+            val parCle = anciens.groupBy { it.cle }
+            val parEmpreinte = anciens.filter { it.empreinte.isNotEmpty() }.groupBy { it.empreinte }
+            for (titre in retrouves(liste, lot)) {
+                val avant = parCle[titre.cle].orEmpty() + parEmpreinte[titre.empreinte].orEmpty()
+                val siens = clesDe(titre.verrous)
+                val dus = avant.flatMap { clesDe(it.verrous) }.filter { it in poses && it !in siens }.distinct()
+                if (dus.isNotEmpty()) reglerVerrous(titre.id, verrousDe(siens + dus))
+            }
+        }
+    }
+
+    @Query("SELECT cle FROM marque WHERE liste = :liste AND genre = 'VERROU' AND cle >= 'g:' AND cle < 'g;'")
+    suspend fun groupesVerrouilles(liste: Long): List<String>
+
+    @Query(
+        "SELECT DISTINCT x.verrous FROM titre x JOIN categorie z ON z.id = x.categorie " +
+            "AND z.generation = x.generation WHERE x.liste = :liste",
+    )
+    suspend fun verrousMontres(liste: Long): List<String>
+
+    @Query("SELECT x.id, x.cle, x.empreinte, x.verrous $VERROUILLES")
+    suspend fun verrouilles(
+        liste: Long,
+        verrous: List<String>,
+    ): List<LigneVerrous>
+
+    /** Les mêmes, par la clé ou par l'adresse (D-6), parmi les titres écrits à côté. */
+    @Query(
+        "SELECT n.id, n.cle, n.empreinte, n.verrous FROM titre n JOIN categorie y ON y.id = n.categorie " +
+            "AND n.generation = y.generation + 1 WHERE n.liste = :liste AND (n.cle IN (SELECT x.cle $VERROUILLES) " +
+            "OR (n.empreinte != '' AND n.empreinte IN (SELECT x.empreinte $VERROUILLES)))",
+    )
+    suspend fun retrouves(
+        liste: Long,
+        verrous: List<String>,
+    ): List<LigneVerrous>
+
+    @Query("UPDATE titre SET verrous = :verrous WHERE id = :id")
+    suspend fun reglerVerrous(
+        id: Long,
+        verrous: String,
+    )
+
+    /** Tout le catalogue d'une liste disparaît aussitôt, pour être effacé par lots ensuite. Les marques restent. */
+    @Transaction
+    suspend fun retirerTout(liste: Long) {
+        retirerCategories(liste)
+        oublierCatalogue(liste)
+    }
+
+    /** Deux de plus : même des titres en cours d'écriture à côté ne paraîtraient pas. */
+    @Query("UPDATE categorie SET ordre = -1, generation = generation + 2, titres = 0 WHERE liste = :liste")
+    suspend fun retirerCategories(liste: Long)
+
+    @Query("DELETE FROM catalogue WHERE liste = :liste")
+    suspend fun oublierCatalogue(liste: Long)
 
     @Query("UPDATE categorie SET ordre = :ordre WHERE id = :id")
     suspend fun montrer(
@@ -284,8 +383,32 @@ interface RequetesCatalogue {
     @Query("SELECT k.* $DES_COMPTES AND k.titres > 0 AND k.id != :sauf ORDER BY k.ouverte")
     suspend fun aLiberer(sauf: Long): List<LigneCategorie>
 
+    /** Catégories des comptes où un arrêt brutal a laissé des titres écrits à côté, que rien ne compte. */
+    @Query(
+        "SELECT k.* $DES_COMPTES AND EXISTS " +
+            "(SELECT 1 FROM titre t WHERE t.categorie = k.id AND t.generation != k.generation)",
+    )
+    suspend fun restes(): List<LigneCategorie>
+
     @Insert
     suspend fun ajouterTitres(titres: List<LigneTitre>)
+
+    /** Premier chargement : visibles et comptés en même temps. */
+    @Transaction
+    suspend fun ajouterMontres(
+        titres: List<LigneTitre>,
+        categorie: Long,
+        total: Int,
+    ) {
+        ajouterTitres(titres)
+        noterNombre(categorie, total)
+    }
+
+    @Query("UPDATE categorie SET titres = :titres WHERE id = :id")
+    suspend fun noterNombre(
+        id: Long,
+        titres: Int,
+    )
 
     @Query(
         "DELETE FROM titre WHERE id IN " +
@@ -304,13 +427,15 @@ interface RequetesCatalogue {
     @Query("SELECT COUNT(*) $TITRES_VISIBLES AND t.categorie = :categorie AND t.serie = ''")
     suspend fun nombre(categorie: Long): Int
 
+    /** La page d'abord, le verrou ensuite : il n'est calculé que pour les titres rendus. */
     @Query(
         "SELECT v.id, v.liste, v.cle, v.empreinte, v.conteneur, v.ordre, v.verrouille, " +
             "CASE WHEN v.verrouille THEN '' ELSE v.nom END AS nom, " +
             "CASE WHEN v.verrouille THEN NULL ELSE v.annee END AS annee, " +
             "CASE WHEN v.verrouille THEN NULL ELSE v.note END AS note " +
-            "FROM (SELECT t.*, $TITRE_VERROUILLE AS verrouille $TITRES_VISIBLES AND t.categorie = :categorie " +
-            "AND t.serie = '' ORDER BY t.ordre LIMIT :nombre OFFSET :depuis) v ORDER BY v.ordre",
+            "FROM (SELECT t.*, $TITRE_VERROUILLE AS verrouille FROM titre t WHERE t.id IN " +
+            "(SELECT t.id $TITRES_VISIBLES AND t.categorie = :categorie AND t.serie = '' " +
+            "ORDER BY t.ordre LIMIT :nombre OFFSET :depuis)) v ORDER BY v.ordre",
     )
     suspend fun page(
         categorie: Long,

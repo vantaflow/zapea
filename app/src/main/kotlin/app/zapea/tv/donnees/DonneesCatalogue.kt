@@ -23,6 +23,9 @@ internal const val AFFICHE = "affiche"
 
 /** Titres gardés au plus pour tous les comptes, et dans une seule catégorie. */
 private const val TITRES_MAX = 50_000
+
+/** Groupes d'une liste M3U : au-delà, elle est mal faite, et chacun coûte une ligne à écrire et à trier. */
+private const val GROUPES_MAX = 10_000
 private const val LOT_TITRES = 100
 private const val LOT_PURGE = 500
 
@@ -113,10 +116,11 @@ class DonneesCatalogue internal constructor(
             unSeul.withLock {
                 val ligne = checkNotNull(requetes.categorie(categorie)) { "catégorie absente" }
                 val chiffre = coffre.ecrire()
-                // Restes d'un arrêt brutal : ils se mêleraient aux nouveaux titres.
-                purger(categorie, ligne.generation)
+                // Restes d'un arrêt brutal : mêlés aux nouveaux titres ici, comptés nulle part ailleurs.
+                requetes.restes().forEach { purger(it.id, it.generation) }
                 val cible = ligne.generation + 1
-                if (ligne.titres == 0) requetes.viser(categorie, cible)
+                val vide = ligne.titres == 0
+                if (vide) requetes.viser(categorie, cible)
                 var ecrits = 0
                 var fini = false
                 try {
@@ -124,7 +128,12 @@ class DonneesCatalogue internal constructor(
                         currentCoroutineContext().ensureActive()
                         val gardes = lot.take(TITRES_MAX - ecrits)
                         // Chiffré hors de la transaction, pour qu'elle reste très courte.
-                        requetes.ajouterTitres(gardes.map { it.enLigne(ligne, cible, ecrits++, chiffre) })
+                        val lignes = gardes.map { it.enLigne(ligne, cible, ecrits++, chiffre) }
+                        if (vide) {
+                            requetes.ajouterMontres(lignes, categorie, ecrits)
+                        } else {
+                            requetes.ajouterTitres(lignes)
+                        }
                         avancement(ecrits)
                         if (gardes.size < lot.size) throw EchecLecture(CauseEchec.TROP_GROS)
                     }
@@ -168,51 +177,74 @@ class DonneesCatalogue internal constructor(
     /**
      * Films et épisodes d'une liste M3U : une catégorie par groupe, écrite à côté puis montrée d'un coup avec
      * toutes les autres. Erreur ou annulation : les anciens restent. [surplus] : comptés, mais pas gardés.
+     * Rend le surplus final, avec les films des groupes de trop.
      */
     suspend fun remplacerM3u(
         liste: Long,
         films: List<TitreImporte>,
         surplus: Int,
-    ) = withContext(Dispatchers.IO) {
-        val chiffre = coffre.ecrire()
-        try {
-            val groupes = films.groupBy { it.sorte to it.groupe }.values
-            val ecrites = groupes.mapIndexed { ordre, titres -> ecrireGroupe(liste, ordre, titres, chiffre) }
-            requetes.basculer(liste, ecrites, horloge(), surplus)
-        } finally {
-            withContext(NonCancellable) { siPossible { nettoyer(liste) } }
+    ): Int =
+        withContext(Dispatchers.IO) {
+            val chiffre = coffre.ecrire()
+            val groupes = films.groupBy { it.sorte to it.groupe }.values.take(GROUPES_MAX)
+            val enTrop = surplus + films.size - groupes.sumOf { it.size }
+            try {
+                val categories = categoriesM3u(liste, groupes.map { it.first() })
+                val montres = IntArray(groupes.size)
+                val lignes =
+                    sequence {
+                        groupes.forEachIndexed { rang, titres ->
+                            for (ligne in lignesM3u(categories[rang], titres, chiffre)) {
+                                if (ligne.serie.isEmpty()) montres[rang]++
+                                yield(ligne)
+                            }
+                        }
+                    }
+                for (lot in lignes.chunked(LOT_TITRES)) {
+                    currentCoroutineContext().ensureActive()
+                    requetes.ajouterTitres(lot)
+                }
+                val ecrites =
+                    categories.mapIndexed { rang, une ->
+                        CategorieEcrite(une.id, rang, une.generation + 1, montres[rang])
+                    }
+                requetes.basculer(liste, ecrites, horloge(), enTrop)
+            } finally {
+                withContext(NonCancellable) { siPossible { nettoyer(liste) } }
+            }
+            signaler()
+            enTrop
         }
-        signaler()
+
+    /** Une catégorie pour le groupe de chacun de ces titres. Nouvelle, elle reste cachée jusqu'à la bascule. */
+    private suspend fun categoriesM3u(
+        liste: Long,
+        premiers: List<TitreImporte>,
+    ): List<LigneCategorie> {
+        // Restes d'un arrêt brutal : ils se mêleraient aux nouveaux titres.
+        nettoyer(liste)
+        val connues = requetes.toutesLesCategories(liste).associateBy { it.sorte to it.cle }
+        val voulues =
+            premiers.map {
+                val cle = cleGroupe(it.groupe)
+                connues[it.sorte to cle] ?: LigneCategorie(0, liste, it.sorte, cle, it.groupe, cle, ordre = -1)
+            }
+        val numeros = requetes.ajouterCategories(voulues.filter { it.id == 0L }).iterator()
+        return voulues.map {
+            if (it.id != 0L) it else LigneCategorie(numeros.next(), liste, it.sorte, it.cle, it.nom, it.verrou, -1)
+        }
     }
 
-    private suspend fun ecrireGroupe(
-        liste: Long,
-        ordre: Int,
-        titres: List<TitreImporte>,
-        chiffre: Chiffre,
-    ): CategorieEcrite {
-        val categorie = categorieM3u(liste, titres.first())
-        purger(categorie.id, categorie.generation)
-        val cible = categorie.generation + 1
-        var montres = 0
-        val lignes = lignesM3u(categorie, cible, titres, chiffre).onEach { if (it.serie.isEmpty()) montres++ }
-        for (lot in lignes.chunked(LOT_TITRES)) {
-            currentCoroutineContext().ensureActive()
-            requetes.ajouterTitres(lot)
+    /**
+     * Le compte n'est plus le même : ses numéros désignent d'autres titres. Plus rien ne se voit aussitôt.
+     * Les verrous posés restent, et vaudront pour les catégories du nouveau compte.
+     */
+    internal suspend fun oublier(liste: Long) {
+        withContext(Dispatchers.IO + NonCancellable) {
+            requetes.retirerTout(liste)
+            siPossible { oublierDisparues(liste) }
+            signaler()
         }
-        return CategorieEcrite(categorie.id, ordre, cible, montres)
-    }
-
-    /** Nouvelle, elle reste cachée jusqu'à la bascule. */
-    private suspend fun categorieM3u(
-        liste: Long,
-        titre: TitreImporte,
-    ): LigneCategorie {
-        val cle = cleGroupe(titre.groupe)
-        val connues = requetes.toutesLesCategories(liste)
-        connues.firstOrNull { it.sorte == titre.sorte && it.cle == cle }?.let { return it }
-        val neuve = LigneCategorie(0, liste, titre.sorte, cle, titre.groupe, cle, ordre = -1)
-        return checkNotNull(requetes.categorie(requetes.ajouterCategorie(neuve))) { "catégorie retirée" }
     }
 
     /** La liste va être supprimée : effacer ses titres d'un coup bloquerait la base. */
@@ -274,12 +306,7 @@ private fun TitreImporte.enLigne(
     nom = episode?.titre?.ifEmpty { null } ?: nom,
     conteneur = conteneur,
     adulte = adulte,
-    verrous =
-        if (categories.isEmpty()) {
-            "|${categorie.verrou}|"
-        } else {
-            categories.joinToString("|", "|", "|") { verrouDe(sorte, it) }
-        },
+    verrous = verrousDe(categories.map { verrouDe(sorte, it) }.ifEmpty { listOf(categorie.verrou) }),
     annee = annee,
     note = note,
     serie = serie,
@@ -292,11 +319,11 @@ private fun TitreImporte.enLigne(
 /** Avant le premier épisode de chaque série vient la ligne qui la montre, avec la même affiche. */
 private fun lignesM3u(
     categorie: LigneCategorie,
-    generation: Int,
     titres: List<TitreImporte>,
     chiffre: Chiffre,
 ): Sequence<LigneTitre> =
     sequence {
+        val generation = categorie.generation + 1
         val series = mutableSetOf<String>()
         var ordre = 0
         for (titre in titres) {

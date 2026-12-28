@@ -18,6 +18,7 @@ class CompteXtream(
     acces: Acces.Xtream,
 ) {
     private val serveur = serveurDe(acces.serveur)
+    private val utilisateur = acces.utilisateur
     private val identifiants =
         "username=${URLEncoder.encode(acces.utilisateur, "UTF-8")}" +
             "&password=${URLEncoder.encode(acces.motDePasse, "UTF-8")}"
@@ -30,6 +31,10 @@ class CompteXtream(
     val categoriesFilms get() = "$compte&action=get_vod_categories"
     val categoriesSeries get() = "$compte&action=get_series_categories"
     val guide get() = "$serveur/xmltv.php?$identifiants"
+
+    /** Vrai si seul le mot de passe peut différer : les mêmes numéros désignent alors les mêmes titres. */
+    fun memeCompte(autre: CompteXtream): Boolean =
+        serveur.equals(autre.serveur, ignoreCase = true) && utilisateur == autre.utilisateur
 
     /** Titres d'une seule catégorie, ou nul si son identifiant n'a pas sa place dans une adresse. */
     fun titres(

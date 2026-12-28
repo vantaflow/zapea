@@ -207,6 +207,8 @@ class Donnees(
         acces: Acces,
     ) {
         withContext(Dispatchers.IO) {
+            // Avant le changement : une coupure entre les deux ne coûte qu'un rechargement.
+            if (!memeCatalogue(requetes.liste(liste)?.type, acces(liste), acces)) films.oublier(liste)
             // Choisir un fichier ne redonne aucun identifiant : la clé des autres listes doit survivre.
             val chiffre = coffre.ecrire(ressaisie = acces !is Acces.Fichier)
             requetes.changerAcces(liste, acces.type, chiffre.chiffrer(ACCES, acces.enTexte()))
@@ -499,6 +501,9 @@ class Donnees(
 
     suspend fun nombreVerrous(): Int = requetes.nombreVerrous()
 
+    /** Vrai s'il faut le code parental pour ajouter ou supprimer une liste, ou en changer le contenu. */
+    suspend fun accordRequis(): Boolean = requetes.accordRequis()
+
     suspend fun nombreVerrousSansChaine(): Int = requetes.listes().sumOf { sansChaine(it).size }
 
     private suspend fun sansChaine(liste: LigneListe): List<LigneMarque> =
@@ -610,6 +615,20 @@ class Donnees(
         while (requetes.purger(liste, garder, LOT_PURGE) == LOT_PURGE) Unit
     }
 }
+
+/**
+ * Faux si les titres gardés ne valent plus rien : autre serveur, autre utilisateur, ou ancien compte illisible.
+ * Les films d'une liste M3U sont remplacés par son import, qui a besoin des anciens pour en suivre les verrous.
+ */
+private fun memeCatalogue(
+    type: TypeListe?,
+    avant: Acces?,
+    apres: Acces,
+): Boolean =
+    when {
+        avant is Acces.Xtream && apres is Acces.Xtream -> CompteXtream(avant).memeCompte(CompteXtream(apres))
+        else -> type != TypeListe.XTREAM && apres !is Acces.Xtream
+    }
 
 private fun LigneListe.enListe(aRessaisir: Boolean) =
     Liste(

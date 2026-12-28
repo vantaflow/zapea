@@ -3,6 +3,12 @@ package app.zapea.coeur.listes
 import java.io.InputStream
 
 private const val CONTENEUR_COURANT = "mp4"
+
+/** Au-delà, l'entrée est fabriquée. La raccourcir ferait perdre un verrou : elle est ignorée. */
+private const val CATEGORIES_MAX = 100
+
+/** Plafond de tous les textes gardés à la fois : une seule adresse peut compter des milliers de caractères. */
+internal const val CARACTERES_MAX = 16_000_000L
 private val CONTENEUR = Regex("[a-z0-9]{1,5}")
 private val ANNEE = Regex("[12]\\d{3}")
 private val NOTE = Regex("\\d{1,2}(?:[.,]\\d{1,6})?")
@@ -29,6 +35,13 @@ class TitreImporte(
     val adresse: String? = null,
     val episode: NomEpisode? = null,
 ) {
+    /** Caractères à garder. */
+    internal val taille: Int
+        get() {
+            val textes = listOf(cle, nom, groupe, affiche, repere, adresse) + categories
+            return textes.sumOf { it?.length ?: 0 }
+        }
+
     override fun toString(): String = "TitreImporte($cle)"
 }
 
@@ -43,8 +56,9 @@ class LecteurTitres(
     private val categorie: String,
 ) {
     private var lus = 0
+    private var caracteres = 0L
 
-    /** Entrées abîmées ou sans identifiant. */
+    /** Entrées abîmées, sans identifiant, ou rangées dans trop de catégories. */
     var ignores = 0
         private set
 
@@ -60,15 +74,18 @@ class LecteurTitres(
                 if (premier && objet != null) verifierCompte(objet)
                 premier = false
                 val categories = objet?.let(::categoriesDe).orEmpty()
-                if (categories.isNotEmpty() && categorie !in categories) {
+                val demesuree = categories.size > CATEGORIES_MAX
+                if (!demesuree && categories.isNotEmpty() && categorie !in categories) {
                     etrangers++
                     continue
                 }
-                val titre = objet?.let { titre(it, categories) }
+                val titre = objet?.takeIf { !demesuree }?.let { titre(it, categories) }
                 if (titre == null) {
                     ignores++
                 } else {
                     lus++
+                    caracteres += titre.taille
+                    if (caracteres > CARACTERES_MAX) throw EchecLecture(CauseEchec.TROP_GROS)
                     yield(titre)
                 }
             }

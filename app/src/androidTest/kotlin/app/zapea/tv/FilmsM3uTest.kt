@@ -1,10 +1,12 @@
 package app.zapea.tv
 
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.essai.FluxFabrique
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.listes.Sorte
+import app.zapea.coeur.listes.TitreImporte
 import app.zapea.coeur.secrets.Acces
 import app.zapea.tv.donnees.LigneCategorie
 import app.zapea.tv.donnees.Parental
@@ -145,5 +147,85 @@ class FilmsM3uTest : EssaiListes() {
             assertEquals(0, donnees.nombreVerrousSansChaine())
             importateur.importer(liste)
             assertEquals(listOf("", ""), noms(categories(liste, Sorte.FILM)[1]))
+        }
+
+    @Test
+    fun unFilmVerrouilleLEstDansTousSesGroupes() =
+        runBlocking {
+            val doubles =
+                entree("Nuit", "Film A", "movie/moi/code/1.mkv") + entree("Drames", "Film A", "movie/moi/code/9.mkv") +
+                    entree("Drames", "Film B", "movie/moi/code/2.mkv") +
+                    entree("Nuit", "Ma Série S01E01", "series/moi/code/3.mkv") +
+                    entree("Séries", "Ma Série S01E02", "series/moi/code/4.mkv")
+            val liste = liste(chaine + doubles)
+            importateur.importer(liste)
+            val (nuit, drames) = categories(liste, Sorte.FILM)
+            donnees.verrouillerCategorie(nuit.id)
+            assertEquals(listOf("", "Film B"), noms(drames))
+            assertEquals(listOf(listOf(""), listOf("")), categories(liste, Sorte.SERIE).map { noms(it) })
+        }
+
+    @Test
+    fun unGroupeRenommeGardeSesFilmsVerrouilles() =
+        runBlocking {
+            val nuit =
+                entree("Nuit", "Film A", "movie/moi/code/1.mkv") + entree("Nuit", "Film B", "movie/moi/code/2.mkv")
+            val liste = liste(chaine + nuit + entree("Drames", "Film C", "movie/moi/code/3.mkv"))
+            importateur.importer(liste)
+            val accord = Parental(donnees).choisir("1234", null)!!
+            donnees.verrouillerCategorie(categories(liste, Sorte.FILM).first().id)
+
+            // Autre groupe, autre mot de passe, et un film renommé que seule son adresse reconnaît encore.
+            val soir =
+                entree("Soir", "Film A", "movie/moi/neuf/1.mkv") + entree("Soir", "Film B VF", "movie/moi/neuf/2.mkv") +
+                    entree("Soir", "Film D", "movie/moi/neuf/4.mkv") +
+                    entree("Drames", "Film C", "movie/moi/neuf/3.mkv")
+            reponses["/liste"] = { texte(chaine + soir) }
+            // La seconde fois, il n'y a plus que le report de la première pour s'en souvenir.
+            repeat(2) {
+                importateur.importer(liste)
+                val (apres, drames) = categories(liste, Sorte.FILM)
+                assertEquals(listOf("Soir", "Drames"), listOf(apres.nom, drames.nom))
+                assertEquals(listOf("", "", "Film D"), noms(apres))
+                assertEquals(listOf("Film C"), noms(drames))
+            }
+
+            // L'ancien verrou sert toujours ; le retirer libère tout.
+            assertEquals(0, donnees.nombreVerrousSansChaine())
+            donnees.retirerVerrou(donnees.verrous(accord).single(), accord)
+            assertEquals(listOf("Film A", "Film B VF", "Film D"), noms(categories(liste, Sorte.FILM).first()))
+        }
+
+    @Test
+    fun unNomDeGroupeAvecUneBarreNeSeConfondPas() =
+        runBlocking {
+            val groupes = listOf("FR", "FR| Action", "|FR| Drames", "").withIndex()
+            val films = groupes.joinToString("") { (n, nom) -> entree(nom, "Film $n", "movie/moi/code/$n.mkv") }
+            val liste = liste(chaine + films)
+            importateur.importer(liste)
+            val categories = categories(liste, Sorte.FILM)
+            val accord = Parental(donnees).choisir("1234", null)!!
+            for ((rang, categorie) in categories.withIndex()) {
+                donnees.verrouillerCategorie(categorie.id)
+                val vus = categories.flatMap { noms(it) }
+                assertEquals(List(4) { if (it == rang) "" else "Film $it" }, vus)
+                donnees.deverrouillerCategorie(categorie.id, accord)
+            }
+        }
+
+    /** Garde-fou large : chaque groupe relisait autrefois tous les autres. */
+    @Test
+    fun desMilliersDeGroupesNeBloquentPasLesImports() =
+        runBlocking {
+            val liste = liste(chaine)
+            importateur.importer(liste)
+            val films = List(10_050) { TitreImporte("m:|Film $it", "Film $it", groupe = "Groupe $it") }
+            val debut = SystemClock.elapsedRealtime()
+            repeat(2) { assertEquals(57, donnees.films.remplacerM3u(liste, films, 7)) }
+            val duree = SystemClock.elapsedRealtime() - debut
+            println("ZAPEA deux fois 10 000 groupes de films : $duree ms")
+            assertEquals(57, donnees.films.surplus(liste))
+            assertEquals(10_000, categories(liste, Sorte.FILM).size)
+            assertTrue("$duree ms", duree < 120_000)
         }
 }

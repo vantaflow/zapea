@@ -161,8 +161,8 @@ class Importateur(
         val surplus = lue.infos.films - lue.films.size
         val echec =
             try {
-                donnees.films.remplacerM3u(liste, lue.films, surplus)
-                if (lue.infos.films > 0) noter("Films : ${lue.films.size} gardés, $surplus en trop", null)
+                val enTrop = donnees.films.remplacerM3u(liste, lue.films, surplus)
+                if (lue.infos.films > 0) noter("Films : ${lue.infos.films - enTrop} gardés, $enTrop en trop", null)
                 null
             } catch (e: SQLException) {
                 e

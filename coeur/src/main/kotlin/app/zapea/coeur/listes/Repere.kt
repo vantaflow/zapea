@@ -39,13 +39,18 @@ fun compteDe(adresse: String): Pair<String, String>? {
     return if (utilisateur.isEmpty() || code.isEmpty()) null else utilisateur to code
 }
 
+/** Dossiers qui précèdent l'identifiant et le code. Ceux des chaînes ne changent plus : leurs repères sont gardés. */
+private val DOSSIERS = setOf("live")
+private val DOSSIERS_FILMS = setOf("movie", "series")
+
 /**
- * Adresse sans ce qui change ou identifie, pour reconnaître une chaîne d'un import à l'autre.
+ * Adresse sans ce qui change ou identifie, pour reconnaître une chaîne, ou un [film], d'un import à l'autre.
  * Dans le doute, un morceau est gardé : confondre deux chaînes serait pire que d'en perdre une.
  */
 fun repere(
     adresse: String,
     compte: Pair<String, String>? = null,
+    film: Boolean = false,
 ): String? {
     val utile = adresse.substringBefore('|').substringBefore('#').trim()
     val suite = utile.substringAfter("://", "")
@@ -53,7 +58,8 @@ fun repere(
     val hote = suite.substring(0, coupe).substringAfterLast('@').lowercase()
     val serveur = hote.removeSuffix(":80").removeSuffix(":443")
     val reste = suite.substring(coupe)
-    val chemin = sansCompte(reste.substringBefore('?').split('/').filter { it.isNotEmpty() }, compte)
+    val morceaux = reste.substringBefore('?').split('/').filter { it.isNotEmpty() }
+    val chemin = sansCompte(morceaux, compte, if (film) DOSSIERS_FILMS else DOSSIERS)
     val parametres =
         reste
             .substringAfter('?', "")
@@ -87,12 +93,13 @@ fun nettoyerNom(
 private fun sansCompte(
     morceaux: List<String>,
     compte: Pair<String, String>?,
+    dossiers: Set<String>,
 ): List<String> {
     val clairs = morceaux.map(::decoderUrl)
     val paires = clairs.zipWithNext()
     var debut = paires.indexOfFirst { it == compte }.takeIf { it >= 0 }
     if (debut == null && morceaux.size >= 4 && morceaux.last().matches(CHAINE_NUMEROTEE)) {
-        debut = (morceaux.size - 3).takeIf { morceaux[it - 1].equals("live", ignoreCase = true) }
+        debut = (morceaux.size - 3).takeIf { morceaux[it - 1].lowercase() in dossiers }
     }
     if (debut == null) return morceaux
     val gardes = morceaux.filterIndexed { i, _ -> i != debut && i != debut + 1 }

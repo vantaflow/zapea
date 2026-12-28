@@ -11,8 +11,8 @@ import app.zapea.tv.R
 import app.zapea.tv.donnees.Accord
 
 /**
- * Tant qu'un verrou existe, ajouter une liste ou en changer le contenu demande le code : les mêmes chaînes
- * arriveraient ailleurs sans aucun verrou.
+ * Dès qu'un code ou un verrou existe, ajouter une liste ou en changer le contenu demande le code : les mêmes chaînes
+ * et les mêmes films arriveraient ailleurs sans protection.
  */
 @Composable
 internal fun AvecCode(
@@ -22,11 +22,11 @@ internal fun AvecCode(
     retour: () -> Unit,
     contenu: @Composable () -> Unit,
 ) {
-    var verrous by remember { mutableStateOf<Boolean?>(null) }
-    Effet(Unit) { verrous = services.donnees.nombreVerrous() > 0 }
-    if (permis || verrous == false) {
+    var requis by remember { mutableStateOf<Boolean?>(null) }
+    Effet(Unit) { requis = services.donnees.accordRequis() }
+    if (permis || requis == false) {
         contenu()
-    } else if (verrous == true) {
+    } else if (requis == true) {
         val selection = rememberSelection("code-1")
         Page(stringResource(R.string.ajouter_liste), selection) {
             DemanderCode(services.parental, retour, permettre)

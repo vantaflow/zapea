@@ -191,9 +191,15 @@ class LigneDetails(
 /** Une version plus récente, revenue en arrière, a pu laisser d'autres genres : ils sont gardés, jamais lus. */
 internal const val CONNUS = "('FAVORI', 'MASQUE', 'VERROU', 'REMPLI', 'ZOOM')"
 
-/** Décide si le code parental est exigé : une seule écriture de cette règle. */
-internal const val NOMBRE_VERROUS =
+private const val NOMBRE_VERROUS =
     "SELECT COUNT(*) FROM marque m JOIN liste l ON l.id = m.liste WHERE m.genre = 'VERROU' AND l.generation > 0"
+
+/**
+ * Seul endroit qui dit si toucher aux listes demande le code parental : un code ou un verrou existe. Le code suffit :
+ * il protège à lui seul les films marqués adultes, qu'une copie de la liste ferait revenir sans cette marque.
+ */
+internal const val ACCORD_REQUIS =
+    "SELECT EXISTS (SELECT 1 FROM reglage WHERE cle = '$CODE_PARENTAL') OR ($NOMBRE_VERROUS) > 0"
 
 private const val MEME_CHAINE = "m.liste = c.liste AND m.cle = c.cle AND m.empreinte = c.empreinte"
 internal const val COLONNES =
@@ -368,6 +374,9 @@ interface Requetes {
     @Query(NOMBRE_VERROUS)
     suspend fun nombreVerrous(): Int
 
+    @Query(ACCORD_REQUIS)
+    suspend fun accordRequis(): Boolean
+
     @Query("SELECT COUNT(*) FROM marque WHERE genre = 'VERROU' AND liste = :liste")
     suspend fun verrousDe(liste: Long): Int
 
@@ -456,14 +465,19 @@ interface Requetes {
         generation: Int,
     ): List<NomVerrouille>
 
-    /** Verrous qui ne protègent plus rien. Celui d'une catégorie attend que les catégories soient connues. */
+    /**
+     * Verrous qui ne protègent plus rien. Celui d'une catégorie attend que les catégories soient connues ; celui
+     * d'un groupe renommé protège encore les films qui en viennent.
+     */
     @Query(
         "SELECT * FROM marque WHERE liste = :liste AND genre = 'VERROU' AND cle NOT IN (SELECT cle $D_UN_IMPORT) " +
             "AND (empreinte = '' OR empreinte NOT IN (SELECT empreinte $D_UN_IMPORT)) " +
             "AND cle NOT IN (SELECT 'g:' || groupe $D_UN_IMPORT) " +
             "AND cle NOT IN (SELECT verrou FROM categorie WHERE liste = :liste) " +
             "AND (substr(cle, 1, 3) NOT IN ('cf:', 'cs:') OR EXISTS (SELECT 1 FROM categorie k " +
-            "WHERE k.liste = :liste AND substr(k.verrou, 1, 3) = substr(marque.cle, 1, 3)))",
+            "WHERE k.liste = :liste AND substr(k.verrou, 1, 3) = substr(marque.cle, 1, 3))) " +
+            "AND (substr(cle, 1, 2) != 'g:' OR NOT EXISTS (SELECT 1 FROM titre t " +
+            "WHERE t.liste = :liste AND instr(t.verrous, char(31) || marque.cle || char(31)) > 0))",
     )
     suspend fun verrousSansChaine(
         liste: Long,

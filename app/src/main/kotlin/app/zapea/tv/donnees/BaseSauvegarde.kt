@@ -51,11 +51,8 @@ interface RequetesSauvegarde {
     @Query("UPDATE liste SET chaines = (SELECT COUNT(*) FROM chaine WHERE liste = :liste) WHERE id = :liste")
     suspend fun compterChaines(liste: Long)
 
-    @Query(NOMBRE_VERROUS)
-    suspend fun nombreVerrous(): Int
-
-    @Query("SELECT COUNT(*) FROM reglage WHERE cle = :cle")
-    suspend fun reglages(cle: String): Int
+    @Query(ACCORD_REQUIS)
+    suspend fun accordRequis(): Boolean
 
     @Query("SELECT COUNT(*) FROM liste WHERE id IN (:listes) AND generation = 0")
     suspend fun preparees(listes: List<Long>): Int
@@ -91,8 +88,7 @@ interface RequetesSauvegarde {
         voulu: Remplacement,
         empreintes: LigneCoffre,
     ): Boolean {
-        val protegee = nombreVerrous() > 0 || reglages(CODE_PARENTAL) > 0
-        if (protegee && (!voulu.permis || voulu.nouveauCode)) return false
+        if (accordRequis() && (!voulu.permis || voulu.nouveauCode)) return false
         check(preparees(voulu.listes) == voulu.listes.size) { "liste préparée disparue" }
         retirerAutres(voulu.listes)
         montrer(voulu.listes)

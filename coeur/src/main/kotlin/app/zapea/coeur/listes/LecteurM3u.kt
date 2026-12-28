@@ -9,9 +9,8 @@ private const val ADRESSE_MAX = 8 * 1024
 private const val GUIDES_MAX = 10
 private const val JOURS_MAX = 365
 
-/** Films gardés au plus : en nombre, puis en caractères, car une adresse peut en compter des milliers. */
+/** Films gardés au plus. */
 private const val FILMS_MAX = 50_000
-private const val CARACTERES_MAX = 16_000_000L
 
 private val LISIBLE = Regex("(?:https?|rtsp|rtp|udp|rtmps?|mms)://\\S.*", RegexOption.IGNORE_CASE)
 private val WEB = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
@@ -178,7 +177,7 @@ class LecteurM3u(
             affiche = logoDe(attributs),
             groupe = groupeDe(attributs, groupe),
             sorte = sorte,
-            repere = repere(adresse, compte),
+            repere = repere(adresse, compte, film = true),
             adresse = adresse,
             episode = if (sorte == Sorte.SERIE) lireNomEpisode(nom) else null,
         )
@@ -187,10 +186,8 @@ class LecteurM3u(
     /** Un film inutilisable ou de trop n'est pas gardé : la différence avec [infos] le dit. */
     private fun garder(film: TitreImporte?) {
         if (film == null || gardes.size >= FILMS_MAX) return
-        val textes = listOf(film.cle, film.nom, film.groupe, film.affiche, film.repere, film.adresse)
-        val taille = textes.sumOf { it?.length ?: 0 }
-        if (caracteres + taille > CARACTERES_MAX) return
-        caracteres += taille
+        if (caracteres + film.taille > CARACTERES_MAX) return
+        caracteres += film.taille
         gardes += film
     }
 

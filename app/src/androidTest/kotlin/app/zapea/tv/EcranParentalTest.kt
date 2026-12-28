@@ -239,4 +239,27 @@ class EcranParentalTest : EssaiTele() {
         regle.attendre("code-1")
         regle.onNodeWithTag("type-M3U").assertDoesNotExist()
     }
+
+    /** Les films marqués adultes n'ont que le code pour les protéger : aucun verrou n'est posé. */
+    @Test
+    fun leCodeSeulProtegeDejaLesListes() {
+        val liste = ajouter("Une", "A/Info/1")
+        val autre = ajouter("Autre", "Z/Info/1")
+        assertFalse(runBlocking { donnees.accordRequis() })
+        assertTrue(runBlocking { misesAJour.supprimer(autre) })
+        val accord = runBlocking { services.parental.choisir("0042", null)!! }
+        assertEquals(0, runBlocking { donnees.nombreVerrous() })
+        assertTrue(runBlocking { donnees.accordRequis() })
+        assertFalse(runBlocking { misesAJour.supprimer(liste) })
+        assertFalse(runBlocking { misesAJour.ressaisir(liste, Acces.Fichier, { "#EXTM3U".byteInputStream() }) })
+
+        commencer()
+        regle.allerAuxListes()
+        regle.cliquer("ajouter")
+        regle.attendre("code-1").assertIsFocused()
+        regle.onNodeWithTag("type-M3U").assertDoesNotExist()
+        taper("0042")
+        regle.attendre("type-M3U")
+        assertTrue(runBlocking { misesAJour.supprimer(liste, accord) })
+    }
 }

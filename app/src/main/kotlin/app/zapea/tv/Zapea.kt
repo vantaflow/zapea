@@ -12,6 +12,7 @@ import app.zapea.tv.donnees.ouvrirBase
 import app.zapea.tv.ecrans.Services
 import app.zapea.tv.lecture.LecteurMedia3
 import app.zapea.tv.lecture.suivreReseau
+import app.zapea.tv.listes.Catalogues
 import app.zapea.tv.listes.Comptes
 import app.zapea.tv.listes.Delais
 import app.zapea.tv.listes.Guides
@@ -55,7 +56,15 @@ class Zapea : Application() {
                 libre = { filesDir.usableSpace },
             )
         val enLigne = suivreReseau(reseau)
-        val misesAJour = MisesAJour(donnees, importateur, portee, guides)
+        val catalogues =
+            Catalogues(
+                donnees = donnees,
+                telechargement = Telechargement(journal::noter),
+                noter = journal::noter,
+                enLigne = { reseau.activeNetwork != null },
+                portee = portee,
+            )
+        val misesAJour = MisesAJour(donnees, importateur, portee, guides, catalogues)
         Services(
             donnees = donnees,
             parental = Parental(donnees),

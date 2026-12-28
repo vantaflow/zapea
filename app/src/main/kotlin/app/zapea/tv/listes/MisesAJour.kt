@@ -31,6 +31,7 @@ class MisesAJour(
     private val importateur: Importateur,
     private val portee: CoroutineScope,
     private val guides: Guides? = null,
+    private val catalogues: Catalogues? = null,
     private val horloge: () -> Long = System::currentTimeMillis,
 ) {
     private val travaux = ConcurrentHashMap<Long, Job>()
@@ -73,6 +74,7 @@ class MisesAJour(
     /** Arrête aussi le rattrapage en cours, qui lancerait sinon la liste suivante. */
     suspend fun arreterTout() {
         arrets.incrementAndGet()
+        catalogues?.arreter()
         travaux.keys.toList().forEach { annuler(it) }
     }
 
@@ -85,12 +87,18 @@ class MisesAJour(
             annuler(liste)
             guides?.annulerListe(liste)
         }
-        donnees.activer(liste, active)
+        sansCatalogue(liste) { donnees.activer(liste, active) }
     }
+
+    /** Aucun film de la liste ne se charge pendant [action] : un ancien compte écrirait dans le nouveau. */
+    private suspend fun sansCatalogue(
+        liste: Long,
+        action: suspend () -> Unit,
+    ) = if (catalogues == null) action() else catalogues.sansChargement(liste, action)
 
     /**
      * Nouveaux identifiants, puis mise à jour tout de suite. Faux si l'appareil n'a pas pu les garder, ou sans
-     * [accord] tant qu'un verrou existe : les chaînes verrouillées d'une autre liste arriveraient ici sans verrou.
+     * [accord] s'il en faut un : ce qui est verrouillé dans une autre liste arriverait ici sans verrou.
      */
     suspend fun ressaisir(
         liste: Long,
@@ -98,12 +106,12 @@ class MisesAJour(
         fichier: (() -> InputStream)? = null,
         accord: Accord? = null,
     ): Boolean {
-        if (accord == null && donnees.nombreVerrous() > 0) return false
+        if (accord == null && donnees.accordRequis()) return false
         enRessaisie += liste
         try {
             annuler(liste)
             guides?.annulerListe(liste)
-            donnees.remplacerAcces(liste, acces)
+            sansCatalogue(liste) { donnees.remplacerAcces(liste, acces) }
             lancer(liste, fichier, nouvelAcces = true)
             return true
         } catch (_: CoffreIndisponible) {
@@ -115,15 +123,15 @@ class MisesAJour(
         }
     }
 
-    /** Faux sans [accord] tant qu'un verrou existe : supprimer puis rajouter une liste ne doit pas les effacer. */
+    /** Faux sans [accord] s'il en faut un : supprimer puis rajouter une liste ne doit pas les effacer. */
     suspend fun supprimer(
         liste: Long,
         accord: Accord? = null,
     ): Boolean {
-        if (accord == null && donnees.nombreVerrous() > 0) return false
+        if (accord == null && donnees.accordRequis()) return false
         annuler(liste)
         guides?.annulerListe(liste)
-        donnees.supprimer(liste)
+        sansCatalogue(liste) { donnees.supprimer(liste) }
         return true
     }
 

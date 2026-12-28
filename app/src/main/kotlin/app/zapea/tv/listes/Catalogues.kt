@@ -19,8 +19,11 @@ import app.zapea.tv.donnees.LigneCategorie
 import app.zapea.tv.donnees.Liste
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -47,10 +50,15 @@ class Catalogues(
 ) {
     private val films = donnees.films
     private val lus = MutableStateFlow(emptyMap<Long, Int>())
-    private val uneSeuleListe = Mutex()
 
     /** Beaucoup de comptes n'acceptent qu'une connexion : la précédente est rendue avant d'ouvrir la suivante. */
-    private val uneSeuleCategorie = Mutex()
+    private val uneSeule = Mutex()
+
+    /** Demandes en route ou en attente, avec leur liste. */
+    private val demandes = mutableMapOf<Job, Long>()
+
+    /** Listes en train de changer : rien ne s'y lit. */
+    private val fermees = mutableSetOf<Long>()
     private var travail: Job? = null
     private var ouverte = 0L
 
@@ -58,16 +66,19 @@ class Catalogues(
     val enCours: StateFlow<Map<Long, Int>> = lus
 
     /** Relit les listes de catégories échues des comptes actifs. Aucun titre n'est demandé. */
-    suspend fun rafraichir(forcer: Boolean = false) =
-        uneSeuleListe.withLock {
-            for (liste in donnees.listes().filter { it.estUnCompteOuvert() }) {
-                for (sorte in Sorte.entries) {
-                    val ligne = films.catalogue(liste.id, sorte)
-                    val historique = Historique(ligne?.importee, ligne?.tentative, ligne?.echec)
-                    if (forcer || estEchue(horloge(), historique, DELAI_CATALOGUE_MS)) lireCategories(liste.id, sorte)
+    suspend fun rafraichir(forcer: Boolean = false) {
+        for (liste in donnees.listes().filter { it.estUnCompteOuvert() }) {
+            for (sorte in Sorte.entries) {
+                // Une à la fois : une catégorie ouverte entre-temps passe avant la suite.
+                demander(liste.id) {
+                    val historique = historique(liste.id, sorte)
+                    if (forcer || estEchue(horloge(), historique, DELAI_CATALOGUE_MS)) {
+                        lireCategories(liste.id, sorte, historique)
+                    }
                 }
             }
         }
+    }
 
     /** Charge la catégorie si elle est échue. Une autre encore en route s'arrête d'abord. */
     @Synchronized
@@ -79,7 +90,68 @@ class Catalogues(
         travail?.takeIf { !forcer && ouverte == categorie && it.isActive }?.let { return it }
         travail?.cancel()
         ouverte = categorie
-        return portee.launch { uneSeuleCategorie.withLock { remplir(categorie, forcer) } }.also { travail = it }
+        val nouveau =
+            portee.launch {
+                films.categorie(categorie)?.let { ligne -> demander(ligne.liste) { remplir(ligne.id, forcer) } }
+            }
+        travail = nouveau
+        return nouveau
+    }
+
+    /** Arrête ce qui se lit pour cette liste, et l'empêche de reprendre avant la fin d'[action]. */
+    suspend fun sansChargement(
+        liste: Long,
+        action: suspend () -> Unit,
+    ) {
+        val enRoute = fermer(liste)
+        try {
+            enRoute.forEach { it.cancelAndJoin() }
+            action()
+        } finally {
+            rouvrir(liste)
+        }
+    }
+
+    @Synchronized
+    private fun fermer(liste: Long): List<Job> {
+        fermees += liste
+        return demandes.filterValues { it == liste }.keys.toList()
+    }
+
+    @Synchronized
+    private fun rouvrir(liste: Long) {
+        fermees -= liste
+    }
+
+    @Synchronized
+    private fun retenir(
+        demande: Job,
+        liste: Long,
+    ): Boolean {
+        if (liste in fermees) return false
+        demandes[demande] = liste
+        return true
+    }
+
+    @Synchronized
+    private fun rendre(demande: Job) {
+        demandes -= demande
+    }
+
+    /** Une seule connexion à la fois, et rien pour une liste en train de changer. */
+    private suspend fun demander(
+        liste: Long,
+        action: suspend () -> Unit,
+    ) {
+        coroutineScope {
+            val demande = launch(start = CoroutineStart.LAZY) { uneSeule.withLock { action() } }
+            if (retenir(demande, liste)) {
+                demande.invokeOnCompletion { rendre(demande) }
+                demande.start()
+            } else {
+                demande.cancel()
+            }
+        }
     }
 
     /** L'écran se ferme : aucune connexion ne reste ouverte. */
@@ -88,10 +160,24 @@ class Catalogues(
         travail?.cancel()
     }
 
+    private suspend fun historique(
+        liste: Long,
+        sorte: Sorte,
+    ): Historique {
+        val ligne = films.catalogue(liste, sorte)
+        return Historique(ligne?.importee, ligne?.tentative, ligne?.echec)
+    }
+
+    private suspend fun historique(categorie: Long): Historique {
+        val ligne = films.categorie(categorie)
+        return Historique(ligne?.importee, ligne?.tentative, ligne?.echec)
+    }
+
     private suspend fun lireCategories(
         liste: Long,
         sorte: Sorte,
-    ) = essayer({ quand, echec -> films.noterCatalogue(liste, sorte, quand, echec) }) {
+        avant: Historique,
+    ) = essayer(avant, { historique(liste, sorte) }, { films.noterCatalogue(liste, sorte, it.tentative, it.echec) }) {
         val compte = compte(liste)
         val adresse = if (sorte == Sorte.FILM) compte.categoriesFilms else compte.categoriesSeries
         val categories = telechargement.lire(adresse) { lireGroupes(it.flux) }
@@ -113,7 +199,11 @@ class Catalogues(
         if (!forcer && !estEchue(horloge(), historique, DELAI_CATALOGUE_MS)) return
         lus.update { it + (categorie to 0) }
         try {
-            essayer({ quand, echec -> films.noterCategorie(categorie, quand, echec) }) { lireTitres(ligne) }
+            essayer(
+                avant = historique,
+                relire = { historique(categorie) },
+                noterEssai = { films.noterCategorie(categorie, it.tentative, it.echec) },
+            ) { lireTitres(ligne) }
         } finally {
             lus.update { it - categorie }
         }
@@ -135,18 +225,24 @@ class Catalogues(
         return CompteXtream(acces)
     }
 
-    /** [action] rend ce qu'il faut écrire au journal : des nombres, jamais un nom ni une adresse. */
+    /**
+     * [action] rend ce qu'il faut écrire au journal : des nombres, jamais un nom ni une adresse. Annulée, elle ne
+     * compte pas : l'attente qui suivait l'essai précédent, un refus peut-être, reste celle d'[avant].
+     */
     private suspend fun essayer(
-        marquer: suspend (Long?, CauseEchec?) -> Unit,
+        avant: Historique,
+        relire: suspend () -> Historique,
+        noterEssai: suspend (Historique) -> Unit,
         action: suspend () -> String,
     ) {
         val debut = SystemClock.elapsedRealtime()
         try {
             // Noté d'avance : même un arrêt brutal fait attendre avant de recommencer.
-            marquer(horloge(), CauseEchec.COUPEE)
+            noterEssai(Historique(null, horloge(), CauseEchec.COUPEE))
             val echec =
                 try {
-                    noter("Catalogue : ${action()}, ${(SystemClock.elapsedRealtime() - debut) / 1_000} s", null)
+                    val fait = action()
+                    noter("Catalogue : $fait, ${(SystemClock.elapsedRealtime() - debut) / 1_000} s", null)
                     null
                 } catch (e: IOException) {
                     e
@@ -160,11 +256,11 @@ class Catalogues(
             if (echec != null) {
                 val raison = causeDe(echec, enLigne)
                 noter("Catalogue : échec $raison", echec.takeIf { it !is EchecLecture })
-                marquer(horloge(), raison)
+                noterEssai(Historique(null, horloge(), raison))
             }
         } catch (e: CancellationException) {
-            // Partir voir ailleurs n'est pas une panne : la prochaine ouverture n'attendra pas.
-            withContext(NonCancellable) { marquer(null, null) }
+            // Annulée juste après avoir réussi, elle garde sa réussite.
+            withContext(NonCancellable) { if (relire().importee == avant.importee) noterEssai(avant) }
             throw e
         }
     }

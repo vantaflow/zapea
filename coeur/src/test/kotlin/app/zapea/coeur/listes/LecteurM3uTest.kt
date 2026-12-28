@@ -164,7 +164,7 @@ class LecteurM3uTest {
     @Test
     fun `des adresses demesurees ne remplissent pas la memoire`() {
         val longue = "x".repeat(8_000)
-        val films = (1..3_000).asSequence().map { "#EXTINF:-1,Film $it\n$S/movie/moi/$longue/$it.mkv\n" }
+        val films = (1..3_000).asSequence().map { "#EXTINF:-1,Film $it\n$S/movie/moi/code/$longue$it.mkv\n" }
         val lecteur = LecteurM3u(ouvrirFlux(FluxFabrique(sequenceOf(chaine) + films)), garderFilms = true)
         lecteur.chaines().count()
         val gardes = lecteur.filmsGardes
