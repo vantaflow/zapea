@@ -312,7 +312,8 @@ class GuideImportTest : EssaiListes() {
             assertEquals(2, titres(chaine(deux)).size)
             // Absente pendant un chargement, puis de retour.
             donnees.activer(deux, false)
-            maintenant = System.currentTimeMillis() + 25 * HEURE
+            // Depuis le début de l'heure, comme le guide : l'heure réelle ferait échouer l'essai à la 59e minute.
+            maintenant = depart + 25 * HEURE + 60_000
             guides.rattraper()
             assertTrue(titres(chaine(deux)).isEmpty())
             donnees.activer(deux, true)

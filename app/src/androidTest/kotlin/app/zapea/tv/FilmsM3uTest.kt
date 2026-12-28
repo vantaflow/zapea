@@ -135,10 +135,12 @@ class FilmsM3uTest : EssaiListes() {
             val accord = Parental(donnees).choisir("1234", null)!!
             assertTrue(donnees.verrouillerCategorie(info.id))
             assertEquals(listOf(""), noms(info))
-            assertEquals(listOf("Film A", "Film B"), noms(drames))
+            // Le même film, rangé aussi dans un groupe libre, reste verrouillé.
+            assertEquals(listOf("", "Film B"), noms(drames))
             assertEquals(listOf(""), donnees.chaines(liste, 0, 9).map { it.nom })
             donnees.deverrouillerCategorie(info.id, accord)
             assertEquals(listOf("Film A"), noms(info))
+            assertEquals(listOf("Film A", "Film B"), noms(drames))
             assertEquals(listOf("Une"), donnees.chaines(liste, 0, 9).map { it.nom })
 
             // Un groupe qui n'a que des films garde un verrou utile.
