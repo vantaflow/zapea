@@ -2,9 +2,20 @@
 
 Lecteur de télévision pour Android TV et box Android : gratuit, sans publicité, sans compte et sans suivi.
 
-**Aucune chaîne n'est fournie.** L'application lira seulement les listes que vous avez le droit d'utiliser.
+**Aucune chaîne n'est fournie.** L'application lit seulement les listes que vous ajoutez et que vous avez le droit d'utiliser.
 
-État : squelette, avec un écran d'essai. Pas encore utilisable pour regarder la télévision.
+État : première version en cours de vérification. Essayée sur émulateurs Android 7.1 et Android TV 14, pas encore sur une vraie box.
+
+## Ce qu'elle fait
+
+- Listes M3U (adresse ou fichier) et comptes Xtream, sans limite de nombre, saisis sur la télé ou depuis un téléphone.
+- Lecture, zapping, numéros, reprise après une panne avec sa cause, langues, sous-titres et format d'image.
+- Guide des programmes, recherche, et relecture des programmes passés si le fournisseur la propose.
+- Favoris, chaînes masquées et code parental.
+- Sauvegarde chiffrée, à restaurer sur une autre box.
+- Tout se fait à la télécommande ou à la souris, en français ou en anglais.
+
+Identifiants et adresses sont chiffrés sur l'appareil. L'application ne contacte que les adresses de vos listes.
 
 ## Construire
 
@@ -16,7 +27,7 @@ python3 -m unittest discover -s outils/tests
 ```
 
 - `coeur` : logique en Kotlin pur, sans Android.
-- `app` : écrans et accès à Android.
+- `app` : écrans, lecture, base de données et accès à Android.
 - `outils` : contrôles de l'APK, des versions et de la signature.
 
 La clé de signature n'est jamais dans ce dépôt.

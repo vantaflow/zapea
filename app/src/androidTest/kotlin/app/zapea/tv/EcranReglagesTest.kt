@@ -56,6 +56,11 @@ class EcranReglagesTest : EssaiTele() {
         regle.onNodeWithText("Langue").assertIsDisplayed()
         appuyer(KeyEvent.KEYCODE_BACK)
         lue("parental", "Contrôle parental")
+
+        // L'émulateur est en anglais : le français ne peut revenir que s'il a été gardé.
+        rouvrirEcrans()
+        lue("ouvrir-reglages", "Réglages")
+        regle.allerAuxReglages()
         regle.cliquer("langue")
         regle.cliquer("langue-anglais")
         appuyer(KeyEvent.KEYCODE_BACK)

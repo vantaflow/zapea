@@ -1,9 +1,12 @@
 import json
+import re
 import unittest
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[2]
 SCHEMAS = RACINE / 'app/schemas/app.zapea.tv.donnees.Base'
+# Écrans, sélection, place dans la liste, bouton de sortie. Un ajout se relit avant d'être inscrit ici.
+ATTENDUS = {'EcranEssai.kt': 2, 'Navigation.kt': 2, 'EcranTele.kt': 3, 'Composants.kt': 1}
 INTERDITS = ('fallbackToDestructiveMigration', 'android.util.Log', 'println(', 'printStackTrace')
 
 
@@ -13,6 +16,15 @@ class Donnees(unittest.TestCase):
             for f in (RACINE / dossier).rglob('*.kt'):
                 texte = f.read_text(encoding='utf-8')
                 self.assertEqual([i for i in INTERDITS if i in texte], [], f)
+
+    def test_android_ne_garde_que_huit_valeurs_sans_secret(self):
+        """Ce qui est « saveable » sort de l'application : jamais un mot de passe, un code ou une adresse."""
+        gardes = {}
+        for f in (RACINE / 'app/src/main').rglob('*.kt'):
+            texte = f.read_text(encoding='utf-8')
+            if re.search(r'rememberSaveable|onSaveInstanceState|SavedStateHandle', texte):
+                gardes[f.name] = len(re.findall(r'\brememberSaveable\b *[({]', texte))
+        self.assertEqual(gardes, ATTENDUS)
 
     def test_deux_endroits_seulement_ouvrent_une_connexion_et_controlent_les_redirections(self):
         trouves = [f.name for f in (RACINE / 'app/src/main').rglob('*.kt') if 'openConnection' in f.read_text(encoding='utf-8')]
