@@ -62,6 +62,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
 /** Temps laissé aux lectures de la base commencées par un écran qui vient de se fermer. */
 private const val REQUETES_MS = 200L
 private const val PRET_MS = 5_000L
+
+/** JUnit donne ce fil à un essai limité dans le temps : lui aussi a le droit de rouvrir les écrans. */
+private const val FIL_LIMITE = "Time-limited test"
 private const val PLACE_LIBRE = 1_000_000_000L
 
 /** L'application entière, sur une base neuve et un faux fournisseur, avec un clavier et un sélecteur factices. */
@@ -108,7 +111,7 @@ abstract class EssaiEcrans : EssaiListes() {
         garde =
             Snapshot.registerGlobalWriteObserver {
                 val fil = Thread.currentThread()
-                if (fil !in permis) horsFil += Throwable("sur le fil ${fil.name}")
+                if (fil !in permis && fil.name != FIL_LIMITE) horsFil += Throwable("sur le fil ${fil.name}")
             }
         val logos = Logos(donnees)
         val telechargement = Telechargement(journal::noter, delais = Delais(5_000, 10_000))
