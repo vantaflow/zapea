@@ -38,6 +38,7 @@ import app.zapea.tv.saisie.EtatServeur
 import app.zapea.tv.saisie.ServeurTelephone
 import app.zapea.tv.saisie.Usage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.InetAddress
@@ -209,7 +210,9 @@ private fun Reception(
         var reussi = false
         try {
             val flux = envoi.flux
-            val bilan = services.importateur.ajouter(nom, envoi.acces, flux?.let { { it } }) { chaines = it }
+            // Appelé depuis le téléchargement : l'écran, lui, ne se touche que sur son propre fil.
+            val avancement: (Int) -> Unit = { n -> launch { chaines = n } }
+            val bilan = services.importateur.ajouter(nom, envoi.acces, flux?.let { { it } }, avancement)
             reussi = bilan is Bilan.Reussi
             if (bilan is Bilan.Echec) echec = bilan.raison
         } finally {

@@ -105,6 +105,9 @@ fun EcranSauvegarde(
     var etape by remember { mutableStateOf<EtapeSauvegarde>(EtapeSauvegarde.Accueil()) }
     var mot by remember { mutableStateOf("") }
     var chaines by remember { mutableIntStateOf(0) }
+
+    // Appelé depuis la lecture ou l'écriture du fichier : l'écran, lui, ne se touche que sur son propre fil.
+    val avancer: (Int) -> Unit = { n -> portee.launch { chaines = n } }
     var travail by remember { mutableStateOf<Job?>(null) }
     var prete by remember { mutableStateOf<Lecture.Prete?>(null) }
 
@@ -180,7 +183,8 @@ fun EcranSauvegarde(
                     lieu = nomFichier(contexte, adresse),
                     sortie = { ouvrirSortie(contexte, adresse) },
                     relire = { ouvrirFichier(contexte, adresse) },
-                ) { chaines = it }
+                    avancement = avancer,
+                )
             reussi = raison == null
             quitter(raison?.let(::texteRefus) ?: texteReussite(services, parTelephone = false))
         } finally {
@@ -238,8 +242,7 @@ fun EcranSauvegarde(
                 etape = EtapeSauvegarde.EnCours
                 travail =
                     portee.launch {
-                        val lecture =
-                            sauvegardes.preparer(mot, { ouvrirFichier(contexte, demande.source) }) { chaines = it }
+                        val lecture = sauvegardes.preparer(mot, { ouvrirFichier(contexte, demande.source) }, avancer)
                         recevoir(lecture) { EtapeSauvegarde.MotDePasse(demande.sens, false, demande.source, it) }
                     }
             }
@@ -290,7 +293,7 @@ fun EcranSauvegarde(
                     sens = ici.sens,
                     mot = mot,
                     chaines = chaines,
-                    avancer = { chaines = it },
+                    avancer = avancer,
                     retour = { quitter(null) },
                     sauvee = quitter,
                     lue = { lecture ->
