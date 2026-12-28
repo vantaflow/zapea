@@ -27,15 +27,19 @@ private const val PARTIEL = 206
 private const val SAUT_MAX = 8_000_000L
 
 /**
- * Une par chaîne ouverte. La première adresse donne l'origine : une chaîne d'internet ne peut ensuite
- * envoyer la box vers la maison, ni par une redirection, ni par un morceau de vidéo.
+ * Une par vidéo ouverte. La première adresse donne l'origine : une chaîne d'internet ne peut ensuite
+ * envoyer la box vers la maison, ni par une redirection, ni par un morceau de vidéo. Pour un film, l'origine est
+ * [origineListe] : venue d'internet, une liste ne peut pas non plus viser la maison directement (D-29).
+ * [fichier] : film ou programme passé, où l'on voudra avancer.
  */
 @OptIn(UnstableApi::class)
 internal class SourcesVideo(
     adresse: String,
     private val resoudre: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
+    private val fichier: Boolean = false,
+    origineListe: String? = null,
 ) : DataSource.Factory {
-    private val origine by lazy { resoudre(URL(adresse).host) }
+    private val origine by lazy { resoudre(URL(origineListe ?: adresse).host) }
     private val ouvertes = ConcurrentHashMap.newKeySet<HttpURLConnection>()
 
     @Volatile
@@ -45,6 +49,17 @@ internal class SourcesVideo(
     @Volatile
     var listeHls = false
         private set
+
+    /**
+     * Vrai si le serveur a renvoyé tout le fichier au lieu du morceau demandé, et que le relire pour avancer serait
+     * trop long. Connu dès la première réponse, avant que le lecteur aille chercher la fin.
+     */
+    @Volatile
+    var sansSauts = false
+        private set
+
+    /** Demander « tout, depuis le début » ne change rien à la réponse, mais dit si le serveur accepte les sauts. */
+    val sonder: Boolean get() = fichier && !listeHls
 
     override fun createDataSource(): DataSource = SourceVideo(this)
 
@@ -74,6 +89,13 @@ internal class SourcesVideo(
     fun reconnaitre(connexion: HttpURLConnection) {
         val genre = connexion.contentType.orEmpty().lowercase()
         if ("mpegurl" in genre || connexion.url.path.endsWith(".m3u8", ignoreCase = true)) listeHls = true
+    }
+
+    /** Réponse entière, commencée au début. [annonce] : sa taille, négative si le serveur ne la dit pas. */
+    fun juger(annonce: Long) {
+        if (listeHls) return
+        // Une chaîne sans taille annoncée est du direct : rien n'y change.
+        if (annonce > SAUT_MAX || (annonce < 0 && fichier)) sansSauts = true
     }
 
     fun verifier(url: URL) {
@@ -113,15 +135,18 @@ private class SourceVideo(
         if (aSauter > SAUT_MAX) throw IOException("position ignorée par le serveur")
         sauter(contenu, aSauter)
         val annonce = lien.contentLengthLong
+        val entiere = demande.length == C.LENGTH_UNSET.toLong()
+        if (code != PARTIEL && entiere && demande.position == 0L) sources.juger(annonce)
         reste =
             when {
-                demande.length != C.LENGTH_UNSET.toLong() -> demande.length
+                !entiere -> demande.length
                 annonce >= 0 -> maxOf(0, annonce - aSauter)
                 else -> C.LENGTH_UNSET.toLong()
             }
         ouverte = true
         transferStarted(demande)
-        return reste
+        // Taille tue : le lecteur irait sinon chercher la durée à la fin du fichier, et n'en reviendrait pas.
+        return if (sources.sansSauts && entiere) C.LENGTH_UNSET.toLong() else reste
     }
 
     private fun suivre(demande: DataSpec): HttpURLConnection {
@@ -157,7 +182,7 @@ private class SourceVideo(
         lien.setRequestProperty("User-Agent", "Zapea/${BuildConfig.VERSION_NAME}")
         lien.setRequestProperty("Accept-Encoding", "identity")
         val longueur = demande.length
-        if (demande.position != 0L || longueur != C.LENGTH_UNSET.toLong()) {
+        if (demande.position != 0L || longueur != C.LENGTH_UNSET.toLong() || sources.sonder) {
             val fin = if (longueur == C.LENGTH_UNSET.toLong()) "" else "${demande.position + longueur - 1}"
             lien.setRequestProperty("Range", "bytes=${demande.position}-$fin")
         }

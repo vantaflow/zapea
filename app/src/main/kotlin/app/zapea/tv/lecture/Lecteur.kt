@@ -19,7 +19,9 @@ class SousTitre(
 interface Lecteur {
     /**
      * Ferme la lecture précédente, puis ouvre [adresse] une seule fois : les nouveaux essais sont décidés ailleurs.
-     * [depuisLeDebut] : une relecture part de son début, pas du direct.
+     * [depuisLeDebut] : une relecture ou un film part de son début, pas du direct ; [departMs] : ou de cet endroit,
+     * si le flux le permet. [origine] : adresse de la liste, qui dit si la vidéo peut être à la maison ; nulle,
+     * c'est [adresse] elle-même qui le dit.
      * [sousTitres] reçoit ce qu'il faut afficher, [changement] chaque nouvelle observation, jusqu'à la fermeture.
      */
     fun ouvrir(
@@ -28,6 +30,8 @@ interface Lecteur {
         sousTitres: (List<SousTitre>) -> Unit = {},
         changement: (Constat) -> Unit = {},
         depuisLeDebut: Boolean = false,
+        departMs: Long = 0,
+        origine: String? = null,
     )
 
     fun pause(oui: Boolean)

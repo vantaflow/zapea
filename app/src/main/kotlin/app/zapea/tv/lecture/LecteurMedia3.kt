@@ -19,7 +19,9 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
@@ -29,6 +31,7 @@ import app.zapea.coeur.lecture.Panne
 import app.zapea.coeur.lecture.Piste
 import app.zapea.coeur.lecture.TypePiste
 import app.zapea.coeur.lecture.panneLecture
+import app.zapea.coeur.lecture.tamponFilm
 import app.zapea.coeur.listes.PROTOCOLES
 import app.zapea.coeur.listes.certificatRefuse
 import kotlin.concurrent.thread
@@ -56,6 +59,8 @@ class LecteurMedia3(
         sousTitres: (List<SousTitre>) -> Unit,
         changement: (Constat) -> Unit,
         depuisLeDebut: Boolean,
+        departMs: Long,
+        origine: String?,
     ) {
         fermer()
         constat = Constat()
@@ -66,12 +71,20 @@ class LecteurMedia3(
             changement(constat)
             return
         }
-        val reseau = SourcesVideo(adresse)
+        val reseau = SourcesVideo(adresse, fichier = depuisLeDebut, origineListe = origine)
         sources = reseau
-        val fabriqueSources = DefaultMediaSourceFactory(reseau).setLoadErrorHandlingPolicy(SansNouvelEssai())
+        val fabriqueMoteur = ExoPlayer.Builder(contexte, fabrique)
+        // Le direct garde les réglages de Media3 : rien à aller chercher à la fin, ni des minutes d'avance à garder.
+        val fabriqueSources =
+            if (depuisLeDebut) {
+                fabriqueMoteur.setLoadControl(avanceBornee())
+                DefaultMediaSourceFactory(reseau, Extracteurs(reseau))
+            } else {
+                DefaultMediaSourceFactory(reseau)
+            }
+        fabriqueSources.setLoadErrorHandlingPolicy(SansNouvelEssai())
         val nouveau =
-            ExoPlayer
-                .Builder(contexte, fabrique)
+            fabriqueMoteur
                 .setMediaSourceFactory(fabriqueSources)
                 // La musique d'une autre application s'arrête, comme pour toute vidéo.
                 .setAudioAttributes(SON_DE_VIDEO, true)
@@ -79,12 +92,12 @@ class LecteurMedia3(
                 .setUsePlatformDiagnostics(false)
                 .build()
         moteur = nouveau
-        nouveau.addListener(Ecoute(adresse, reseau, sousTitres, changement, depuisLeDebut))
+        nouveau.addListener(Ecoute(adresse, reseau, sousTitres, changement, departMs.takeIf { depuisLeDebut }))
         nouveau.setVideoSurfaceView(surface)
         nouveau.playWhenReady = true
         try {
             val video = MediaItem.fromUri(adresse)
-            if (depuisLeDebut) nouveau.setMediaItem(video, 0) else nouveau.setMediaItem(video)
+            if (depuisLeDebut) nouveau.setMediaItem(video, departMs) else nouveau.setMediaItem(video)
             nouveau.prepare()
         } catch (_: IllegalStateException) {
             // Genre de vidéo que le lecteur ne connaît pas, par exemple DASH.
@@ -119,7 +132,13 @@ class LecteurMedia3(
         moteur.trackSelectionParameters = choix.build()
     }
 
-    override fun constat(): Constat = constat.copy(positionMs = moteur?.currentPosition ?: 0)
+    override fun constat(): Constat {
+        val moteur = moteur ?: return constat
+        // Un flux sans durée connue en annonce une négative.
+        val duree = maxOf(0, moteur.duration)
+        val deplacable = moteur.isCurrentMediaItemSeekable
+        return constat.copy(positionMs = moteur.currentPosition, dureeMs = duree, deplacable = deplacable)
+    }
 
     override fun fermer() {
         // Avant le moteur, qui attendrait la réponse d'un serveur lent. Couper une connexion est un accès au réseau.
@@ -134,7 +153,8 @@ class LecteurMedia3(
         private val reseau: SourcesVideo,
         private val sousTitres: (List<SousTitre>) -> Unit,
         private val changement: (Constat) -> Unit,
-        private val relecture: Boolean,
+        /** Nul pour une chaîne en direct. */
+        private val departMs: Long?,
     ) : Player.Listener {
         private var enHls = false
 
@@ -145,7 +165,7 @@ class LecteurMedia3(
             if (!inconnu || !reseau.listeHls || enHls || moteur == null) return false
             enHls = true
             val video = MediaItem.Builder().setUri(adresse).setMimeType(MimeTypes.APPLICATION_M3U8)
-            if (relecture) moteur.setMediaItem(video.build(), 0) else moteur.setMediaItem(video.build())
+            if (departMs == null) moteur.setMediaItem(video.build()) else moteur.setMediaItem(video.build(), departMs)
             moteur.prepare()
             return true
         }
@@ -183,7 +203,7 @@ class LecteurMedia3(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && !relecture) {
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && departMs == null) {
                 // Simple retard sur le direct : on y revient, ce n'est pas une panne.
                 moteur?.seekToDefaultPosition()
                 moteur?.prepare()
@@ -195,6 +215,13 @@ class LecteurMedia3(
             noter("Lecture : ${error.errorCodeName}${http?.let { " $it" }.orEmpty()}", error)
         }
     }
+}
+
+/** Mémoire d'avance d'un film, d'après celle que cette box accorde à l'application. */
+@OptIn(UnstableApi::class)
+private fun avanceBornee(): LoadControl {
+    val accordee = Runtime.getRuntime().maxMemory()
+    return DefaultLoadControl.Builder().setTargetBufferBytes(tamponFilm(accordee)).build()
 }
 
 /** Une demande par ouverture : [Zappeur] compte les essais et ferme l'ancienne connexion avant chacun. */

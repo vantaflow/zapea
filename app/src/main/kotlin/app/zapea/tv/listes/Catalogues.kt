@@ -23,6 +23,7 @@ import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.LigneCategorie
 import app.zapea.tv.donnees.Liste
 import app.zapea.tv.donnees.Titre
+import app.zapea.tv.donnees.Video
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -33,14 +34,17 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
 /** Âge à partir duquel une catégorie est reprise à son ouverture. */
 private const val DELAI_CATALOGUE_MS = 24 * HEURE_MS
+private const val CEDER_MS = 2_000L
 
 sealed interface BilanFiche {
     class Film(
@@ -76,6 +80,8 @@ class Catalogues(
 
     /** Beaucoup de comptes n'acceptent qu'une connexion : la précédente est rendue avant d'ouvrir la suivante. */
     private val uneSeule = Mutex()
+
+    private val uneEcriture = Mutex()
 
     /** Demandes en route ou en attente, avec leur liste. */
     private val demandes = mutableMapOf<Job, Long>()
@@ -228,12 +234,45 @@ class Catalogues(
         }
 
     /** L'écran se ferme ou passe derrière : aucune connexion ne reste ouverte, fiche et catégories comprises. */
-    @Synchronized
     fun arreter() {
+        couper()
+    }
+
+    @Synchronized
+    private fun couper(): List<Job> {
         arrets++
         travail?.cancel()
         travail = null
-        demandes.keys.toList().forEach { it.cancel() }
+        return demandes.keys.toList().onEach { it.cancel() }
+    }
+
+    /** Un film va s'ouvrir : rend la main quand les connexions sont fermées, ou après un court instant. */
+    suspend fun ceder() {
+        val coupees = couper()
+        // Le ménage dans la base peut durer ; la connexion, elle, est déjà rendue.
+        withTimeoutOrNull(CEDER_MS) { coupees.joinAll() }
+    }
+
+    /**
+     * Garde où en est la vidéo, même si l'écran se ferme aussitôt. Les écritures se suivent dans l'ordre des appels :
+     * la dernière position gagne toujours. À appeler depuis le fil principal.
+     */
+    fun garder(
+        video: Video,
+        positionMs: Long,
+        dureeMs: Long,
+        finie: Boolean,
+    ) {
+        portee.launch(start = CoroutineStart.UNDISPATCHED) {
+            uneEcriture.withLock {
+                try {
+                    donnees.positions.garder(video, positionMs, dureeMs, finie)
+                } catch (e: SQLException) {
+                    // Mémoire pleine, ou liste supprimée : la vidéo continue, l'ancienne position reste.
+                    noter("Position non gardée", e)
+                }
+            }
+        }
     }
 
     /** Une fiche demandée passe avant la catégorie en route. Rend de quoi la reprendre, ou nul. */

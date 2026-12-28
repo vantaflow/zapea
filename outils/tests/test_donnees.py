@@ -38,8 +38,8 @@ class Donnees(unittest.TestCase):
     def test_une_seule_porte_vers_l_adresse_d_une_chaine(self):
         def fichiers(motif):
             return sorted(f.name for f in (RACINE / 'app/src/main').rglob('*.kt') if motif in f.read_text(encoding='utf-8'))
-        self.assertEqual(fichiers('.passage('), ['Zappeur.kt'])
-        self.assertEqual(fichiers('lecteur.ouvrir('), ['CatalogueEssais.kt', 'Zappeur.kt'])
+        self.assertEqual(fichiers('.passage('), ['Projecteur.kt', 'Zappeur.kt'])
+        self.assertEqual(fichiers('lecteur.ouvrir('), ['CatalogueEssais.kt', 'Projecteur.kt', 'Zappeur.kt'])
         self.assertEqual(fichiers('BonCode('), ['Parental.kt'])
         self.assertEqual(fichiers('parental_code'), ['Parental.kt'])
         donnees = (RACINE / 'app/src/main/kotlin/app/zapea/tv/donnees/Donnees.kt').read_text(encoding='utf-8')
@@ -74,13 +74,34 @@ class Donnees(unittest.TestCase):
                 if 'testTag(' in ligne or 'selection.de(' in ligne or 'noter(' in ligne:
                     self.assertNotRegex(ligne, r'\.cle\b|\btitre\.nom|\$titre\b', f)
 
+    def test_la_position_d_un_film_est_protegee_comme_lui(self):
+        dossier = RACINE / 'app/src/main/kotlin/app/zapea/tv/donnees'
+        requetes = (dossier / 'BasePositions.kt').read_text(encoding='utf-8').split('@Query(')[1:]
+        # « sue » lit le nom et l'affiche pour les recopier : une seule écriture s'en sert, dans la même transaction.
+        recopie = [r for r in requetes if 'suspend fun sue(' in r]
+        self.assertEqual(len(recopie), 1)
+        self.assertEqual((dossier / 'DonneesPositions.kt').read_text(encoding='utf-8').count('sue('), 0)
+        sensibles = [r for r in requetes if r not in recopie and re.search(r'\b[pv]\.(nom|affiche)\b', r)]
+        self.assertEqual(len(sensibles), 2)
+        for requete in sensibles:
+            self.assertIn('$POSITION_VERROUILLEE AS verrouille', requete)
+
+    def test_un_film_se_lit_par_sa_fiche_et_ne_laisse_pas_son_nom(self):
+        principal = RACINE / 'app/src/main/kotlin/app/zapea/tv'
+        construits = [f.name for f in principal.rglob('*.kt') if re.search(r'(?<!class )\bVideo\(', f.read_text(encoding='utf-8'))]
+        self.assertEqual(sorted(construits), ['BaseCatalogue.kt', 'BasePositions.kt'])
+        projecteur = (principal / 'lecture/Projecteur.kt').read_text(encoding='utf-8')
+        # L'adresse n'est jamais gardée d'une ouverture à l'autre : elle ne sert qu'à l'appel qui ouvre.
+        self.assertEqual(projecteur.count('.adresse'), 1)
+        self.assertIn('origine = passage.origine', projecteur)
+
     def test_les_secrets_sont_des_blocs_chiffres(self):
         schema = json.loads(max(SCHEMAS.glob('*.json'), key=lambda f: int(f.stem)).read_text(encoding='utf-8'))
         genres = {(t['tableName'], c['columnName']): c['affinity']
                   for t in schema['database']['entities'] for c in t['fields']}
         for colonne in (('coffre', 'cle'), ('liste', 'acces'), ('liste', 'guide'), ('chaine', 'adresse'),
                         ('chaine', 'logo'), ('chaine', 'relecture_source'), ('guide', 'adresse'),
-                        ('titre', 'affiche'), ('titre', 'adresse')):
+                        ('titre', 'affiche'), ('titre', 'adresse'), ('position', 'affiche')):
             self.assertEqual(genres[colonne], 'BLOB', colonne)
 
 

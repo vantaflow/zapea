@@ -77,8 +77,13 @@ class Guide(
 )
 
 sealed interface Passage {
+    /**
+     * [origine] : pour un film ou un épisode, adresse de la liste d'où il vient. Venue d'internet, elle ne peut pas
+     * viser la maison (D-29). Nulle pour une chaîne, ou pour une liste donnée en fichier.
+     */
     class Libre(
         val adresse: String,
+        val origine: String? = null,
     ) : Passage
 
     data object Verrouille : Passage
@@ -112,6 +117,7 @@ class Donnees(
     private val unSeulImport = Mutex()
     val guides = DonneesGuide(base.requetesGuide(), coffre, this, horloge)
     val films = DonneesCatalogue(requetesCatalogue, coffre, this, horloge)
+    val positions = DonneesPositions(base.requetesPositions(), coffre, horloge)
     val sauvegarde = DonneesSauvegarde(base, coffre, unSeulImport, this, horloge)
     private val ecritures = MutableStateFlow(0)
 

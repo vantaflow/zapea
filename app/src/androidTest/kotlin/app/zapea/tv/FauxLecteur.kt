@@ -10,6 +10,10 @@ import app.zapea.tv.lecture.SousTitre
 /** Note ce qui est ouvert, et répond à la place d'une vraie vidéo. */
 class FauxLecteur : Lecteur {
     val ouvertes = mutableListOf<String>()
+
+    /** Endroit demandé et liste d'origine, pour chaque ouverture. */
+    val departs = mutableListOf<Long>()
+    val origines = mutableListOf<String?>()
     var fermetures = 0
         private set
 
@@ -36,12 +40,17 @@ class FauxLecteur : Lecteur {
         sousTitres: (List<SousTitre>) -> Unit,
         changement: (Constat) -> Unit,
         depuisLeDebut: Boolean,
+        departMs: Long,
+        origine: String?,
     ) {
         doublee = doublee || ouvert
         ouvert = true
         ouvertes += adresse
+        departs += departMs
+        origines += origine
         suivi = changement
-        val image = Constat(imageAffichee = true, enLecture = true, ratio = ratio)
+        val debut = if (deplacable) departMs else 0
+        val image = Constat(imageAffichee = true, enLecture = true, ratio = ratio, positionMs = debut)
         emettre(if (muette) Constat() else Constat(panne = panne(adresse)).takeIf { it.panne != null } ?: image)
     }
 
@@ -52,6 +61,9 @@ class FauxLecteur : Lecteur {
 
     /** Faux : le flux ne permet pas d'avancer, comme beaucoup de relectures. */
     var deplacable = false
+
+    /** 0 : inconnue, comme en direct. */
+    var dureeMs = 0L
     var enPause = false
         private set
 
@@ -70,7 +82,7 @@ class FauxLecteur : Lecteur {
         rang: Int?,
     ) = Unit
 
-    override fun constat(): Constat = dernier
+    override fun constat(): Constat = dernier.copy(dureeMs = dureeMs, deplacable = deplacable)
 
     override fun fermer() {
         if (ouvert) fermetures++

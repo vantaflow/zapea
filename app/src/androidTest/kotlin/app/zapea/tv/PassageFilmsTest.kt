@@ -13,6 +13,7 @@ import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.Passage
 import app.zapea.tv.donnees.Titre
 import app.zapea.tv.donnees.Video
+import app.zapea.tv.donnees.video
 import app.zapea.tv.listes.BilanFiche
 import app.zapea.tv.listes.Catalogues
 import app.zapea.tv.listes.Delais
@@ -86,7 +87,7 @@ class PassageFilmsTest : EssaiListes() {
 
     private suspend fun code(): Accord = Parental(donnees).choisir("1234", null)!!
 
-    private fun Titre.video(episode: String? = null) = Video(liste, trace, conteneur.ifEmpty { "mkv" }, episode)
+    private fun Titre.fabriquee(episode: String? = null) = Video(liste, trace, conteneur.ifEmpty { "mkv" }, episode)
 
     /** Ferme les quatre portes à la fois, puis les ouvre toutes avec le code. */
     private suspend fun verifierVerrouille(
@@ -99,13 +100,13 @@ class PassageFilmsTest : EssaiListes() {
         assertEquals("", donnees.films.actuel(titre)!!.nom)
         assertNull(donnees.films.affiche(titre))
         assertEquals(BilanFiche.Verrouillee, catalogues.fiche(titre))
-        assertEquals(Passage.Verrouille, donnees.films.passage(titre.video(episode)))
+        assertEquals(Passage.Verrouille, donnees.films.passage(titre.fabriquee(episode)))
         assertTrue("$vus", vus.isEmpty())
 
         assertEquals(nom, donnees.films.actuel(titre, accord)!!.nom)
         assertEquals(AFFICHE, donnees.films.affiche(titre, accord))
         assertFalse(catalogues.fiche(titre, accord) is BilanFiche.Verrouillee)
-        assertTrue(donnees.films.passage(titre.video(episode), accord) is Passage.Libre)
+        assertTrue(donnees.films.passage(titre.fabriquee(episode), accord) is Passage.Libre)
     }
 
     @Test
@@ -116,7 +117,7 @@ class PassageFilmsTest : EssaiListes() {
             assertEquals(AFFICHE, donnees.films.affiche(titre))
             assertEquals("Histoire", (catalogues.fiche(titre) as BilanFiche.Film).fiche.resume)
             assertEquals(listOf("get_vod_info&vod_id=1"), vus.toList())
-            val passage = donnees.films.passage(titre.video()) as Passage.Libre
+            val passage = donnees.films.passage(titre.fabriquee()) as Passage.Libre
             assertEquals("http://localhost:${http.port}/movie/moi/code/1.mkv", passage.adresse)
         }
 
@@ -130,7 +131,7 @@ class PassageFilmsTest : EssaiListes() {
             val accord = code()
             donnees.verrouillerCategorie(nuit)
             verifierVerrouille(partage, accord, "Film 2")
-            assertTrue(donnees.films.passage(libre.video()) is Passage.Libre)
+            assertTrue(donnees.films.passage(libre.fabriquee()) is Passage.Libre)
         }
 
     @Test
@@ -139,7 +140,7 @@ class PassageFilmsTest : EssaiListes() {
             val liste = compte()
             val (drames) = remplir(liste, Sorte.FILM, listOf(film(1, adulte = true)))
             val titre = titres(drames).single()
-            assertTrue(donnees.films.passage(titre.video()) is Passage.Libre)
+            assertTrue(donnees.films.passage(titre.fabriquee()) is Passage.Libre)
             assertTrue(donnees.films.marqueDesAdultes(liste))
             verifierVerrouille(titre, code(), "Film 1")
         }
@@ -153,7 +154,7 @@ class PassageFilmsTest : EssaiListes() {
             val titre = titres(une).single()
             val lue = catalogues.fiche(titre) as BilanFiche.Serie
             assertEquals(listOf("e:71"), lue.fiche.episodes.map { it.cle })
-            val libre = donnees.films.passage(titre.video("e:71")) as Passage.Libre
+            val libre = donnees.films.passage(titre.fabriquee("e:71")) as Passage.Libre
             assertEquals("http://localhost:${http.port}/series/moi/code/71.mkv", libre.adresse)
             val accord = code()
             donnees.verrouillerCategorie(deux)
@@ -167,11 +168,11 @@ class PassageFilmsTest : EssaiListes() {
             val (films) = remplir(liste, Sorte.FILM, listOf(film(1)))
             val titre = titres(films).single()
             // Un film libre ne sert pas de laissez-passer à un épisode, ni un numéro fabriqué.
-            assertEquals(Passage.Illisible, donnees.films.passage(titre.video("e:71")))
+            assertEquals(Passage.Illisible, donnees.films.passage(titre.fabriquee("e:71")))
             val inconnu = Video(liste, Trace("f:../autre", ""), "mkv")
             assertEquals(Passage.Illisible, donnees.films.passage(inconnu))
             donnees.activer(liste, false)
-            assertEquals(Passage.Illisible, donnees.films.passage(titre.video()))
+            assertEquals(Passage.Illisible, donnees.films.passage(titre.fabriquee()))
             assertNull(donnees.films.affiche(titre))
             assertEquals(BilanFiche.Echec(CauseEchec.INTROUVABLE), catalogues.fiche(titre))
         }
@@ -231,5 +232,40 @@ class PassageFilmsTest : EssaiListes() {
             val note = journal.lire()
             assertTrue(note, note.contains("Fiche : échec PAS_UNE_LISTE"))
             listOf(port, "Film 1", "f:1", "vod_id").forEach { assertFalse("$it dans $note", note.contains(it)) }
+        }
+
+    /** D-29 : la liste dit d'où vient le film. Donnée en fichier, elle ne dit rien : la maison reste permise. */
+    @Test
+    fun chaqueFilmDitDOuVientSaListe() =
+        runBlocking {
+            val film = TitreImporte("m:|Un", "Un", "mkv", groupe = "G", adresse = "http://192.168.1.9/un.mkv")
+
+            suspend fun origine(acces: Acces): String? {
+                val liste = donnees.ajouterListe("Liste", acces)
+                donnees.importer(liste, chaines(1))
+                donnees.films.remplacerM3u(liste, listOf(film), 0)
+                val groupe = donnees.films.categories(liste, Sorte.FILM).single()
+                return (donnees.films.passage(titres(groupe.id).single().video()) as Passage.Libre).origine
+            }
+            assertEquals("http://203.0.113.5/liste", origine(Acces.M3u("http://203.0.113.5/liste")))
+            assertNull(origine(Acces.Fichier))
+            val (drames) = remplir(compte(), Sorte.FILM, listOf(film(1)))
+            val passage = donnees.films.passage(titres(drames).single().video()) as Passage.Libre
+            assertTrue(passage.origine!!.startsWith("http://localhost:${http.port}/"))
+        }
+
+    /** Un épisode se lit avec sa série, un film avec lui-même : personne d'autre ne construit une vidéo. */
+    @Test
+    fun uneVideoSeConstruitDepuisUneSeuleFiche() =
+        runBlocking {
+            val serie = TitreImporte("s:7", "Série", sorte = Sorte.SERIE)
+            val (series) = remplir(compte(), Sorte.SERIE, listOf(serie))
+            val titre = titres(series).single()
+            val lue = (catalogues.fiche(titre) as BilanFiche.Serie).fiche
+            val video = titre.video(lue.episodes.single())
+            assertEquals(titre.trace to "e:71", video.titre to video.episode)
+            assertEquals(1 to 1, video.saison to video.numero)
+            // Sans épisode, une série n'est pas une vidéo.
+            assertEquals(Passage.Illisible, donnees.films.passage(titre.video()))
         }
 }

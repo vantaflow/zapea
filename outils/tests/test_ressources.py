@@ -35,7 +35,7 @@ class Ressources(unittest.TestCase):
     def test_chaque_image_video_et_fichier_binaire_a_son_origine(self):
         origines = (RACINE / 'ressources/ORIGINES.md').read_text(encoding='utf-8')
         connus = set(re.findall(r'^\| `([^`]+)` \|', origines, re.M))
-        suffixes = {'.png', '.webp', '.jpg', '.svg', '.ts', '.mkv', '.mp4', '.mp3', '.ogg', '.wav', '.ttf', '.otf', '.jar', '.zapea'}
+        suffixes = {'.png', '.webp', '.jpg', '.svg', '.ts', '.mkv', '.mp4', '.avi', '.mp3', '.ogg', '.wav', '.ttf', '.otf', '.jar', '.zapea'}
         presents = {f.relative_to(RACINE).as_posix() for d in ('app/src', 'coeur/src', 'gradle', 'ressources')
                     for f in (RACINE / d).rglob('*') if f.suffix.lower() in suffixes}
         self.assertEqual(presents, connus)

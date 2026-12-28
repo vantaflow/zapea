@@ -29,6 +29,12 @@ private val CREATIONS_2 =
             "ON `titre` (`categorie`, `generation`, `serie`, `ordre`)",
         "CREATE INDEX IF NOT EXISTS `index_titre_liste_cle` ON `titre` (`liste`, `cle`)",
         "CREATE INDEX IF NOT EXISTS `index_titre_liste_empreinte` ON `titre` (`liste`, `empreinte`)",
+        "CREATE TABLE IF NOT EXISTS `position` (`liste` INTEGER NOT NULL, `cle` TEXT NOT NULL, " +
+            "`empreinte` TEXT NOT NULL, `titre` TEXT NOT NULL, `nom` TEXT NOT NULL, `conteneur` TEXT NOT NULL, " +
+            "`adulte` INTEGER NOT NULL, `verrous` TEXT NOT NULL, `affiche` BLOB, `saison` INTEGER, " +
+            "`episode` INTEGER, `position` INTEGER NOT NULL, `duree` INTEGER NOT NULL, `vu` INTEGER NOT NULL, " +
+            "`quand` INTEGER NOT NULL, PRIMARY KEY(`liste`, `cle`, `empreinte`), " +
+            "FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
     )
 
 /** Ajoute seulement : rien de la version 0.2.0 n'est touché. */

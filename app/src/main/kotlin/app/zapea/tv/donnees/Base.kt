@@ -731,6 +731,7 @@ class Tolerance {
         LigneCatalogue::class,
         LigneCategorie::class,
         LigneTitre::class,
+        LignePosition::class,
     ],
     version = 2,
 )
@@ -743,6 +744,8 @@ abstract class Base : RoomDatabase() {
     abstract fun requetesSauvegarde(): RequetesSauvegarde
 
     abstract fun requetesCatalogue(): RequetesCatalogue
+
+    abstract fun requetesPositions(): RequetesPositions
 }
 
 /** WAL imposé : sans lui, un import bloquerait les lectures sur les box à faible mémoire. */

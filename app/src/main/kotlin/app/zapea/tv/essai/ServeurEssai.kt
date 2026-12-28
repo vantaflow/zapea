@@ -15,6 +15,7 @@ import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Timer
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -52,6 +53,9 @@ class ServeurEssai(
     private val ouverts = ConcurrentHashMap.newKeySet<Socket>()
     private val minuterie = Timer(true)
     private val recues = AtomicInteger()
+
+    /** Morceaux demandés, dans l'ordre : ce que contient chaque en-tête « Range ». */
+    val plages: MutableList<String> = CopyOnWriteArrayList()
 
     val port: Int get() = ecoute.localPort
     val adresseLocale: InetAddress get() = ecoute.inetAddress
@@ -115,6 +119,7 @@ class ServeurEssai(
         val demande = entree.ligne()
         recues.incrementAndGet()
         val enTetes = generateSequence { entree.ligne() }.take(LIGNES_MAX).takeWhile { it.isNotEmpty() }.toList()
+        enTetes.valeur("Range")?.let { plages += it }
         val mots = demande.split(' ')
         if (mots.size != 3 || mots[0] != "GET") return sortie.entete("400 Bad Request")
         dynamique(mots[1])?.let { return sortie.reponse(it) }
@@ -163,9 +168,11 @@ private fun InputStream.ligne(): String {
     }
 }
 
+private fun List<String>.valeur(nom: String): String? =
+    firstOrNull { it.startsWith("$nom:", ignoreCase = true) }?.substringAfter(':')?.trim()
+
 private fun List<String>.plage(): Pair<Int, Int?>? {
-    val valeur = firstOrNull { it.startsWith("Range:", ignoreCase = true) }?.substringAfter(':')?.trim()
-    val bornes = valeur?.let { Regex("bytes=(\\d{1,9})-(\\d{0,9})").matchEntire(it) } ?: return null
+    val bornes = valeur("Range")?.let { Regex("bytes=(\\d{1,9})-(\\d{0,9})").matchEntire(it) } ?: return null
     return bornes.groupValues[1].toInt() to bornes.groupValues[2].toIntOrNull()
 }
 

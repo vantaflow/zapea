@@ -19,6 +19,9 @@ Aucune chaîne, aucun lien vers un contenu et aucune œuvre d'un tiers. `outils/
 | `app/src/main/assets/essais/mpeg2-entrelace.ts` | mire de l'écran d'essai, image MPEG-2 entrelacée | fabriquée par `outils/fabriquer_essais.sh` avec FFmpeg | celle du projet |
 | `app/src/main/assets/essais/sous-titres.mkv` | mire et sous-titres | fabriquée par `outils/fabriquer_essais.sh` avec FFmpeg | celle du projet |
 | `app/src/androidTest/assets/essais/pistes.mkv` | mire, deux sons et deux sous-titres ; tests seulement | fabriquée par `outils/fabriquer_pistes.sh` avec FFmpeg | celle du projet |
+| `app/src/androidTest/assets/essais/film.mkv` | deux minutes de mire et de bips, H.264 et AAC ; tests seulement | fabriquée par `outils/fabriquer_films.sh` avec FFmpeg | celle du projet |
+| `app/src/androidTest/assets/essais/film.mp4` | deux minutes de mire et de bips, H.264 et AAC ; tests seulement | fabriquée par `outils/fabriquer_films.sh` avec FFmpeg | celle du projet |
+| `app/src/androidTest/assets/essais/film.avi` | deux minutes de mire et de bips, H.264 et MP3 ; tests seulement | fabriquée par `outils/fabriquer_films.sh` avec FFmpeg | celle du projet |
 | `coeur/src/test/resources/temoin-v1.zapea` | sauvegarde aux données inventées ; tests seulement | fabriquée par `outils/fabriquer_temoin.mjs` | celle du projet |
 | `gradle/wrapper/gradle-wrapper.jar` | lanceur de Gradle ; construction seulement | projet Gradle | Apache 2.0 |
 

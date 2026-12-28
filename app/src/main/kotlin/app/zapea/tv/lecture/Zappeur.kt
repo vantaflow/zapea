@@ -21,7 +21,6 @@ import app.zapea.coeur.lecture.causeArret
 import app.zapea.coeur.lecture.disponible
 import app.zapea.coeur.lecture.finDemandee
 import app.zapea.coeur.lecture.finie
-import app.zapea.coeur.lecture.retrouverPiste
 import app.zapea.coeur.lecture.vers
 import app.zapea.coeur.listes.EtatCompte
 import app.zapea.coeur.listes.Moment
@@ -102,12 +101,6 @@ data class Vision(
     val enPause: Boolean = false,
 )
 
-/** Choix de l'utilisateur pour un type de piste ; [piste] nulle : aucune. */
-private class ChoixPiste(
-    val piste: Piste?,
-    val rang: Int,
-)
-
 /** Fin d'une ouverture. [stable] : elle avait duré assez longtemps pour oublier les pannes d'avant. */
 private class Arret(
     val panne: Panne,
@@ -144,7 +137,7 @@ class Zappeur(
 
     /** Bon code saisi pour la chaîne à l'écran, et pour elle seule. */
     private var permis: Accord? = null
-    private val choix = mutableMapOf<TypePiste, ChoixPiste>()
+    private val choix = ChoixPistes(lecteur)
     private val textes = MutableStateFlow(emptyList<SousTitre>())
 
     val etat: StateFlow<Vision?> = vision
@@ -344,11 +337,8 @@ class Zappeur(
         type: TypePiste,
         rang: Int?,
     ) {
-        val toutes = vision.value?.pistes.orEmpty()
-        val pistes = toutes.filter { it.type == type }
-        choix[type] = ChoixPiste(rang?.let { pistes.getOrNull(it) ?: return }, rang ?: 0)
-        lecteur.choisir(type, rang)
-        if (type == TypePiste.TEXTE) textes.value = emptyList()
+        val fait = choix.choisir(type, rang, vision.value?.pistes.orEmpty())
+        if (fait && type == TypePiste.TEXTE) textes.value = emptyList()
     }
 
     fun changerFormat(format: FormatImage) {
@@ -374,7 +364,7 @@ class Zappeur(
         val avant = vision.value
         val meme = regard.enVue().memeChaine(avant?.regard?.enVue())
         if (!meme) {
-            choix.clear()
+            choix.oublier()
             permis = null
             aFiger = false
         }
@@ -532,7 +522,7 @@ class Zappeur(
             val travail = coroutineContext.job
             val panne = CompletableDeferred<Panne>()
             val sort = MutableStateFlow(false)
-            val restaurer = choix.keys.toMutableSet()
+            choix.rouvrir()
             var commencee = false
             var stable = false
             val observer: (Constat) -> Unit = observer@{ constat ->
@@ -551,7 +541,7 @@ class Zappeur(
                     if (aFiger) basculerPause()
                     aFiger = false
                 }
-                restaurer.removeAll(restaurer.filter { restaurerChoix(it, constat.pistes) }.toSet())
+                choix.remettre(constat.pistes)
             }
             val montrer: (List<SousTitre>) -> Unit = { if (travail.isActive) textes.value = it }
             lecteur.ouvrir(adresse, surface, montrer, observer, depuisLeDebut = regard.revue != null)
@@ -573,19 +563,6 @@ class Zappeur(
             textes.value = emptyList()
             Arret(cause, commencee, stable, position)
         }
-
-    /** Remet, après une coupure, la langue choisie. Faux tant que ces pistes ne sont pas connues. */
-    private fun restaurerChoix(
-        type: TypePiste,
-        pistes: List<Piste>,
-    ): Boolean {
-        val duType = pistes.filter { it.type == type }
-        val voulu = choix[type] ?: return true
-        if (duType.isEmpty()) return false
-        val rang = voulu.piste?.let { retrouverPiste(duType, it, voulu.rang) ?: return true }
-        lecteur.choisir(type, rang)
-        return true
-    }
 
     /** Une chaîne n'est « vue » qu'une fois arrivée : une chaîne en panne ne sera pas rouverte au démarrage. */
     private fun retenir(regard: Regard) {

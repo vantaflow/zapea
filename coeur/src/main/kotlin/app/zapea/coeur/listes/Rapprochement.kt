@@ -7,7 +7,10 @@ enum class Genre { FAVORI, MASQUE, VERROU, REMPLI, ZOOM }
 data class Trace(
     val cle: String,
     val empreinte: String,
-)
+) {
+    /** La clé contient le nom d'une chaîne ou d'un film M3U, même verrouillé : elle ne s'écrit nulle part. */
+    override fun toString(): String = "Trace"
+}
 
 /** Choix de l'utilisateur sur une chaîne. */
 data class Marque(

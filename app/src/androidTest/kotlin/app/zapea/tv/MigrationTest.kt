@@ -13,6 +13,7 @@ import app.zapea.coeur.listes.TitreImporte
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.Chiffre
 import app.zapea.coeur.secrets.TypeListe
+import app.zapea.tv.donnees.Avancement
 import app.zapea.tv.donnees.CODE_PARENTAL
 import app.zapea.tv.donnees.EnveloppeKeystore
 import app.zapea.tv.donnees.LANGUE
@@ -20,6 +21,7 @@ import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.Passage
 import app.zapea.tv.donnees.Reponse
 import app.zapea.tv.donnees.empreinteNeuve
+import app.zapea.tv.donnees.video
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -216,7 +218,11 @@ class MigrationTest : EssaiBase() {
             val drames = donnees.films.categories(2, Sorte.FILM).single()
             assertEquals(1, donnees.films.remplir(drames.id, sequenceOf(TitreImporte("f:1", "Un film"))))
             rouvrir()
-            assertEquals(listOf("Un film"), donnees.films.page(drames.id, 0, 9).map { it.nom })
+            val film = donnees.films.page(drames.id, 0, 9).single()
+            assertEquals("Un film", film.nom)
+            donnees.positions.garder(film.video(), 600_000, 3_600_000, finie = false)
+            rouvrir()
+            assertEquals(Avancement(600_000, 3_600_000, vu = false), donnees.positions.avancement(film.video()))
             assertEquals(listOf("Une"), donnees.favoris(1).map { it.nom })
         }
 }

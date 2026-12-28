@@ -116,4 +116,57 @@ class SourceVideoTest : EssaiListes() {
         assertThrows(IOException::class.java) { sources.createDataSource().open(DataSpec(Uri.parse("$base/a"))) }
         fil.shutdownNow()
     }
+
+    /** Plus stricte que pour une chaîne (D-29) : la première adresse est contrôlée aussi. */
+    @Test
+    fun unFilmDUneListeDInternetNeViseJamaisLaMaison() {
+        var demandes = 0
+        val maison = "http://127.0.0.1:${http.port}/maison"
+        reponses["/maison"] = { texte("privé").also { demandes++ } }
+        reponses["/a"] = { ReponseEssai("302 Found", vers = maison) }
+
+        fun ouvrir(
+            adresse: String,
+            liste: String?,
+        ): Long {
+            val sources = SourcesVideo(adresse, ::resoudre, fichier = true, origineListe = liste)
+            val source = sources.createDataSource()
+            return source.open(DataSpec(Uri.parse(adresse))).also { source.close() }
+        }
+        // Directement, puis par une redirection.
+        listOf(maison, "$base/a").forEach {
+            assertThrows(it, IOException::class.java) { ouvrir(it, "$base/liste") }
+        }
+        assertEquals(0, demandes)
+        // Une liste de la maison le peut, et un fichier aussi : son origine est inconnue.
+        ouvrir(maison, "http://127.0.0.1/liste")
+        ouvrir(maison, null)
+        assertEquals(2, demandes)
+    }
+
+    @Test
+    fun unServeurSansSautsEstReconnuDesLaPremiereReponse() {
+        val inconnue = C.LENGTH_UNSET.toLong()
+
+        fun ouvrir(
+            longueur: Long?,
+            fichier: Boolean,
+        ): Pair<Long, Boolean> {
+            http.plages.clear()
+            reponses["/a"] = { ReponseEssai(corps = octets.inputStream(), longueur = longueur) }
+            val sources = SourcesVideo("$base/a", ::resoudre, fichier)
+            val source = sources.createDataSource()
+            return source.open(DataSpec(Uri.parse("$base/a"))).also { source.close() } to sources.sansSauts
+        }
+        // Un film trop gros pour être relu à chaque saut : sa taille est tue.
+        assertEquals(inconnue to true, ouvrir(9_000_000, fichier = true))
+        assertEquals(listOf("bytes=0-"), http.plages.toList())
+        assertEquals(inconnue to true, ouvrir(null, fichier = true))
+        // Petit, il se relit depuis le début.
+        assertEquals(50_000L to false, ouvrir(50_000, fichier = true))
+        // Une chaîne en direct n'annonce pas de taille : rien ne change pour elle, pas même la demande.
+        assertEquals(inconnue to false, ouvrir(null, fichier = false))
+        assertTrue(http.plages.isEmpty())
+        assertEquals(inconnue to true, ouvrir(9_000_000, fichier = false))
+    }
 }

@@ -67,6 +67,9 @@ class LecteurFichesTest {
         assertEquals(listOf("e:7 3x4"), ordre(serie("{\"1\":[${un(7, 4, 3)}]}")))
         assertEquals(listOf("e:5 2x1", "e:6 2x2"), ordre(serie("{\"2\":[{\"id\":5},{\"id\":6}]}")))
         assertEquals(listOf("e:5 1x1"), ordre(serie("{\"autre\":[{\"id\":5}]}")))
+        // Des numéros fous sont ignorés, comme s'ils manquaient.
+        assertEquals(listOf("e:7 1x1"), ordre(serie("{\"1\":[${un(7, 2_000_000_000, 99_999)}]}")))
+        assertEquals(listOf("e:5 9999x1"), ordre(serie("{\"2000000000\":[{\"id\":5}]}")))
     }
 
     @Test

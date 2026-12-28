@@ -11,6 +11,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
 import app.zapea.coeur.listes.CauseEchec
+import app.zapea.coeur.listes.Episode
 import app.zapea.coeur.listes.Sorte
 import app.zapea.coeur.listes.Trace
 
@@ -140,13 +141,38 @@ data class Categorie(
     @ColumnInfo(name = "de_compte") val deCompte: Boolean,
 )
 
-/** Ce qui se lit : un film, ou l'[episode] d'une série. Celui d'une liste M3U est lui-même un titre, [episode] nul. */
+/**
+ * Ce qui se lit : un film, ou l'[episode] d'une série. Celui d'une liste M3U est lui-même un titre, [episode] nul.
+ * Se construit avec [video], pour que l'épisode vienne toujours de la fiche de sa série.
+ */
 data class Video(
     val liste: Long,
+    /** Titre dont le verrou est relu à chaque ouverture. */
     val titre: Trace,
     val conteneur: String,
     val episode: String? = null,
-)
+    val saison: Int? = null,
+    val numero: Int? = null,
+) {
+    /** Rien d'autre : une clé contient parfois le nom d'un titre verrouillé. */
+    override fun toString(): String = "Video($liste)"
+}
+
+/** Ce qui se lit depuis la fiche de ce titre : lui-même, ou un [episode] de cette même fiche. */
+fun Titre.video(episode: Episode? = null): Video =
+    when {
+        episode == null -> Video(liste, trace, conteneur)
+        cle.startsWith(SERIE_COMPTE) -> {
+            Video(liste, trace, episode.conteneur, episode.cle, episode.saison, episode.numero)
+        }
+        else -> {
+            val sienne = Trace(episode.cle, episode.empreinte)
+            Video(liste, sienne, episode.conteneur, null, episode.saison, episode.numero)
+        }
+    }
+
+/** Début de la clé d'une série d'un compte. Celle d'une liste M3U commence par « sm: ». */
+internal const val SERIE_COMPTE = "s:"
 
 /** Adresses encore chiffrées d'un titre, avec son verrou tel qu'il est maintenant. */
 class LigneSources(
@@ -188,12 +214,14 @@ private const val VERROUS_LUS = 200
 
 internal fun verrousDe(cles: List<String>): String = cles.joinToString(SEPARE, SEPARE, SEPARE)
 
-private fun clesDe(verrous: String): List<String> = verrous.split(SEPARE).filter { it.isNotEmpty() }
+internal fun clesDe(verrous: String): List<String> = verrous.split(SEPARE).filter { it.isNotEmpty() }
+
+internal const val CODE_CHOISI = "EXISTS (SELECT 1 FROM reglage r WHERE r.cle = '$CODE_PARENTAL')"
 
 /** Exemplaire montré qui porte un verrou, ou la marque adulte alors qu'un code existe. Le code n'est lu qu'une fois. */
-private const val PROTEGE =
-    "y.id = x.categorie AND y.generation = x.generation AND ((x.adulte = 1 AND EXISTS " +
-        "(SELECT 1 FROM reglage r WHERE r.cle = '$CODE_PARENTAL')) OR EXISTS (SELECT 1 FROM marque m " +
+internal const val PROTEGE =
+    "y.id = x.categorie AND y.generation = x.generation AND ((x.adulte = 1 AND $CODE_CHOISI) " +
+        "OR EXISTS (SELECT 1 FROM marque m " +
         "WHERE m.liste = x.liste AND m.genre = 'VERROU' AND m.cle >= 'c' AND m.cle < 'h' " +
         "AND instr(x.verrous, char(31) || m.cle || char(31)) > 0))"
 
@@ -216,7 +244,7 @@ internal const val TITRES_VISIBLES =
         "JOIN liste l ON l.id = t.liste WHERE l.generation > 0 AND l.active = 1"
 
 /** Ses exemplaires ont tous le même verrou : un seul suffit. Le « + » écarte l'index des empreintes, souvent vides. */
-private const val CE_TITRE =
+internal const val CE_TITRE =
     "$TITRES_VISIBLES AND t.liste = :liste AND t.cle = :cle AND +t.empreinte = :empreinte"
 private const val DE_LA_GRILLE = "$TITRES_VISIBLES AND t.categorie = :categorie AND t.serie = ''"
 
@@ -369,12 +397,19 @@ interface RequetesCatalogue {
         verrous: String,
     )
 
-    /** Tout le catalogue d'une liste disparaît aussitôt, pour être effacé par lots ensuite. Les marques restent. */
+    /**
+     * Tout le catalogue d'une liste disparaît aussitôt, pour être effacé par lots ensuite. Les marques restent, mais
+     * pas les positions : dans un autre compte, les mêmes numéros désignent d'autres films.
+     */
     @Transaction
     suspend fun retirerTout(liste: Long) {
         retirerCategories(liste)
         oublierCatalogue(liste)
+        oublierPositions(liste)
     }
+
+    @Query("DELETE FROM position WHERE liste = :liste")
+    suspend fun oublierPositions(liste: Long)
 
     /** Deux de plus : même des titres en cours d'écriture à côté ne paraîtraient pas. */
     @Query("UPDATE categorie SET ordre = -1, generation = generation + 2, titres = 0 WHERE liste = :liste")

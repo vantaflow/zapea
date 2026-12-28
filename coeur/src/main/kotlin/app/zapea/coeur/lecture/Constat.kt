@@ -31,6 +31,10 @@ data class Constat(
     val ratio: Float = 0f,
     /** Le serveur a fermé le flux sans erreur : normal pour un fichier, une coupure pour une chaîne. */
     val terminee: Boolean = false,
+    /** 0 : inconnue, ou une chaîne en direct. */
+    val dureeMs: Long = 0,
+    /** Vrai si l'on peut avancer dans ce flux : le lecteur le sait, et le serveur l'accepte. */
+    val deplacable: Boolean = false,
 ) {
     /** Quelque chose sort vraiment : une image, ou le son d'une radio. */
     val commencee: Boolean

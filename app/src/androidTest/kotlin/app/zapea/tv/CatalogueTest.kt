@@ -727,4 +727,23 @@ class CatalogueTest : EssaiListes() {
             delay(500)
             assertTrue(catalogues.enCours.value.isEmpty())
         }
+
+    /** Avant un film : la connexion du catalogue est rendue, et rien ne la reprend derrière lui. */
+    @Test
+    fun cederFermeToutAvantDeRendreLaMain() =
+        runBlocking {
+            val liste = compte()
+            catalogues.rafraichir()
+            val drames = donnees.films.categories(liste, Sorte.FILM).first()
+            appels["get_vod_streams&category_id=5"] = { ReponseEssai(corps = Lent()) }
+            val chargement = catalogues.ouvrir(drames.id)
+            withTimeout(10_000) { catalogues.enCours.first { drames.id in it } }
+            delay(300)
+            withTimeout(5_000) { catalogues.ceder() }
+            assertTrue(chargement.isCancelled)
+            assertTrue(catalogues.enCours.value.isEmpty())
+            val avant = vus.size
+            delay(500)
+            assertEquals(avant, vus.size)
+        }
 }

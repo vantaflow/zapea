@@ -7,6 +7,9 @@ private const val FICHE_FILM_MAX = 200_000
 private const val FICHE_SERIE_MAX = 2_000_000
 private const val TEXTE_MAX = 2_000
 private const val GENRE_MAX = 100
+
+/** Saisons et épisodes : une année au plus, pour les journaux quotidiens. */
+private const val NUMERO_MAX = 9_999
 private const val HEURE_S = 3_600L
 private const val JOUR_S = 86_400L
 private val DUREE = Regex("(\\d{1,2}):(\\d{1,2}):(\\d{1,2})")
@@ -95,6 +98,8 @@ private fun lireFiche(
 /** Un objet vide est souvent écrit comme un tableau vide. */
 private fun Map<*, *>.objet(cle: String): Map<*, *> = this[cle] as? Map<*, *> ?: emptyMap<Any, Any>()
 
+private fun Map<*, *>.nombre(cle: String): Int? = texte(cle)?.toIntOrNull()?.takeIf { it in 0..NUMERO_MAX }
+
 private fun texteLong(texte: String?): String? = texte?.let { nettoyerNom(it, TEXTE_MAX) }?.ifEmpty { null }
 
 /** Secondes, ou « 01:42:00 ». Plus d'un jour ne veut rien dire. */
@@ -141,8 +146,8 @@ private fun episode(
     val id = objet.texte("id")?.takeIf { it.matches(IDENTIFIANT) } ?: return null
     return Episode(
         cle = "e:$id",
-        saison = objet.texte("season")?.toIntOrNull()?.takeIf { it >= 0 } ?: maxOf(0, saison),
-        numero = objet.texte("episode_num")?.toIntOrNull()?.takeIf { it >= 0 } ?: (rang + 1),
+        saison = objet.nombre("season") ?: saison.coerceIn(0, NUMERO_MAX),
+        numero = objet.nombre("episode_num") ?: (rang + 1),
         nom = nettoyerNom(objet.texte("title").orEmpty()),
         conteneur = conteneurDe(objet.texte("container_extension")),
         dureeMs = dureeDe(objet.objet("info")),

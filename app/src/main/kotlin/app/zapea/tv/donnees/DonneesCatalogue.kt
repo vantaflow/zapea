@@ -2,6 +2,7 @@ package app.zapea.tv.donnees
 
 import android.database.SQLException
 import app.zapea.coeur.guide.simplifier
+import app.zapea.coeur.lecture.suivant
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.CompteXtream
 import app.zapea.coeur.listes.EchecLecture
@@ -111,8 +112,14 @@ class DonneesCatalogue internal constructor(
             val ligne = requetes.sources(video.liste, video.titre.cle, video.titre.empreinte)
             if (accord == null && ligne?.verrouille == true) return@withContext Passage.Verrouille
             val adresse = ligne?.let { adresseDe(it, video) }
-            if (adresse == null) Passage.Illisible else Passage.Libre(adresse)
+            if (adresse == null) Passage.Illisible else Passage.Libre(adresse, origineDe(video.liste))
         }
+
+    /** Un fichier a été choisi ici par la personne : ses films peuvent être ceux de la maison. */
+    private suspend fun origineDe(liste: Long): String? {
+        val parFichier = donnees.acces(liste) is Acces.Fichier
+        return if (parFichier) null else donnees.origine(liste)
+    }
 
     private suspend fun adresseDe(
         ligne: LigneSources,
@@ -125,7 +132,7 @@ class DonneesCatalogue internal constructor(
         val compte = CompteXtream(donnees.acces(video.liste) as? Acces.Xtream ?: return null)
         if (video.episode == null) return compte.video(video.titre.cle, ligne.conteneur)
         // Le verrou lu est celui de la série : un film ne peut pas servir de laissez-passer à un épisode.
-        return if (video.titre.cle.startsWith("s:")) compte.video(video.episode, video.conteneur) else null
+        return if (video.titre.cle.startsWith(SERIE_COMPTE)) compte.video(video.episode, video.conteneur) else null
     }
 
     /** Nulle s'il n'y en a pas, ou si le titre est verrouillé et que l'[accord] manque. */
@@ -146,6 +153,20 @@ class DonneesCatalogue internal constructor(
     ): List<Episode> {
         val lignes = requetes.episodes(serie.liste, serie.cle).filter { accord != null || !it.verrouille }
         return ranger(lignes.map { Episode(it.cle, it.saison, it.episode, it.nom, it.conteneur, 0, it.empreinte) })
+    }
+
+    /**
+     * Épisode qui suit [lu] dans la fiche de [serie], ou nul. Le verrou de la série est relu maintenant : verrouillée
+     * depuis, elle ne propose plus rien sans l'[accord] donné pour elle.
+     */
+    suspend fun suivant(
+        serie: Titre,
+        episodes: List<Episode>,
+        lu: Episode,
+        accord: Accord? = null,
+    ): Episode? {
+        val actuelle = actuel(serie, accord) ?: return null
+        return if (actuelle.verrouille && accord == null) null else episodes.suivant(lu.cle, lu.empreinte)
     }
 
     /** [quand] et [echec] nuls : comme si l'essai n'avait pas eu lieu. */
