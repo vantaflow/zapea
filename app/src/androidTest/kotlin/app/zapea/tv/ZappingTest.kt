@@ -7,10 +7,12 @@ import app.zapea.coeur.lecture.Constat
 import app.zapea.coeur.lecture.Panne
 import app.zapea.coeur.lecture.Rythme
 import app.zapea.coeur.listes.EtatCompte
+import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.listes.InfosListe
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
 import app.zapea.tv.donnees.Chaine
+import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.REPRISE
 import app.zapea.tv.lecture.EtatLecture
 import app.zapea.tv.lecture.NON
@@ -364,5 +366,22 @@ class ZappingTest : EssaiBase() {
             zappeur.zapper(true)
             attendre("C")
             assertEquals("a:C", lecteur.ouvertes.last())
+        }
+
+    @Test
+    fun uneChaineTrouveeVerrouilleeSeZappeDansSonGroupeUneFoisLeCodeDonne() =
+        essai {
+            val liste = nouvelleListe("A/Info", "B/Films", "C/Films")
+            val accord = Parental(donnees).choisir("0042", null)!!
+            donnees.marquer(chaine(liste, "B"), Genre.VERROU, true)
+            val cachee = donnees.chaines(liste, 1, 1).single()
+            zappeur.regarder(Regard(cachee, null, aSituer = true))
+            attendreEtat { it == EtatLecture.Verrou }
+            val attendue = zappeur.etat.value!!
+            assertNull(attendue.regard.groupe)
+            zappeur.autoriser(accord)
+            attendreEtat { it is EtatLecture.Image }
+            zappeur.zapper(true)
+            attendre("C")
         }
 }

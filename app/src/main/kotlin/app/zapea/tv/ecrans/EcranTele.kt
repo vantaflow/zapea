@@ -417,7 +417,7 @@ private fun BoxScope.Avis(
 /** Cache l'image de la chaîne précédente jusqu'à l'arrivée de la nouvelle. */
 @Composable
 private fun Voile(vision: Vision?) {
-    Box(Modifier.fillMaxSize().background(Fond), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Fond).testTag("voile"), contentAlignment = Alignment.Center) {
         if (vision != null) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

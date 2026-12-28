@@ -357,4 +357,25 @@ class GuideImportTest : EssaiListes() {
     }
 
     private suspend fun compterProgrammes(): Int = donnees.guides.compter()
+
+    /** Deux gros guides : le premier chargé ne prend pas la place du second. */
+    @Test
+    fun chaqueGuideAUnePartEgaleEtDitCombienIlGarde() =
+        runBlocking {
+            val noms = List(100) { "C$it=c$it" }
+            liste("une", *noms.toTypedArray())
+            liste("deux", *noms.toTypedArray())
+            val tous = List(100) { "c$it" }
+            listOf("une", "deux").forEach { nom ->
+                reponses["/$nom.xml"] = { ReponseEssai(corps = FluxFabrique(guideXmltv(tous, depart, 70))) }
+            }
+            val petit =
+                Guides(donnees, Telechargement(journal::noter), journal::noter, { true }, portee, { 1_500_000L }) {
+                    maintenant
+                }
+            petit.rattraper()
+            val suivis = donnees.guides.suivis()
+            assertTrue("$suivis", suivis.all { it.historique.echec == null && it.programmes > 0 })
+            assertEquals(compterProgrammes(), suivis.sumOf { it.programmes })
+        }
 }

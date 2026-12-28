@@ -20,6 +20,9 @@ class FauxLecteur : Lecteur {
     /** Panne immédiate pour cette adresse, ou nul. */
     var panne: (String) -> Panne? = { null }
 
+    /** À 0, une radio : du son, aucune image. */
+    var ratio = 16f / 9
+
     /** Vrai : la chaîne s'ouvre, mais ne montre rien. */
     var muette = false
     var ouvert = false
@@ -38,7 +41,7 @@ class FauxLecteur : Lecteur {
         ouvert = true
         ouvertes += adresse
         suivi = changement
-        val image = Constat(imageAffichee = true, enLecture = true, ratio = 16f / 9)
+        val image = Constat(imageAffichee = true, enLecture = true, ratio = ratio)
         emettre(if (muette) Constat() else Constat(panne = panne(adresse)).takeIf { it.panne != null } ?: image)
     }
 

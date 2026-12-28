@@ -220,4 +220,20 @@ class EcranChainesTest : EssaiTele() {
         attendreOuverte("a:B")
         regle.attendre("video")
     }
+
+    @Test
+    fun uneRadioCacheLImageDeLaChainePrecedente() {
+        ajouter("Ma liste", "Télé/Info/1", "Radio/Info/2")
+        commencer()
+        regle.attendre("chaine-choisi").performClick()
+        attendreOuverte("a:Télé")
+        regle.waitUntil(20_000) { !regle.onAllNodesPresent("voile") }
+        lecteur.ratio = 0f
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        attendreOuverte("a:Radio")
+        regle.attendre("voile")
+        // Plus aucun « chargement » : la radio joue.
+        regle.waitUntil(20_000) { !regle.onAllNodesPresent("message-lecture") }
+        regle.attendre("voile")
+    }
 }

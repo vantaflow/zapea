@@ -47,7 +47,7 @@ class RelectureTest : EssaiBase() {
     private val lecteur = FauxLecteur()
 
     /** Une heure ronde ; les programmes durent une heure et commencent à l'heure. */
-    private val maintenant = System.currentTimeMillis() / HEURE * HEURE + 30 * MINUTE
+    private var maintenant = System.currentTimeMillis() / HEURE * HEURE + 30 * MINUTE
     private lateinit var zappeur: Zappeur
     private lateinit var chaine: Chaine
 
@@ -286,5 +286,48 @@ class RelectureTest : EssaiBase() {
                 assertTrue(lecteur.ouvertes[1].contains("/streaming/timeshift.php?"))
                 assertTrue(donnees.passage(chaine.id) is Passage.Libre)
             }
+        }
+
+    /** Un flux qui avance à la seconde ne doit pas être ramené à la minute. */
+    @Test
+    fun unSautDansLeFluxEstExact() =
+        essai {
+            revoir(-3)
+            attendreImage()
+            lecteur.deplacable = true
+            lecteur.emettre(Constat(imageAffichee = true, enLecture = true, positionMs = 59_000))
+            zappeur.allerA(zappeur.heureRevue()!! + MINUTE)
+            assertEquals(119_000L, lecteur.constat().positionMs)
+            assertEquals(1, lecteur.ouvertes.size)
+        }
+
+    @Test
+    fun laPauseTientApresUnPassageEnArrierePlan() =
+        essai {
+            revoir(-3)
+            attendreImage()
+            emettre(12)
+            zappeur.basculerPause()
+            zappeur.suspendre()
+            zappeur.continuer()
+            attendreOuvertures(2)
+            assertTrue(zappeur.etat.value!!.enPause && lecteur.enPause)
+            // Choisir le direct, lui, relance la lecture.
+            zappeur.direct()
+            attendreOuvertures(3)
+            assertFalse(zappeur.etat.value!!.enPause)
+        }
+
+    @Test
+    fun unProgrammeALaLimiteDAgeSeRegardeJusquAuBout() =
+        essai {
+            // Commencé il y a un peu moins de trois jours : la limite passe pendant qu'on le regarde.
+            val debut = maintenant - 72 * HEURE + 5 * MINUTE
+            zappeur.regarder(Regard(chaine, null, revue = Revue(debut, debut, debut + HEURE, "Limite")))
+            attendreImage()
+            emettre(20)
+            maintenant += 10 * MINUTE
+            zappeur.allerA(debut + 30 * MINUTE)
+            attendreOuvertures(2)
         }
 }
