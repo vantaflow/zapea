@@ -1,0 +1,17 @@
+name: sonde
+on: push
+permissions: {}
+jobs:
+  sans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env: { C: "${{ secrets.ZAPEA_CLE_BASE64 }}" }
+        run: test -z "$C" && echo "clé absente"
+  avec:
+    environment: signature
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env: { C: "${{ secrets.ZAPEA_CLE_BASE64 }}" }
+        run: test -n "$C" && echo "clé lisible"
