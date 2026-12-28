@@ -118,6 +118,8 @@ class GuideImportTest : EssaiListes() {
         runBlocking {
             val une = liste("une", "A=a.fr")
             servir("une", "a.fr", heures = 1)
+            // La base note la vraie heure : celle du rattrapage ne doit pas être en retard sur elle.
+            maintenant = System.currentTimeMillis() + 60_000
             val guides = guides()
             guides.rattraper()
             guides.demarrer()
@@ -302,6 +304,7 @@ class GuideImportTest : EssaiListes() {
             liste("une", "A=a.fr")
             servir("plus", "a.fr", "b.fr", heures = 2)
             donnees.guides.ajouter("$base/plus.xml")
+            maintenant = System.currentTimeMillis() + 60_000
             val guides = guides()
             guides.rattraper()
             val deux = liste("deux", "B=b.fr")
@@ -313,6 +316,7 @@ class GuideImportTest : EssaiListes() {
             guides.rattraper()
             assertTrue(titres(chaine(deux)).isEmpty())
             donnees.activer(deux, true)
+            maintenant += 60_000
             guides.rattraper()
             assertEquals(2, titres(chaine(deux)).size)
         }

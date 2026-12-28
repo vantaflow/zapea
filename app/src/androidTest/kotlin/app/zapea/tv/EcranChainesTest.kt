@@ -196,6 +196,9 @@ class EcranChainesTest : EssaiTele() {
         commander("options")
         regle.attendre("action-favori").performClick()
         regle.attendre("ecriture-refusee")
+        // Le menu reste ouvert, rien n'ayant été fait ; tout continue de répondre.
+        appuyer(KeyEvent.KEYCODE_BACK)
+        regle.attendre("video")
         appuyer(KeyEvent.KEYCODE_DPAD_UP)
         attendreOuverte("a:A")
     }

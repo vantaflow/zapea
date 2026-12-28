@@ -96,7 +96,11 @@ class SourceVideoTest : EssaiListes() {
     @Test
     fun fermerCoupeToutDeSuiteUneReponseQuiTarde() {
         reponses["/a"] = {
-            Thread.sleep(6_000)
+            try {
+                Thread.sleep(6_000)
+            } catch (_: InterruptedException) {
+                // Le faux serveur se ferme à la fin de l'essai.
+            }
             texte("trop tard")
         }
         val sources = SourcesVideo("$base/a")
