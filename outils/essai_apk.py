@@ -14,6 +14,7 @@ ECRAN = '/sdcard/ecran.xml'
 VERSION = re.compile(r'Version \S+ \((\d+)\)')
 TEMOIN = re.compile(r'(?:Témoin|Marker) ?: (\S+)')
 CHOIX = re.compile(r'(?:Ligne|Line) (\d+) (?:choisie|selected)')
+LIGNE = re.compile(r'(?:Ligne|Line) \d+')
 ESSAIS = 15
 COMPRIS = r'(?:J’ai compris, ajouter une liste|I understand, add a list)'
 ESSAI = r'(?:Écran d’essai|Test screen)'
@@ -32,10 +33,27 @@ def adb(*args):
     return r.stdout
 
 
-def lire_ecran(appareil):
+def noeuds(appareil):
     appareil('shell', 'uiautomator', 'dump', ECRAN)
-    racine = ET.fromstring(appareil('exec-out', 'cat', ECRAN))
-    return [(n.get('text', ''), n.get('bounds', '')) for n in racine.iter('node')]
+    return list(ET.fromstring(appareil('exec-out', 'cat', ECRAN)).iter('node'))
+
+
+def lire_ecran(appareil):
+    return [(n.get('text', ''), n.get('bounds', '')) for n in noeuds(appareil)]
+
+
+def descendre_aux_lignes(appareil, attendre):
+    """Appuie sur la flèche du bas jusqu'à ce qu'une ligne ait la main : des boutons la précèdent."""
+    for _ in range(ESSAIS):
+        appareil('shell', 'input', 'keyevent', 'DPAD_DOWN')
+        attendre(1)
+        try:
+            choisis = [n for n in noeuds(appareil) if n.get('focused') == 'true']
+        except (Echec, ET.ParseError):
+            continue  # écran en cours de changement
+        if any(LIGNE.fullmatch(t.get('text', '')) for n in choisis for t in n.iter('node')):
+            return
+    raise Echec('la flèche du bas n\'atteint aucune ligne')
 
 
 def attendre_texte(appareil, motif, attendre, valeur=None):
@@ -93,7 +111,7 @@ def essayer(appareil, premiere, seconde, attendre=time.sleep):
     avant = int(attendre_texte(appareil, VERSION, attendre))
     temoin = attendre_texte(appareil, TEMOIN, attendre)
 
-    appareil('shell', 'input', 'keyevent', 'DPAD_DOWN')
+    descendre_aux_lignes(appareil, attendre)
     appareil('shell', 'input', 'keyevent', 'DPAD_CENTER')
     choisie = attendre_texte(appareil, CHOIX, attendre)
     visee = '3' if choisie != '3' else '2'
@@ -118,6 +136,10 @@ def main(chemins):
         print(f'essai réussi, témoin conservé : {essayer(adb, *chemins)}')
     except Echec as e:
         print(f'ÉCHEC : {e}', file=sys.stderr)
+        try:
+            print('à l\'écran :', [t for t, _bornes in lire_ecran(adb) if t], file=sys.stderr)
+        except (Echec, ET.ParseError) as illisible:
+            print(f'écran illisible : {illisible}', file=sys.stderr)
         return 1
     return 0
 

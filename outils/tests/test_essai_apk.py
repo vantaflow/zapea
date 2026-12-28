@@ -6,8 +6,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import essai_apk as e
 
 
-def noeud(texte, y=0):
-    return f'<node text="{texte}" bounds="[0,{y}][100,{y + 40}]"/>'
+def noeud(texte, y=0, choisi=False):
+    return (f'<node text="" focused="{str(choisi).lower()}" bounds="[0,{y}][100,{y + 40}]">'
+            f'<node text="{texte}" bounds="[0,{y}][100,{y + 40}]"/></node>')
 
 
 class FauxAppareil:
@@ -37,8 +38,10 @@ class FauxAppareil:
         if 'DPAD_CENTER' in commande:
             if self.ecran == 'bienvenue':
                 self.ecran = 'ajouter'
-            elif self.ecran == 'essais' and self.bas:
-                self.choix = self.bas
+            elif self.ecran == 'essais' and self.bas > 1:
+                self.choix = self.bas - 1
+            elif self.ecran == 'essais':
+                self.ecran = 'autre-essai'
         if 'BACK' in commande and self.ecran == 'ajouter':
             self.ecran = 'chaines'
         if 'mouse tap' in commande and self.souris:
@@ -48,12 +51,14 @@ class FauxAppareil:
             else:
                 self.choix = (int(args[-1]) - 20) // 100
         autres = {'bienvenue': 'J’ai compris, ajouter une liste', 'ajouter': 'Compte Xtream',
-                  'chaines': 'Réglages', 'reglages': 'À propos', 'a-propos': 'Écran d’essai'}
+                  'chaines': 'Réglages', 'reglages': 'À propos', 'a-propos': 'Écran d’essai',
+                  'autre-essai': 'Essai du guide'}
         if 'cat' in args and self.ecran in autres:
             return f'<hierarchy>{noeud(autres[self.ecran])}</hierarchy>'
         if 'cat' in args:
             n = [noeud(f'Version 0.1.0 ({self.version})'), noeud(f'Témoin : {self.temoin}')]
-            n += [noeud(f'Ligne {i}', i * 100) for i in range(1, 5)]
+            n += [noeud('Essai des formats', 40, self.bas == 0), noeud('Essai du guide', 60, self.bas == 1)]
+            n += [noeud(f'Ligne {i}', i * 100, self.bas == i + 1) for i in range(1, 5)]
             if self.choix:
                 n.append(noeud(f'Ligne {self.choix} choisie'))
             return f'<hierarchy>{"".join(n)}</hierarchy>'
