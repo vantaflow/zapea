@@ -158,15 +158,17 @@ class SourceVideoTest : EssaiListes() {
             val source = sources.createDataSource()
             return source.open(DataSpec(Uri.parse("$base/a"))).also { source.close() } to sources.sansSauts
         }
-        // Un film trop gros pour être relu à chaque saut : sa taille est tue.
-        assertEquals(inconnue to true, ouvrir(9_000_000, fichier = true))
+        // Un film trop gros pour être relu à chaque saut. Une taille est toujours dite, sinon il passerait pour du direct.
+        assertEquals(9_000_000L to true, ouvrir(9_000_000, fichier = true))
         assertEquals(listOf("bytes=0-"), http.plages.toList())
-        assertEquals(inconnue to true, ouvrir(null, fichier = true))
+        val (dite, sansSauts) = ouvrir(null, fichier = true)
+        assertTrue("$dite", dite > 0 && sansSauts)
         // Petit, il se relit depuis le début.
         assertEquals(50_000L to false, ouvrir(50_000, fichier = true))
         // Une chaîne en direct n'annonce pas de taille : rien ne change pour elle, pas même la demande.
         assertEquals(inconnue to false, ouvrir(null, fichier = false))
         assertTrue(http.plages.isEmpty())
+        // Donnée comme une chaîne, une grosse vidéo tait la sienne : le lecteur irait en chercher la durée à la fin.
         assertEquals(inconnue to true, ouvrir(9_000_000, fichier = false))
     }
 }

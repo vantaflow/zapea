@@ -124,7 +124,9 @@ class LectureFilmTest {
             lecteur.pause(true)
             val arrete = attendre { !it.enLecture }
             delay(1_500)
-            assertEquals(arrete.positionMs, lecteur.constat().positionMs)
+            // Le son finit de se caler, à quelques millisecondes ; en lecture, une seconde et demie serait passée.
+            val ecart = lecteur.constat().positionMs - arrete.positionMs
+            assertTrue("$ecart ms", ecart in 0..100)
             lecteur.pause(false)
             attendre { it.enLecture && it.positionMs > arrete.positionMs + 500 }
         }
