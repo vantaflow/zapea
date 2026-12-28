@@ -81,7 +81,7 @@ class LigneCategorie(
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("categorie", "generation", "serie", "ordre"), Index("liste", "cle")],
+    indices = [Index("categorie", "generation", "serie", "ordre"), Index("liste", "cle"), Index("liste", "empreinte")],
 )
 class LigneTitre(
     @PrimaryKey(autoGenerate = true) val id: Long,
@@ -136,6 +136,8 @@ data class Categorie(
     val importee: Long?,
     val echec: CauseEchec?,
     val verrouillee: Boolean,
+    /** Faux pour un groupe de liste M3U : son verrou est aussi celui de ses chaînes. */
+    @ColumnInfo(name = "de_compte") val deCompte: Boolean,
 )
 
 /** Ce qui se lit : un film, ou l'[episode] d'une série. Celui d'une liste M3U est lui-même un titre, [episode] nul. */
@@ -188,26 +190,33 @@ internal fun verrousDe(cles: List<String>): String = cles.joinToString(SEPARE, S
 
 private fun clesDe(verrous: String): List<String> = verrous.split(SEPARE).filter { it.isNotEmpty() }
 
+/** Exemplaire montré qui porte un verrou, ou la marque adulte alors qu'un code existe. Le code n'est lu qu'une fois. */
+private const val PROTEGE =
+    "y.id = x.categorie AND y.generation = x.generation AND ((x.adulte = 1 AND EXISTS " +
+        "(SELECT 1 FROM reglage r WHERE r.cle = '$CODE_PARENTAL')) OR EXISTS (SELECT 1 FROM marque m " +
+        "WHERE m.liste = x.liste AND m.genre = 'VERROU' AND m.cle >= 'c' AND m.cle < 'h' " +
+        "AND instr(x.verrous, char(31) || m.cle || char(31)) > 0))"
+
 /**
- * Seul endroit qui dit si un titre est verrouillé. Verrouillé dans une catégorie, il l'est dans toutes celles de la
- * liste, et un épisode l'est avec sa série. Limite : un compte peut ne donner qu'une catégorie par film ; celles qui
- * ne sont pas chargées ne se devinent pas. Les bornes gardent « cf: », « cs: » et « g: ». L'ordre des tables est
- * imposé.
+ * Seul endroit qui dit si un titre est verrouillé. Un exemplaire protégé protège tous les autres de la liste : même
+ * clé, même adresse (D-6), et chaque épisode avec sa série. Limite : un compte peut ne donner qu'une catégorie par
+ * film ; celles qui ne sont pas chargées ne se devinent pas. Les bornes de [PROTEGE] gardent « cf: », « cs: » et
+ * « g: ». L'ordre des tables est imposé, et chaque recherche suit son propre index.
  */
 internal const val TITRE_VERROUILLE =
-    "(EXISTS (SELECT 1 FROM titre x CROSS JOIN categorie y CROSS JOIN marque m WHERE x.liste = t.liste " +
-        "AND x.cle IN (t.cle, t.serie) AND y.id = x.categorie AND y.generation = x.generation " +
-        "AND m.liste = x.liste AND m.genre = 'VERROU' AND m.cle >= 'c' AND m.cle < 'h' " +
-        "AND instr(x.verrous, char(31) || m.cle || char(31)) > 0) " +
-        "OR (t.adulte = 1 AND EXISTS (SELECT 1 FROM reglage r WHERE r.cle = '$CODE_PARENTAL')))"
+    "(EXISTS (SELECT 1 FROM titre x CROSS JOIN categorie y " +
+        "WHERE x.liste = t.liste AND x.cle IN (t.cle, t.serie) AND $PROTEGE) " +
+        "OR (t.empreinte != '' AND EXISTS (SELECT 1 FROM titre x CROSS JOIN categorie y " +
+        "WHERE x.liste = t.liste AND x.empreinte = t.empreinte AND $PROTEGE)))"
 
 /** Seul endroit qui dit quels titres se montrent. */
 internal const val TITRES_VISIBLES =
     "FROM titre t JOIN categorie k ON k.id = t.categorie AND k.generation = t.generation " +
         "JOIN liste l ON l.id = t.liste WHERE l.generation > 0 AND l.active = 1"
 
+/** Ses exemplaires ont tous le même verrou : un seul suffit. Le « + » écarte l'index des empreintes, souvent vides. */
 private const val CE_TITRE =
-    "$TITRES_VISIBLES AND t.liste = :liste AND t.cle = :cle AND (:empreinte = '' OR t.empreinte = :empreinte)"
+    "$TITRES_VISIBLES AND t.liste = :liste AND t.cle = :cle AND +t.empreinte = :empreinte"
 private const val DE_LA_GRILLE = "$TITRES_VISIBLES AND t.categorie = :categorie AND t.serie = ''"
 
 /** Titres montrés d'une liste, avant une bascule, qui portent un de ces verrous. */
@@ -474,7 +483,7 @@ interface RequetesCatalogue {
     @Query(
         "SELECT k.id, k.liste, l.nom AS nom_liste, k.nom, k.titres, k.complete, k.importee, k.echec, " +
             "EXISTS (SELECT 1 FROM marque m WHERE m.liste = k.liste AND m.genre = 'VERROU' AND m.cle = k.verrou) " +
-            "AS verrouillee FROM categorie k JOIN liste l ON l.id = k.liste " +
+            "AS verrouillee, l.type = 'XTREAM' AS de_compte FROM categorie k JOIN liste l ON l.id = k.liste " +
             "WHERE l.generation > 0 AND l.active = 1 AND k.sorte = :sorte AND k.ordre >= 0 ORDER BY k.liste, k.ordre",
     )
     suspend fun montrees(sorte: Sorte): List<Categorie>
@@ -509,12 +518,15 @@ interface RequetesCatalogue {
         ordre: Int,
     ): Int
 
-    @Query("SELECT t.adresse, t.affiche, t.conteneur, $TITRE_VERROUILLE AS verrouille $CE_TITRE")
+    @Query(
+        "SELECT t.adresse, t.affiche, t.conteneur, $TITRE_VERROUILLE AS verrouille FROM titre t " +
+            "WHERE t.id = (SELECT t.id $CE_TITRE ORDER BY t.affiche IS NULL LIMIT 1)",
+    )
     suspend fun sources(
         liste: Long,
         cle: String,
         empreinte: String,
-    ): List<LigneSources>
+    ): LigneSources?
 
     /** Le vrai nom ne sort que si le titre est libre, ou si le code vient d'être donné ([permis]). */
     @Query(
@@ -522,7 +534,8 @@ interface RequetesCatalogue {
             "CASE WHEN v.verrouille AND NOT :permis THEN '' ELSE v.nom END AS nom, " +
             "CASE WHEN v.verrouille AND NOT :permis THEN NULL ELSE v.annee END AS annee, " +
             "CASE WHEN v.verrouille AND NOT :permis THEN NULL ELSE v.note END AS note " +
-            "FROM (SELECT t.*, $TITRE_VERROUILLE AS verrouille $CE_TITRE LIMIT 1) v",
+            "FROM (SELECT t.*, $TITRE_VERROUILLE AS verrouille FROM titre t " +
+            "WHERE t.id = (SELECT t.id $CE_TITRE LIMIT 1)) v",
     )
     suspend fun actuel(
         liste: Long,

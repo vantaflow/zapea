@@ -9,6 +9,8 @@ import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.Titre
 import app.zapea.tv.essai.ReponseEssai
 import app.zapea.tv.listes.Affiches
+import app.zapea.tv.listes.HAUTEUR_AFFICHE
+import app.zapea.tv.listes.reduire
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -16,6 +18,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 @RunWith(AndroidJUnit4::class)
 class AffichesTest : EssaiListes() {
@@ -74,6 +78,31 @@ class AffichesTest : EssaiListes() {
             // Gardée en mémoire, elle ne ressort pas une fois l'accord oublié.
             assertNull(affiches.charger(titre))
         }
+
+    /** Ouvrir une image piégée peut coûter des dizaines de mégaoctets : jamais deux ensemble. */
+    @Test
+    fun lesGrandesImagesSOuvrentUneParUne() {
+        val sortie = ByteArrayOutputStream()
+        val grande = Bitmap.createBitmap(1_500, 2_000, Bitmap.Config.RGB_565)
+        grande.compress(Bitmap.CompressFormat.PNG, 100, sortie)
+        val octets = sortie.toByteArray()
+        val ouvertes = AtomicInteger()
+        val plusHaut = AtomicInteger()
+        val fils =
+            List(3) {
+                thread {
+                    reduire(octets, HAUTEUR_AFFICHE, Bitmap.Config.RGB_565) {
+                        val nombre = ouvertes.incrementAndGet()
+                        plusHaut.updateAndGet { avant -> maxOf(avant, nombre) }
+                        Thread.sleep(100)
+                        ouvertes.decrementAndGet()
+                        null
+                    }
+                }
+            }
+        fils.forEach { it.join() }
+        assertEquals(1, plusHaut.get())
+    }
 
     /** Une adresse d'internet écrite en chiffres : aucun nom à résoudre, donc aucun réseau nécessaire. */
     @Test

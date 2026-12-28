@@ -84,14 +84,21 @@ class Catalogues(
     private val fermees = mutableSetOf<Long>()
     private var travail: Job? = null
     private var ouverte = 0L
+    private var forcee = false
+
+    /** Change à chaque arrêt : ce qui se faisait en plusieurs demandes ne continue pas. */
+    @Volatile
+    private var arrets = 0
 
     /** Nombre de titres déjà écrits, pour la catégorie en cours de chargement. */
     val enCours: StateFlow<Map<Long, Int>> = lus
 
     /** Relit les listes de catégories échues des comptes actifs. Aucun titre n'est demandé. */
     suspend fun rafraichir(forcer: Boolean = false) {
+        val depart = arrets
         for (liste in donnees.listes().filter { it.estUnCompteOuvert() }) {
             for (sorte in Sorte.entries) {
+                if (arrets != depart) return
                 // Une à la fois : une catégorie ouverte entre-temps passe avant la suite.
                 demander(liste.id) {
                     val historique = historique(liste.id, sorte)
@@ -113,6 +120,7 @@ class Catalogues(
         travail?.takeIf { !forcer && ouverte == categorie && it.isActive }?.let { return it }
         travail?.cancel()
         ouverte = categorie
+        forcee = forcer
         val nouveau =
             portee.launch {
                 films.categorie(categorie)?.let { ligne -> demander(ligne.liste) { remplir(ligne.id, forcer) } }
@@ -188,6 +196,7 @@ class Catalogues(
         if (!serie && !actuel.cle.startsWith("f:")) return ficheM3u(actuel, accord)
         // Liste en train de changer, ou demande arrêtée par ce changement.
         var bilan: BilanFiche = BilanFiche.Echec(CauseEchec.COUPEE)
+        val interrompue = interrompre()
         demander(actuel.liste) {
             val echec =
                 essayer {
@@ -203,6 +212,8 @@ class Catalogues(
                 }
             if (echec != null) bilan = BilanFiche.Echec(noterCause("Fiche", echec))
         }
+        // Fiche quittée avant la fin : l'écran rouvre lui-même sa catégorie.
+        interrompue?.let(::reprendre)
         return bilan
     }
 
@@ -216,10 +227,23 @@ class Catalogues(
             BilanFiche.Film(FicheFilm(null, null, titre.annee, titre.note, 0, titre.conteneur))
         }
 
-    /** L'écran se ferme : aucune connexion ne reste ouverte. */
+    /** L'écran se ferme ou passe derrière : aucune connexion ne reste ouverte, fiche et catégories comprises. */
     @Synchronized
     fun arreter() {
+        arrets++
         travail?.cancel()
+        travail = null
+        demandes.keys.toList().forEach { it.cancel() }
+    }
+
+    /** Une fiche demandée passe avant la catégorie en route. Rend de quoi la reprendre, ou nul. */
+    @Synchronized
+    private fun interrompre(): Job? = travail?.takeIf { it.isActive }?.also { it.cancel() }
+
+    /** Rien si l'écran s'est fermé, ou si une autre catégorie a été ouverte entre-temps. */
+    @Synchronized
+    private fun reprendre(interrompue: Job) {
+        if (travail === interrompue) ouvrir(ouverte, forcee)
     }
 
     private suspend fun historique(

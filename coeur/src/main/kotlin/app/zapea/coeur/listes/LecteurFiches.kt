@@ -2,8 +2,9 @@ package app.zapea.coeur.listes
 
 import java.io.InputStream
 
-/** Une longue série dépasse largement les petites réponses. */
-private const val FICHE_MAX = 2_000_000
+/** Mesurée entre 3 et 10 Ko : un film n'a pas besoin de plus. Une longue série, si. */
+private const val FICHE_FILM_MAX = 200_000
+private const val FICHE_SERIE_MAX = 2_000_000
 private const val TEXTE_MAX = 2_000
 private const val GENRE_MAX = 100
 private const val HEURE_S = 3_600L
@@ -41,7 +42,7 @@ class FicheSerie(
 
 /** Lève [EchecLecture] si la réponse n'est pas une fiche. */
 fun lireFicheFilm(flux: InputStream): FicheFilm {
-    val fiche = lireFiche(flux, "info", "movie_data")
+    val fiche = lireFiche(flux, FICHE_FILM_MAX, "info", "movie_data")
     val info = fiche.objet("info")
     return FicheFilm(
         resume = texteLong(info.texte("plot") ?: info.texte("description")),
@@ -55,7 +56,7 @@ fun lireFicheFilm(flux: InputStream): FicheFilm {
 
 /** Lève [EchecLecture] si la réponse n'est pas une fiche. */
 fun lireFicheSerie(flux: InputStream): FicheSerie {
-    val fiche = lireFiche(flux, "info", "episodes")
+    val fiche = lireFiche(flux, FICHE_SERIE_MAX, "info", "episodes")
     val info = fiche.objet("info")
     val episodes = parSaison(fiche["episodes"]).mapNotNull { (saison, rang, objet) -> episode(objet, saison, rang) }
     return FicheSerie(
@@ -74,11 +75,12 @@ fun ranger(episodes: List<Episode>): List<Episode> {
 
 private fun lireFiche(
     flux: InputStream,
+    limite: Int,
     vararg attendus: String,
 ): Map<*, *> {
     val lue =
         try {
-            lireJson(flux, FICHE_MAX) as? Map<*, *>
+            lireJson(flux, limite) as? Map<*, *>
         } catch (_: JsonInvalide) {
             null
         }

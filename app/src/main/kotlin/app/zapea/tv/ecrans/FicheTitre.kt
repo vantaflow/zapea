@@ -94,11 +94,15 @@ private class EtatSaisons(
     }
 }
 
-/** Fiche d'un film ou d'une série. [accord] : ce titre est verrouillé, et le code vient d'être donné pour lui seul. */
+/**
+ * Fiche d'un film ou d'une série. [accord] : ce titre est verrouillé, et le code vient d'être donné pour lui seul.
+ * [retours] : change au retour d'une autre application, qui a pu arrêter la lecture de la fiche.
+ */
 @Composable
 internal fun FicheTitre(
     titre: Titre,
     accord: Accord?,
+    retours: Int,
     services: Services,
     fermer: () -> Unit,
 ) {
@@ -108,7 +112,7 @@ internal fun FicheTitre(
     var bilan by remember { mutableStateOf<BilanFiche?>(null) }
     var relance by remember { mutableIntStateOf(0) }
     val selection = rememberSelection("fermer")
-    Effet(titre.liste, titre.trace, marquages, relance, enLigne) {
+    Effet(titre.liste, titre.trace, marquages, relance, enLigne, retours) {
         // Une fiche déjà lue reste, même si le réseau part.
         val lue = bilan
         val actuel = films.actuel(titre)

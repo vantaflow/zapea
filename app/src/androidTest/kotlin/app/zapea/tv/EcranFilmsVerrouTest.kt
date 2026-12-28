@@ -10,7 +10,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.listes.Sorte
 import app.zapea.coeur.secrets.Acces
+import app.zapea.tv.ecrans.ModeFilms
+import app.zapea.tv.ecrans.PorteFilms
 import app.zapea.tv.essai.ReponseEssai
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -163,16 +167,89 @@ class EcranFilmsVerrouTest : EssaiFilms() {
         attendreDit("protection", phrase(R.string.protection_series))
     }
 
+    /** Un seul film marqué ne dit rien des autres. */
     @Test
-    fun unFournisseurQuiMarqueSesFilmsSuffit() {
-        appels[drames] = { texte(films(1..1, ",\"is_adult\":1")) }
+    fun avecDesFilmsSignalesLEcranDitQueSeulsCeuxLaSontProteges() {
+        val signale = "{\"stream_id\":1,\"name\":\"Un\",\"is_adult\":1}"
+        appels[drames] = { texte("[$signale,{\"stream_id\":2,\"name\":\"Deux\"}]") }
         compte()
         choisirLeCode()
         ouvrirFilms()
-        attendreGrille("Drames (1)")
+        attendreGrille("Drames (2)")
         regle.waitUntil(20_000) { textes("titre-choisi") == listOf(verrouille) }
-        attendreAbsent("protection")
+        assertEquals(listOf("Deux"), textes("titre"))
+        attendreDit("protection", phrase(R.string.protection_films_signales))
     }
+
+    /** Le code tapé pour une catégorie ne doit jamais servir à celle qui prend sa place. */
+    @Test
+    fun lePanneauSeFermeSiSaCategorieDisparait() {
+        val liste = compte()
+        choisirLeCode()
+        ouvrirFilms()
+        attendreGrille("Drames (3)")
+        runBlocking {
+            donnees.verrouillerCategorie(categorie(liste, "Comédies").id)
+            donnees.verrouillerCategorie(categorie(liste, "Drames").id)
+        }
+        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
+        attendreGrille("Comédies")
+        appuyer(KeyEvent.KEYCODE_MENU)
+        regle.cliquer("action-verrou")
+        regle.attendre("code-1")
+        attendreDit("actions-categorie", "Comédies")
+        regle.onNodeWithTag("et-chaines").assertDoesNotExist()
+        runBlocking { donnees.films.ranger(liste, Sorte.FILM, mapOf("5" to "Drames")) }
+        attendreAbsent("saisie-code")
+        attendreGrille("Drames")
+        assertEquals(2, runBlocking { donnees.nombreVerrous() })
+    }
+
+    @Test
+    fun lePanneauDitQuUnGroupeEmporteSesChaines() {
+        val film = "#EXTINF:-1 group-title=\"G\",F\nhttp://x.invalid/movie/a/b/1.mkv\n"
+        reponses["/liste"] = { texte("#EXTM3U\n#EXTINF:-1,Une\nhttp://x.invalid/1\n$film") }
+        runBlocking { importateur.ajouter("Liste", Acces.M3u("http://localhost:${http.port}/liste")) }
+        ouvrirFilms()
+        attendreGrille("G (1)")
+        appuyer(KeyEvent.KEYCODE_MENU)
+        attendreDit("et-chaines", phrase(R.string.verrou_et_chaines))
+    }
+
+    /** « Accueil » ou « Retour » pendant que la base répond : rien ne s'ouvre derrière la personne qui part. */
+    @Test
+    fun unCodeDonneTropTardNOuvreRien() =
+        runBlocking {
+            val liste = compte()
+            services.films.rafraichir()
+            val drames = categorie(liste, "Drames")
+            services.films.ouvrir(drames.id).join()
+            val accord = choisirLeCode()
+            donnees.verrouillerCategorie(drames.id)
+            val (un, deux) = donnees.films.page(drames.id, 0, 2)
+            val porte = PorteFilms(donnees.films)
+
+            porte.ouvrir(un)
+            assertEquals(ModeFilms.CODE, porte.mode)
+            // S'arrête à la première lecture de la base, et ne finit qu'après le départ.
+            val partie = launch(start = CoroutineStart.UNDISPATCHED) { porte.autoriser(porte.titre!!, accord) }
+            porte.revenir()
+            partie.join()
+            assertEquals(listOf(ModeFilms.GRILLE, null, null), listOf(porte.mode, porte.titre, porte.accord))
+
+            // Un autre titre entre-temps : l'accord n'est pas pour lui.
+            porte.ouvrir(un)
+            val ancienne = launch(start = CoroutineStart.UNDISPATCHED) { porte.autoriser(porte.titre!!, accord) }
+            porte.revenir()
+            porte.ouvrir(deux)
+            ancienne.join()
+            assertEquals(listOf(ModeFilms.CODE, null), listOf(porte.mode, porte.accord))
+
+            // Titre disparu pendant la saisie : retour à la grille, sans accord qui traîne.
+            donnees.activer(liste, false)
+            porte.autoriser(porte.titre!!, accord)
+            assertEquals(listOf(ModeFilms.GRILLE, null), listOf(porte.mode, porte.accord))
+        }
 
     @Test
     fun laRechercheNeMontreAucunTitreDuCatalogue() {

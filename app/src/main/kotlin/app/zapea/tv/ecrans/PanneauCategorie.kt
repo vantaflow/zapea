@@ -2,7 +2,6 @@ package app.zapea.tv.ecrans
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -37,12 +36,20 @@ internal fun PanneauCategorie(
             fini()
         }
     }
-    Box(Modifier.background(FondVoile).padding(24.dp)) {
+    Column(
+        modifier = Modifier.background(FondVoile).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Montré aussi pendant la saisie : on sait toujours à quoi sert le code.
+        val nom = categorie.nom.ifEmpty { stringResource(R.string.groupe_sans_nom) }
+        Texte(nom, Modifier.testTag("actions-categorie"), taille = 22)
         when (etape) {
             EtapeVerrou.MENU -> {
                 val selection = rememberSelection("action-verrou")
                 Column(Modifier.testTag("actions"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Texte(categorie.nom.ifEmpty { stringResource(R.string.groupe_sans_nom) }, taille = 22)
+                    if (!categorie.deCompte) {
+                        Texte(stringResource(R.string.verrou_et_chaines), Modifier.testTag("et-chaines"))
+                    }
                     if (protection != null) Texte(stringResource(protection), Modifier.testTag("protection"))
                     val texte = if (categorie.verrouillee) R.string.deverrouiller else R.string.verrouiller
                     Bouton(stringResource(texte), selection.de("action-verrou")) {

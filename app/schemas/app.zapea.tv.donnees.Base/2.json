@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "6e369c878cf3d021f3b2171a93e9a440",
+    "identityHash": "f3aaa7bf1da44750f3ccee105ed22a32",
     "entities": [
       {
         "tableName": "coffre",
@@ -916,6 +916,16 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_titre_liste_cle` ON `${TABLE_NAME}` (`liste`, `cle`)"
+          },
+          {
+            "name": "index_titre_liste_empreinte",
+            "unique": false,
+            "columnNames": [
+              "liste",
+              "empreinte"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_titre_liste_empreinte` ON `${TABLE_NAME}` (`liste`, `empreinte`)"
           }
         ],
         "foreignKeys": [
@@ -935,7 +945,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6e369c878cf3d021f3b2171a93e9a440')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f3aaa7bf1da44750f3ccee105ed22a32')"
     ]
   }
 }

@@ -3,6 +3,7 @@ package app.zapea.tv
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.listes.Sorte
 import app.zapea.coeur.listes.TitreImporte
@@ -193,4 +194,24 @@ class EcranFilmsTest : EssaiFilms() {
             assertTrue("rang 19 900 : $loin ms", loin <= 200)
             assertTrue("lectures ${durees.sortedDescending().take(5)}", durees.count { it > 200 } <= 2)
         }
+
+    @Test
+    fun leChargementSArreteEnArrierePlanEtReprendAuRetour() {
+        appels["get_vod_streams&category_id=5"] = { ReponseEssai(corps = Lent()) }
+        compte()
+        ouvrirFilms()
+        val enCours = services.films.enCours
+        regle.waitUntil(20_000) { enCours.value.isNotEmpty() }
+        val scenario = regle.activityRule.scenario
+        scenario.moveToState(Lifecycle.State.CREATED)
+        // Sans la règle d'écran : derrière une autre application, il ne se dessine plus.
+        repeat(100) { if (enCours.value.isNotEmpty()) Thread.sleep(50) }
+        assertTrue(enCours.value.isEmpty())
+        appels["get_vod_streams&category_id=5"] = { texte(films(1..3)) }
+        val avant = vus.size
+        Thread.sleep(1_000)
+        assertEquals(avant, vus.size)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        attendreGrille("Drames (3)")
+    }
 }

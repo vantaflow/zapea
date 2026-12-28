@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import app.zapea.coeur.lecture.Fenetre
 import app.zapea.coeur.lecture.Planche
 import app.zapea.coeur.listes.Sorte
+import app.zapea.tv.donnees.Accord
 import app.zapea.tv.donnees.Categorie
 import app.zapea.tv.donnees.DonneesCatalogue
 import app.zapea.tv.donnees.Titre
@@ -182,5 +183,62 @@ class EtatFilms(
     fun viserTitre(rang: Int) {
         planche = planche.viser(rang)
         dansTitres = true
+    }
+}
+
+internal enum class ModeFilms { GRILLE, FICHE, CODE, ACTIONS }
+
+/** Ce qui est ouvert par-dessus la grille. Lire la base prend un instant : si l'on est parti, rien ne s'ouvre. */
+@Stable
+internal class PorteFilms(
+    private val films: DonneesCatalogue,
+) {
+    var mode by mutableStateOf(ModeFilms.GRILLE)
+        private set
+    var titre by mutableStateOf<Titre?>(null)
+        private set
+
+    /** Vaut pour [titre] et ses épisodes seulement. */
+    var accord by mutableStateOf<Accord?>(null)
+        private set
+
+    /** Catégorie dont les actions sont ouvertes : celle d'alors, même si la liste change derrière. */
+    var visee by mutableStateOf<Categorie?>(null)
+        private set
+
+    fun revenir() {
+        mode = ModeFilms.GRILLE
+        titre = null
+        accord = null
+        visee = null
+    }
+
+    fun agir(categorie: Categorie) {
+        revenir()
+        visee = categorie
+        mode = ModeFilms.ACTIONS
+    }
+
+    /** Le verrou est relu maintenant : celui de l'écran peut dater. Faux si le titre n'existe plus. */
+    suspend fun ouvrir(voulu: Titre): Boolean {
+        val actuel = films.actuel(voulu) ?: return false
+        if (mode != ModeFilms.GRILLE) return true
+        titre = actuel
+        accord = null
+        mode = if (actuel.verrouille) ModeFilms.CODE else ModeFilms.FICHE
+        return true
+    }
+
+    /** Le bon code vient d'être donné pour [demande]. */
+    suspend fun autoriser(
+        demande: Titre,
+        donne: Accord,
+    ) {
+        val actuel = films.actuel(demande, donne)
+        if (mode != ModeFilms.CODE || titre !== demande) return
+        if (actuel == null) return revenir()
+        titre = actuel
+        accord = donne
+        mode = ModeFilms.FICHE
     }
 }

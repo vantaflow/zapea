@@ -334,7 +334,9 @@
     <string name="films_illisible">Unreadable answer from the provider</string>
     <string name="films_introuvable">Not found at the provider</string>
     <string name="films_trop">Too many titles in this category: the others are not kept</string>
-    <string name="protection_films">Your provider does not flag adult movies. Only the category lock protects them.</string>
+    <string name="protection_films">No movie flagged as adult among those already loaded. Only the category lock protects them.</string>
+    <string name="protection_films_signales">Only movies flagged as adult by the provider are protected. Lock the category as well.</string>
+    <string name="verrou_et_chaines">This lock also covers the channels of the same group: removing it unlocks them.</string>
     <string name="protection_series">Your provider does not flag adult series. Only the category lock protects them.</string>
     <string name="verrous_a_revoir">The account of a playlist has changed: your category locks may now point to other movies. Review them in Settings, Parental control.</string>
     <string name="verrous_revus">I have reviewed these locks</string>

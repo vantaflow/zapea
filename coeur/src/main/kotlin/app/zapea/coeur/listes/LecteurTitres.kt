@@ -57,9 +57,14 @@ class LecteurTitres(
 ) {
     private var lus = 0
     private var caracteres = 0L
+    private val clesLues = mutableSetOf<String>()
 
     /** Entrées abîmées, sans identifiant, ou rangées dans trop de catégories. */
     var ignores = 0
+        private set
+
+    /** Titres déjà lus dans cette réponse : le verrou de chacun relirait tous les autres. */
+    var doublons = 0
         private set
 
     /** Titres d'autres catégories : certains fournisseurs ignorent la demande et envoient tout. */
@@ -82,6 +87,8 @@ class LecteurTitres(
                 val titre = objet?.takeIf { !demesuree }?.let { titre(it, categories) }
                 if (titre == null) {
                     ignores++
+                } else if (!clesLues.add(titre.cle)) {
+                    doublons++
                 } else {
                     lus++
                     caracteres += titre.taille

@@ -28,6 +28,7 @@ private val CREATIONS_2 =
         "CREATE INDEX IF NOT EXISTS `index_titre_categorie_generation_serie_ordre` " +
             "ON `titre` (`categorie`, `generation`, `serie`, `ordre`)",
         "CREATE INDEX IF NOT EXISTS `index_titre_liste_cle` ON `titre` (`liste`, `cle`)",
+        "CREATE INDEX IF NOT EXISTS `index_titre_liste_empreinte` ON `titre` (`liste`, `empreinte`)",
     )
 
 /** Ajoute seulement : rien de la version 0.2.0 n'est touché. */

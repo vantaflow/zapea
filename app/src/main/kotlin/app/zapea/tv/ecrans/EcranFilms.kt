@@ -2,6 +2,7 @@ package app.zapea.tv.ecrans
 
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,11 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -30,19 +34,18 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.Sorte
 import app.zapea.tv.R
-import app.zapea.tv.donnees.Accord
-import app.zapea.tv.donnees.Titre
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Une catégorie seulement traversée n'est pas demandée au fournisseur. */
 private const val REPOS_CATEGORIE_MS = 400L
 private val VALIDER = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
-
-private enum class ModeFilms { GRILLE, FICHE, CODE, ACTIONS }
 
 private val GardeFilms =
     listSaver<PlaceFilms?, Any?>(
@@ -64,12 +67,10 @@ fun EcranFilms(
     val portee = rememberPortee()
     var place by rememberSaveable(stateSaver = GardeFilms) { mutableStateOf(null) }
     val etat = remember { EtatFilms(films, place) }
-    var mode by remember { mutableStateOf(ModeFilms.GRILLE) }
-    var ouvert by remember { mutableStateOf<Titre?>(null) }
-    // Vaut pour un seul titre et ses épisodes. Oublié en quittant sa fiche.
-    var accord by remember { mutableStateOf<Accord?>(null) }
+    val porte = remember { PorteFilms(films) }
     var enRoute by remember { mutableStateOf(true) }
     var relance by remember { mutableIntStateOf(0) }
+    var relancee by remember { mutableIntStateOf(0) }
     var cause by remember { mutableStateOf<CauseEchec?>(null) }
     var sansRien by remember { mutableStateOf(false) }
     var protection by remember { mutableStateOf<Int?>(null) }
@@ -85,21 +86,20 @@ fun EcranFilms(
     val identifiants = listes?.map { it.id }
 
     DisposableEffect(Unit) { onDispose { services.films.arreter() } }
-    val revenir: () -> Unit = {
-        mode = ModeFilms.GRILLE
-        ouvert = null
-        accord = null
-    }
-    EnArrierePlan {
-        // Une saisie, ou ce que le code a ouvert, ne reste pas sans surveillance.
-        avaler = false
-        if (mode != ModeFilms.FICHE || accord != null) revenir()
-    }
-    Effet(identifiants, relance, enLigne) {
-        if (identifiants == null) return@Effet
+    val revenir = porte::revenir
+    val presence =
+        rememberPresence {
+            // Une saisie, ou ce que le code a ouvert, ne reste pas sans surveillance ; une connexion non plus.
+            avaler = false
+            if (porte.mode != ModeFilms.FICHE || porte.accord != null) revenir()
+            services.films.arreter()
+        }
+    Effet(identifiants, relance, enLigne, presence.retours) {
+        if (identifiants == null || !presence.devant) return@Effet
         enRoute = true
         try {
-            services.films.rafraichir(forcer = relance > 0)
+            services.films.rafraichir(forcer = relance != relancee)
+            relancee = relance
         } finally {
             enRoute = false
         }
@@ -116,32 +116,24 @@ fun EcranFilms(
             when {
                 liste == null || !services.parental.existe() -> null
                 etat.sorte == Sorte.SERIE -> R.string.protection_series
-                films.marqueDesAdultes(liste) -> null
+                films.marqueDesAdultes(liste) -> R.string.protection_films_signales
                 else -> R.string.protection_films
             }
     }
-    Effet(etat.categorie?.id, enLigne, mode == ModeFilms.GRILLE) {
+    val surGrille = porte.mode == ModeFilms.GRILLE
+    Effet(etat.categorie?.id, enLigne, surGrille, presence.retours) {
         val choisie = etat.categorie
-        if (choisie == null || mode != ModeFilms.GRILLE) return@Effet
+        if (choisie == null || !surGrille) return@Effet
         delay(REPOS_CATEGORIE_MS)
-        services.films.ouvrir(choisie.id)
+        if (presence.devant) services.films.ouvrir(choisie.id)
     }
     Effet(lues) { if (lues != null) etat.suivre() }
     Effet(etat.place) { etat.place?.let { place = it } }
 
-    val ouvrirTitre: (Titre) -> Unit = { titre ->
-        portee.launch {
-            // Relu maintenant : le verrou affiché peut dater.
-            val actuel = films.actuel(titre)
-            ouvert = actuel
-            when {
-                actuel == null -> etat.rafraichir()
-                actuel.verrouille -> mode = ModeFilms.CODE
-                else -> mode = ModeFilms.FICHE
-            }
-        }
-    }
-    BackHandler(enabled = mode != ModeFilms.GRILLE, onBack = revenir)
+    val visee = porte.visee?.let { voulue -> etat.categories?.firstOrNull { it.id == voulue.id } }
+    // Retirée par le fournisseur pendant la saisie : le code ne doit pas servir à une autre.
+    Effet(porte.visee, visee == null) { if (porte.visee != null && visee == null) revenir() }
+    BackHandler(enabled = !surGrille, onBack = revenir)
     Box(
         Modifier.fillMaxSize().testTag("ecran-films").onPreviewKeyEvent { evenement ->
             val avalee = avaler && evenement.nativeKeyEvent.keyCode in VALIDER
@@ -150,19 +142,17 @@ fun EcranFilms(
         },
         contentAlignment = Alignment.Center,
     ) {
-        val titre = ouvert
+        val titre = porte.titre
         when {
-            mode == ModeFilms.FICHE && titre != null -> FicheTitre(titre, accord, services, revenir)
-            mode == ModeFilms.CODE && titre != null ->
+            porte.mode == ModeFilms.FICHE && titre != null ->
+                // Une fiche par titre : ce qui a été lu pour l'un ne paraît jamais sous le nom d'un autre.
+                key(titre.liste, titre.trace) { FicheTitre(titre, porte.accord, presence.retours, services, revenir) }
+            porte.mode == ModeFilms.CODE && titre != null ->
                 DemanderCode(services.parental, revenir) { donne ->
-                    portee.launch {
-                        ouvert = films.actuel(titre, donne)
-                        accord = donne
-                        mode = ModeFilms.FICHE
-                    }
+                    portee.launch { porte.autoriser(titre, donne) }
                 }
-            mode == ModeFilms.ACTIONS ->
-                etat.categorie?.let { PanneauCategorie(it, protection, services, revenir) }
+            porte.mode == ModeFilms.ACTIONS ->
+                visee?.let { PanneauCategorie(it, protection, services, revenir) }
             listes != null ->
                 Accueil(
                     etat = etat,
@@ -182,10 +172,10 @@ fun EcranFilms(
                     actions =
                         ActionsFilms(
                             charger = { services.films.ouvrir(it.id) },
-                            ouvrir = ouvrirTitre,
-                            options = { _, clavier ->
+                            ouvrir = { voulu -> portee.launch { if (!porte.ouvrir(voulu)) etat.rafraichir() } },
+                            options = { categorie, clavier ->
                                 avaler = clavier
-                                mode = ModeFilms.ACTIONS
+                                porte.agir(categorie)
                             },
                         ),
                     ajouter = { ouvrir(Route(Ecran.AJOUTER)) },
@@ -193,6 +183,39 @@ fun EcranFilms(
                 )
         }
     }
+}
+
+/** Derrière une autre application, un écran ne se redessine plus : [devant] se lit donc sans attendre un dessin. */
+@Stable
+private class Presence {
+    var devant = true
+
+    /** Change à chaque retour, pour reprendre ce qui a été arrêté. */
+    var retours by mutableIntStateOf(0)
+}
+
+/** [partir] est appelé dès qu'une autre application passe devant. */
+@Composable
+private fun rememberPresence(partir: () -> Unit): Presence {
+    val activite = LocalActivity.current as? LifecycleOwner
+    val suite by rememberUpdatedState(partir)
+    val presence = remember { Presence() }
+    DisposableEffect(activite) {
+        val suivi =
+            LifecycleEventObserver { _, evenement ->
+                if (evenement == Lifecycle.Event.ON_START && !presence.devant) {
+                    presence.devant = true
+                    presence.retours++
+                }
+                if (evenement == Lifecycle.Event.ON_STOP) {
+                    presence.devant = false
+                    suite()
+                }
+            }
+        activite?.lifecycle?.addObserver(suivi)
+        onDispose { activite?.lifecycle?.removeObserver(suivi) }
+    }
+    return presence
 }
 
 /** Ce que l'écran dit de lui-même. [nom] sert aux essais. */

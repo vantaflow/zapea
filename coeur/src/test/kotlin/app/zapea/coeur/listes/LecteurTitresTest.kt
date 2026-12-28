@@ -155,11 +155,22 @@ class LecteurTitresTest {
     @Test
     fun `des titres demesures arretent la lecture avant de remplir la memoire`() {
         val affiche = "http://x.invalid/" + "x".repeat(8_000)
-        val titre = "{\"stream_id\":1,\"name\":\"Un\",\"stream_icon\":\"$affiche\"}"
-        val flux = FluxFabrique(sequenceOf("[$titre") + generateSequence { ",$titre" }.take(5_000))
+        val suite = "\"name\":\"Un\",\"stream_icon\":\"$affiche\"},"
+        val entrees = (1..5_000).asSequence().map { "{\"stream_id\":$it,$suite" }
+        val flux = FluxFabrique(sequenceOf("[") + entrees)
         var lus = 0
         val titres = LecteurTitres(flux, Sorte.FILM, "5").titres()
         assertEquals(CauseEchec.TROP_GROS, cause { titres.forEach { _ -> lus++ } })
         assertTrue("$lus lus", lus in 1_900..2_000)
+    }
+
+    @Test(timeout = 20_000)
+    fun `un numero repete n'est garde qu'une fois`() {
+        val un = "{\"stream_id\":7,\"name\":\"Un\"}"
+        val deux = "{\"stream_id\":8,\"name\":\"Deux\"}"
+        val flux = FluxFabrique(sequenceOf("[$un") + generateSequence { ",$un" }.take(49_999) + sequenceOf(",$deux]"))
+        val lecteur = LecteurTitres(flux, Sorte.FILM, "5")
+        assertEquals(listOf("f:7", "f:8"), lecteur.titres().map { it.cle }.toList())
+        assertEquals(49_999 to 0, lecteur.doublons to lecteur.ignores)
     }
 }

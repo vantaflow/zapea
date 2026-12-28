@@ -85,8 +85,12 @@ class LecteurFichesTest {
     fun `une longue serie est lue, une reponse demesuree est refusee`() {
         val mille = (1..4_000).joinToString(",", "{\"1\":[", "]}") { "{\"id\":$it,\"title\":\"${"x".repeat(200)}\"}" }
         assertEquals(4_000, serie(mille).episodes.size)
-        val trop = "{\"info\":{\"plot\":\"${"x".repeat(2_100_000)}\"}}"
-        assertEquals(CauseEchec.PAS_UNE_LISTE, cause { film(trop) })
+
+        fun texte(longueur: Int) = "{\"info\":{\"plot\":\"${"x".repeat(longueur)}\"}}"
+        assertEquals(CauseEchec.PAS_UNE_LISTE, cause { lireFicheSerie(flux(texte(2_100_000))) })
+        // Une fiche de film est petite : la même taille y est refusée bien plus tôt.
+        assertEquals("x".repeat(2_000), lireFicheSerie(flux(texte(300_000))).resume)
+        assertEquals(CauseEchec.PAS_UNE_LISTE, cause { film(texte(300_000)) })
     }
 
     @Test

@@ -18,6 +18,10 @@ private const val ATTENTE_ECHEC_MS = 300_000L
 private const val EN_MEME_TEMPS = 3
 private const val ECHECS_MAX = 2_000
 
+/** Plus grande qu'une affiche ordinaire : elle peut demander des dizaines de mégaoctets à elle seule. */
+private const val GRANDE_IMAGE = 2_000_000L
+private val uneGrandeALaFois = Any()
+
 /** Journal muet : des centaines d'images mortes y cacheraient les vraies pannes. */
 internal fun telechargementImages() =
     Telechargement({ _, _ -> }, IMAGE_MAX_OCTETS, Delais(connexionMs = 5_000, silenceMs = 5_000, totalMs = 10_000))
@@ -73,6 +77,7 @@ internal fun reduire(
     octets: ByteArray,
     cote: Int,
     couleurs: Bitmap.Config,
+    ouvrir: (BitmapFactory.Options) -> Bitmap? = { BitmapFactory.decodeByteArray(octets, 0, octets.size, it) },
 ): Bitmap? {
     val reglage = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(octets, 0, octets.size, reglage)
@@ -81,7 +86,8 @@ internal fun reduire(
     reglage.inJustDecodeBounds = false
     reglage.inPreferredConfig = couleurs
     reglage.inSampleSize = Integer.highestOneBit(maxOf(1, lu / cote))
-    val image = BitmapFactory.decodeByteArray(octets, 0, octets.size, reglage) ?: return null
+    val grande = reglage.outWidth.toLong() * reglage.outHeight > GRANDE_IMAGE
+    val image = (if (grande) synchronized(uneGrandeALaFois) { ouvrir(reglage) } else ouvrir(reglage)) ?: return null
     val echelle = cote.toFloat() / maxOf(image.width, image.height)
     if (echelle >= 1) return image
     val largeur = maxOf(1, (image.width * echelle).roundToInt())

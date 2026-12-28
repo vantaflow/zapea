@@ -30,6 +30,9 @@ private const val TITRES_MAX = 50_000
 
 /** Groupes d'une liste M3U : au-delà, elle est mal faite, et chacun coûte une ligne à écrire et à trier. */
 private const val GROUPES_MAX = 10_000
+
+/** Entrées de même nom, ou de même adresse, dans une liste M3U : le verrou de chacune relit toutes les autres. */
+private const val EXEMPLAIRES_MAX = 100
 private const val LOT_TITRES = 100
 private const val LOT_PURGE = 500
 
@@ -105,9 +108,9 @@ class DonneesCatalogue internal constructor(
         accord: Accord? = null,
     ): Passage =
         withContext(Dispatchers.IO) {
-            val lignes = requetes.sources(video.liste, video.titre.cle, video.titre.empreinte)
-            if (accord == null && lignes.any { it.verrouille }) return@withContext Passage.Verrouille
-            val adresse = lignes.firstOrNull()?.let { adresseDe(it, video) }
+            val ligne = requetes.sources(video.liste, video.titre.cle, video.titre.empreinte)
+            if (accord == null && ligne?.verrouille == true) return@withContext Passage.Verrouille
+            val adresse = ligne?.let { adresseDe(it, video) }
             if (adresse == null) Passage.Illisible else Passage.Libre(adresse)
         }
 
@@ -131,10 +134,9 @@ class DonneesCatalogue internal constructor(
         accord: Accord? = null,
     ): String? =
         withContext(Dispatchers.IO) {
-            val lignes = requetes.sources(titre.liste, titre.cle, titre.empreinte)
-            val permise = accord != null || lignes.none { it.verrouille }
-            val secret = lignes.firstNotNullOfOrNull { it.affiche }?.takeIf { permise }
-            secret?.let { coffre.lire()?.dechiffrer(AFFICHE, it) }
+            val ligne = requetes.sources(titre.liste, titre.cle, titre.empreinte)
+            val permise = ligne?.takeIf { accord != null || !it.verrouille }
+            permise?.affiche?.let { coffre.lire()?.dechiffrer(AFFICHE, it) }
         }
 
     /** Épisodes d'une série M3U, dans l'ordre. Aucun s'ils sont verrouillés et que l'[accord] manque. */
@@ -268,7 +270,9 @@ class DonneesCatalogue internal constructor(
     ): Int =
         withContext(Dispatchers.IO) {
             val chiffre = coffre.ecrire()
-            val groupes = films.groupBy { it.sorte to it.groupe }.values.take(GROUPES_MAX)
+            val bornes = Bornes()
+            val gardes = films.filter { bornes.accepte(it) }
+            val groupes = gardes.groupBy { it.sorte to it.groupe }.values.take(GROUPES_MAX)
             val enTrop = surplus + films.size - groupes.sumOf { it.size }
             try {
                 val categories = categoriesM3u(liste, groupes.map { it.first() })
@@ -365,6 +369,25 @@ class DonneesCatalogue internal constructor(
     private fun signaler() = ecritures.update { it + 1 }
 }
 
+/** Une liste mal faite peut répéter la même entrée des milliers de fois : au-delà, elle va au surplus. */
+private class Bornes {
+    private val exemplaires = mutableMapOf<String, Int>()
+    private val groupes = mutableMapOf<String, MutableSet<String>>()
+
+    fun accepte(titre: TitreImporte): Boolean {
+        // Une série paraît une fois dans chaque groupe où elle a un épisode.
+        val ou = titre.episode?.let { groupes.getOrPut(cleSerie(it.serie)) { mutableSetOf() } }
+        if (ou != null && titre.groupe !in ou && ou.size >= EXEMPLAIRES_MAX) return false
+        val reperes = listOfNotNull(titre.cle, titre.repere)
+        if (reperes.any { (exemplaires[it] ?: 0) >= EXEMPLAIRES_MAX }) return false
+        reperes.forEach { exemplaires[it] = (exemplaires[it] ?: 0) + 1 }
+        ou?.add(titre.groupe)
+        return true
+    }
+}
+
+private fun cleSerie(nom: String) = "sm:" + simplifier(nom)
+
 /** Clé de la marque qui verrouille une catégorie d'un compte. */
 private fun verrouDe(
     sorte: Sorte,
@@ -410,7 +433,7 @@ private fun lignesM3u(
         var ordre = 0
         for (titre in titres) {
             val nomSerie = titre.episode?.serie
-            val serie = nomSerie?.let { "sm:" + simplifier(it) }.orEmpty()
+            val serie = nomSerie?.let(::cleSerie).orEmpty()
             if (nomSerie != null && series.add(serie)) {
                 val entete = TitreImporte(cle = serie, nom = nomSerie, affiche = titre.affiche, sorte = titre.sorte)
                 yield(entete.enLigne(categorie, generation, ordre++, chiffre))

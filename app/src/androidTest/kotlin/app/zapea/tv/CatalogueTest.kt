@@ -17,6 +17,7 @@ import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.ouvrirBase
 import app.zapea.tv.essai.ReponseEssai
 import app.zapea.tv.essai.ServeurEssai
+import app.zapea.tv.listes.BilanFiche
 import app.zapea.tv.listes.Catalogues
 import app.zapea.tv.listes.Delais
 import app.zapea.tv.listes.MisesAJour
@@ -41,6 +42,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.FilterInputStream
 import java.io.InputStream
+import java.io.SequenceInputStream
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -629,4 +631,100 @@ class CatalogueTest : EssaiListes() {
             return super.read(b, off, len)
         }
     }
+
+    /** L'action arrête la connexion, attend, et rien ne revient ensuite. */
+    private suspend fun pendantUnChargement(action: suspend (MisesAJour, Long) -> Unit): LigneCategorie {
+        val liste = compte()
+        catalogues.rafraichir()
+        val drames = donnees.films.categories(liste, Sorte.FILM).first()
+        val debut = films(1..250, "5").dropLast(1).toByteArray()
+        appels["get_vod_streams&category_id=5"] = {
+            ReponseEssai(corps = SequenceInputStream(debut.inputStream(), Lent()))
+        }
+        val chargement = catalogues.ouvrir(drames.id)
+        withTimeout(20_000) { catalogues.enCours.first { (it[drames.id] ?: 0) >= 200 } }
+        withTimeout(10_000) {
+            action(MisesAJour(donnees, importateur, portee, catalogues = catalogues), liste)
+            chargement.join()
+        }
+        assertTrue(catalogues.enCours.value.isEmpty())
+        return drames
+    }
+
+    @Test
+    fun supprimerUneListeArreteSonChargement() =
+        runBlocking {
+            val drames = pendantUnChargement { misesAJour, liste -> assertTrue(misesAJour.supprimer(liste)) }
+            assertTrue(donnees.listes().isEmpty())
+            assertNull(donnees.films.categorie(drames.id))
+            assertEquals(0, gardes())
+        }
+
+    @Test
+    fun desactiverUneListeArreteSonChargement() =
+        runBlocking {
+            val drames = pendantUnChargement { misesAJour, liste -> misesAJour.activer(liste, false) }
+            // Ce qui était déjà lu attend le retour de la liste, sans se montrer.
+            assertEquals(200 to false, etat(drames).run { titres to complete })
+            assertEquals(0, donnees.films.nombre(drames.id))
+            vus.clear()
+            ouvrir(drames, forcer = true)
+            assertTrue("$vus", vus.isEmpty())
+        }
+
+    /** Le fournisseur a marqué le film entre deux chargements : l'exemplaire d'hier ne le livre pas. */
+    @Test
+    fun laMarqueAdulteDUnExemplaireVautPourTous() =
+        runBlocking {
+            val (hier, recente) = rangees(compte(), "Hier", "Récente")
+            donnees.films.remplir(hier.id, titres(1..2))
+            donnees.films.remplir(recente.id, sequenceOf(TitreImporte("f:1", "Film 1", adulte = true)))
+            assertEquals(listOf("Film 1", "Film 2"), noms(hier))
+            Parental(donnees).choisir("1234", null)
+            assertEquals(listOf("", "Film 2"), noms(hier))
+            val cache = donnees.films.page(hier.id, 0, 1).single()
+            assertEquals("", donnees.films.actuel(cache)!!.nom)
+        }
+
+    @Test
+    fun uneFichePasseAvantLaCategorieQuiReprendEnsuite() =
+        runBlocking {
+            val liste = compte()
+            catalogues.rafraichir()
+            val (drames, comedies) = donnees.films.categories(liste, Sorte.FILM)
+            ouvrir(comedies)
+            val titre = donnees.films.page(comedies.id, 0, 1).single()
+            val ouvertes = AtomicInteger()
+            var fiche = -1
+            appels["get_vod_streams&category_id=5"] = {
+                ouvertes.incrementAndGet()
+                ReponseEssai(corps = Lent())
+            }
+            appels["get_vod_info&vod_id=11"] = {
+                fiche = ouvertes.get()
+                // La catégorie reprise, elle, ira au bout.
+                appels["get_vod_streams&category_id=5"] = { texte(films(1..3, "5")) }
+                texte("{\"info\":{\"plot\":\"Histoire\"}}")
+            }
+            catalogues.ouvrir(drames.id)
+            withTimeout(10_000) { catalogues.enCours.first { drames.id in it } }
+            withTimeout(10_000) { while (ouvertes.get() == 0) delay(20) }
+            val lue = withTimeout(10_000) { catalogues.fiche(titre) }
+            assertEquals("Histoire", (lue as BilanFiche.Film).fiche.resume)
+            assertEquals(1, fiche)
+            withTimeout(20_000) { while (!etat(drames).complete) delay(50) }
+            assertEquals(3, donnees.films.nombre(drames.id))
+
+            // Écran fermé entre-temps : rien ne repart derrière lui.
+            appels["get_vod_streams&category_id=5"] = { ReponseEssai(corps = Lent()) }
+            appels["get_vod_info&vod_id=11"] = {
+                catalogues.arreter()
+                texte("{\"info\":{}}")
+            }
+            catalogues.ouvrir(drames.id, forcer = true)
+            withTimeout(10_000) { catalogues.enCours.first { drames.id in it } }
+            catalogues.fiche(titre)
+            delay(500)
+            assertTrue(catalogues.enCours.value.isEmpty())
+        }
 }
