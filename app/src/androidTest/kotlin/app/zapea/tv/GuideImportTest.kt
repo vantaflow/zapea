@@ -318,7 +318,8 @@ class GuideImportTest : EssaiListes() {
             donnees.activer(deux, true)
             maintenant += 60_000
             guides.rattraper()
-            assertEquals(2, titres(chaine(deux)).size)
+            // Un jour plus tard, le premier programme est trop ancien pour être gardé.
+            assertEquals(listOf("Émission 1 de b.fr"), titres(chaine(deux)))
         }
 
     @Test
