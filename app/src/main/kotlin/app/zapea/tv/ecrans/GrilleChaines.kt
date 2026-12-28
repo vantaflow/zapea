@@ -57,6 +57,7 @@ import app.zapea.tv.listes.Logos
 import kotlinx.coroutines.delay
 
 const val LIGNES_CHAINES = 9
+internal const val CADENAS = "🔒"
 private const val PAGE = 100
 private const val PAGES_MAX = 5
 private const val REPOS_LOGO_MS = 150L
@@ -268,7 +269,7 @@ fun GrilleChaines(
         }
         val tiers = Modifier.weight(1f)
         ColonneChoix(etat.gauche, !etat.dansChaines, tiers, "groupe", etat::viserRayon, longGroupe) { index ->
-            etat.rayons.getOrNull(index)?.let { Etiquette(it.titre(etat.rayons), Modifier.weight(1f)) }
+            etat.rayons.getOrNull(index)?.let { Etiquette(it.titre(etat.rayons, vu = true), Modifier.weight(1f)) }
         }
         val clic: (Int) -> Unit = {
             etat.viserChaine(it)
@@ -314,7 +315,10 @@ private fun EtatChaines.annonce(): String {
 }
 
 @Composable
-internal fun Rayon.titre(tous: List<Rayon>): String {
+internal fun Rayon.titre(
+    tous: List<Rayon>,
+    vu: Boolean = false,
+): String {
     val seule = tous.mapNotNull { it.liste?.id }.distinct().size == 1
     val nom =
         when {
@@ -324,8 +328,15 @@ internal fun Rayon.titre(tous: List<Rayon>): String {
             else -> groupe
         }
     val titre = stringResource(R.string.groupe_nombre, nom, chaines)
-    return if (verrouille) stringResource(R.string.groupe_verrouille, titre) else titre
+    return if (verrouille) verrouille(titre, vu) else titre
 }
+
+/** [vu] : à l'écran, un cadenas devant, car « verrouillé » serait coupé après un nom long. Sinon, un mot à dire. */
+@Composable
+internal fun verrouille(
+    titre: String,
+    vu: Boolean,
+): String = if (vu) "$CADENAS $titre" else stringResource(R.string.groupe_verrouille, titre)
 
 @Composable
 internal fun Chaine.titre(): String {

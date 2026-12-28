@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.zapea.tv.R
 import app.zapea.tv.donnees.Accord
@@ -120,7 +121,7 @@ internal fun GrilleFilms(
         }
         ColonneChoix(etat.gauche, !etat.dansTitres, Modifier.weight(1f), "categorie", choisir, appuyer) { index ->
             etat.categories?.getOrNull(index)?.let {
-                Texte(it.titre(plusieursListes), Modifier.weight(1f).padding(horizontal = 8.dp), lignes = 1)
+                Texte(it.titre(plusieursListes, vu = true), Modifier.weight(1f).padding(horizontal = 8.dp), lignes = 1)
             }
         }
         BoxWithConstraints(Modifier.weight(3f).fillMaxHeight()) {
@@ -201,10 +202,12 @@ private fun Carte(
     val image = titre?.let { rememberAffiche(it, null, affiches) }
     Column(modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (image == null) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Texte(nom, taille = 16, lignes = 5) }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Texte(nom, taille = 16, lignes = 5, alignement = TextAlign.Center)
+            }
         } else {
             Image(image, contentDescription = null, modifier = Modifier.weight(1f).testTag("affiche"))
-            Texte(nom, taille = 14, lignes = 1)
+            Texte(nom, taille = 14, lignes = 1, alignement = TextAlign.Center)
         }
     }
 }
@@ -230,10 +233,13 @@ internal fun Titre.enClair(): String =
     if (verrouille && nom.isEmpty()) stringResource(R.string.titre_verrouille) else nom
 
 @Composable
-internal fun Categorie.titre(plusieursListes: Boolean): String {
+internal fun Categorie.titre(
+    plusieursListes: Boolean,
+    vu: Boolean = false,
+): String {
     val propre = nom.ifEmpty { stringResource(R.string.groupe_sans_nom) }
     val situe = if (plusieursListes) stringResource(R.string.chaine_annonce, propre, nomListe) else propre
     // Jamais ouverte, elle n'a pas encore de nombre à montrer.
     val compte = if (titres > 0) stringResource(R.string.groupe_nombre, situe, titres) else situe
-    return if (verrouillee) stringResource(R.string.groupe_verrouille, compte) else compte
+    return if (verrouillee) verrouille(compte, vu) else compte
 }

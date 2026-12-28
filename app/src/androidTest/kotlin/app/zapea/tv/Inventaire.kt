@@ -1,10 +1,14 @@
 package app.zapea.tv
 
+import android.os.Build
 import android.view.KeyEvent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isDisplayed
@@ -12,10 +16,12 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import app.zapea.tv.ecrans.Accent
 import org.junit.Assert.assertTrue
 import kotlin.math.abs
 
 private const val APPUIS_MAX = 60
+private const val CADRE_MAX = 16
 
 /** Chaque élément qui se choisit doit avoir un nom à lire. */
 fun ComposeTestRule.controlerLesNoms(ou: String) {
@@ -25,6 +31,21 @@ fun ComposeTestRule.controlerLesNoms(ou: String) {
     val muets = choisissables.filter { nomLu(it).isBlank() }.map { it.config.getOrNull(SemanticsProperties.TestTag) }
     assertTrue("$ou : sans nom $muets", muets.isEmpty())
 }
+
+/** Le cadre de couleur est vraiment dessiné : un élément peut être choisi sans le montrer. Il en faut Android 8. */
+fun ComposeTestRule.verifierCadre() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    waitUntil(10_000) {
+        val pixels = onNode(isFocused()).captureToImage().toPixelMap()
+        val milieu = pixels.height / 2
+        (0 until minOf(CADRE_MAX, pixels.width)).any { proche(pixels[it, milieu], Accent) }
+    }
+}
+
+private fun proche(
+    lue: Color,
+    voulue: Color,
+): Boolean = abs(lue.red - voulue.red) + abs(lue.green - voulue.green) + abs(lue.blue - voulue.blue) < 0.15f
 
 private fun nomLu(noeud: SemanticsNode): String {
     val textes = noeud.config.getOrNull(SemanticsProperties.Text)

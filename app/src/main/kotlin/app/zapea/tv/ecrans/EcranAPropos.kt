@@ -7,8 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,10 +16,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
@@ -97,8 +98,7 @@ private fun LongTexte(
     val selection = rememberSelection("long-texte")
     val defilement = rememberScrollState()
     val portee = rememberPortee()
-    val interactions = remember { MutableInteractionSource() }
-    val choisi by interactions.collectIsFocusedAsState()
+    var choisi by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -115,8 +115,9 @@ private fun LongTexte(
                         portee.launch { defilement.animateScrollBy(pas) }
                     }
                     pas != 0f
-                }.focusProperties { canFocus = true }
-                .focusable(interactionSource = interactions)
+                }.onFocusChanged { choisi = it.isFocused }
+                .focusProperties { canFocus = true }
+                .focusable()
                 .background(FondBouton, Forme)
                 .border(3.dp, if (choisi) Accent else Color.Transparent, Forme)
                 .verticalScroll(defilement)

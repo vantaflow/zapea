@@ -345,7 +345,8 @@ private fun Onglet(
     action: () -> Unit,
 ) {
     val nom = stringResource(texte)
-    Bouton(if (ouvert) "● $nom" else nom, modifier, action = action)
+    // « • » et non « ● » : celui-ci vient d'une autre police et rendait le bouton plus haut que ses voisins.
+    Bouton(if (ouvert) "• $nom" else nom, modifier, action = action)
 }
 
 @Composable

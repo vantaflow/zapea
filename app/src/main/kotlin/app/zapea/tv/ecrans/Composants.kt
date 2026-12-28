@@ -5,8 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -40,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,8 +64,7 @@ internal fun Bouton(
     taille: Int = 18,
     action: () -> Unit,
 ) {
-    val interactions = remember { MutableInteractionSource() }
-    val choisi by interactions.collectIsFocusedAsState()
+    var choisi by remember { mutableStateOf(false) }
     Texte(
         texte,
         modifier =
@@ -75,8 +73,10 @@ internal fun Bouton(
                 .clip(Forme)
                 .background(FondBouton)
                 .border(3.dp, if (choisi) Accent else Color.Transparent, Forme)
+                // Demandé à l'élément lui-même : choisi dès son apparition, il l'annoncerait avant qu'on l'écoute.
+                .onFocusChanged { choisi = it.isFocused }
                 .focusProperties { canFocus = true }
-                .clickable(interactions, indication = null, role = Role.Button, onClick = action)
+                .clickable(null, indication = null, role = Role.Button, onClick = action)
                 .padding(horizontal = 20.dp, vertical = 10.dp),
         taille = taille,
     )
@@ -88,6 +88,7 @@ internal fun Texte(
     modifier: Modifier = Modifier,
     taille: Int = 18,
     lignes: Int = Int.MAX_VALUE,
+    alignement: TextAlign? = null,
 ) {
     Text(
         texte,
@@ -95,6 +96,7 @@ internal fun Texte(
         color = TexteClair,
         fontSize = taille.sp,
         maxLines = lignes,
+        textAlign = alignement,
         overflow = TextOverflow.Ellipsis,
     )
 }

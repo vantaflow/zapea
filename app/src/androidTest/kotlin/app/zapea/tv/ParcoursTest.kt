@@ -16,6 +16,9 @@ class ParcoursTest : EssaiGuide() {
     private val hauts =
         listOf("guide" to "ecran-guide", "chercher" to "ecran-recherche", "films" to "ecran-films")
 
+    /** Android y interdit les captures : des identifiants s'y voient. */
+    private val protegees = setOf("guides", "sauvegarde")
+
     private fun preparer() {
         ajouter("Une", "A/Info/1/a", "B/Info/2/b", "C/Sport/2")
         guide("a", "b")
@@ -44,6 +47,7 @@ class ParcoursTest : EssaiGuide() {
             valider()
             regle.waitUntil(20_000) { !regle.onAllNodesPresent("a-propos") }
             regle.controlerLesNoms(page)
+            if (page !in protegees) regle.verifierCadre()
             appuyer(KeyEvent.KEYCODE_BACK)
             regle.attendre(page).assertIsFocused()
         }

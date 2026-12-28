@@ -34,6 +34,7 @@ class EcranFilmsTest : EssaiFilms() {
         attendreDit("film-resume", "Histoire")
         attendreDit("film-infos", phrase(R.string.duree_heures, 1, 30))
         regle.attendre("fermer").assertIsFocused()
+        regle.verifierCadre()
         regle.controlerLesNoms("fiche")
 
         // La sélection est retrouvée, puis les catégories.
