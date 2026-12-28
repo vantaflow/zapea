@@ -12,7 +12,7 @@ INTERDITS = r'\b(?:LaunchedEffect|rememberCoroutineScope|collectAsState|produceS
 
 
 class Style(unittest.TestCase):
-    """Les deux règles de ktlint le plus souvent oubliées, vérifiées sans attendre la construction en ligne."""
+    """Les règles de ktlint les plus souvent oubliées, vérifiées sans attendre la construction en ligne."""
 
     def test_lignes_courtes_et_chaines_coupees(self):
         for dossier in ('app/src', 'coeur/src'):
@@ -22,6 +22,13 @@ class Style(unittest.TestCase):
                     fautive = len(ligne) > 120 or (not code.startswith(('import ', 'package ')) and ('(' in code)
                                                    and CHAINE.search(code))
                     self.assertFalse(fautive, f'{f.relative_to(RACINE)}:{n} {ligne.strip()}')
+
+    def test_imports_dans_l_ordre(self):
+        for dossier in ('app/src', 'coeur/src'):
+            for f in (RACINE / dossier).rglob('*.kt'):
+                lus = [x[7:] for x in f.read_text(encoding='utf-8').splitlines() if x.startswith('import ')]
+                ordre = sorted(lus, key=lambda x: (x.startswith(('java.', 'javax.', 'kotlin.')), x))
+                self.assertEqual(lus, ordre, f.relative_to(RACINE))
 
     def test_une_ligne_vide_avant_chaque_declaration_commentee(self):
         for dossier in ('app/src', 'coeur/src'):

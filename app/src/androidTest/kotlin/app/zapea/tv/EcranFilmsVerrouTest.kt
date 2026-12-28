@@ -14,8 +14,6 @@ import app.zapea.tv.ecrans.CADENAS
 import app.zapea.tv.ecrans.ModeFilms
 import app.zapea.tv.ecrans.PorteFilms
 import app.zapea.tv.essai.ReponseEssai
-import java.io.ByteArrayOutputStream
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -24,6 +22,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Le code parental dans l'écran des films : rien de ce qui est verrouillé ne se voit ni ne se demande sans lui. */
 @RunWith(AndroidJUnit4::class)
