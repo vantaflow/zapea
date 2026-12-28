@@ -11,6 +11,7 @@ import app.zapea.coeur.lecture.Panne
 import app.zapea.coeur.lecture.Piste
 import app.zapea.coeur.lecture.Rythme
 import app.zapea.coeur.lecture.TypePiste
+import app.zapea.coeur.lecture.Usage
 import app.zapea.coeur.lecture.aReprendre
 import app.zapea.coeur.lecture.causeArret
 import app.zapea.coeur.lecture.dureeSure
@@ -76,7 +77,7 @@ private class Issue(
 
 /**
  * Lit un film ou un épisode, et garde où il en est. Le verrou est relu à chaque ouverture, et l'adresse jamais
- * gardée. Une seule connexion à la fois. À utiliser depuis le fil principal.
+ * gardée. Chaque ouverture attend sa place du [Gardien]. À utiliser depuis le fil principal.
  */
 class Projecteur(
     private val donnees: Donnees,
@@ -84,9 +85,10 @@ class Projecteur(
     private val surface: SurfaceView,
     private val portee: CoroutineScope,
     private val enLigne: StateFlow<Boolean>,
+    private val gardien: Gardien,
     /** Position, durée et fin de la vidéo : à écrire hors de la portée de l'écran. */
     private val garder: (Video, Long, Long, Boolean) -> Unit,
-    /** Ferme les autres connexions au fournisseur, et rend la main une fois que c'est fait. */
+    /** Arrête les textes du catalogue en route, et rend la main une fois que c'est fait. */
     private val ceder: suspend () -> Unit = {},
     private val compte: suspend (Long) -> EtatCompte? = { null },
     private val rythme: Rythme = Rythme(),
@@ -98,6 +100,9 @@ class Projecteur(
     private val pause = MutableStateFlow(false)
     private val choix = ChoixPistes(lecteur)
     private var ouverture: Job? = null
+
+    /** Rang de la dernière ouverture : une ancienne, qui finirait en retard, ne doit pas fermer la nouvelle. */
+    private var derniereOuverture = 0
     private var saut: Job? = null
 
     /** Endroit visé par des appuis pas encore appliqués. */
@@ -301,9 +306,40 @@ class Projecteur(
         seance.value = seance.value?.copy(etat = etat)
     }
 
-    /** Relit le verrou, puis ouvre la vidéo et attend qu'elle s'arrête. Nul si elle ne peut pas être ouverte. */
+    /** Prend une place, ouvre la vidéo et attend qu'elle s'arrête. Nul si elle ne peut pas être ouverte. */
     private suspend fun ouvrir(): Issue? {
         val video = seance.value?.video ?: return null
+        val rang = ++derniereOuverture
+        return gardien.tenir(video.liste, Usage.LECTURE, { rendreVideo(rang) }, ::perdre) { passer(video) }
+    }
+
+    /** Garde où en est une vidéo interrompue, puis attend la coupure. Une ouverture plus récente l'a déjà fait. */
+    private suspend fun rendreVideo(rang: Int) {
+        if (rang == derniereOuverture) {
+            noter()
+            compterLeTemps(false)
+            commencee = false
+            lecteur.fermer()
+        }
+        lecteur.attendreCoupure()
+    }
+
+    /** Place refusée, ou reprise par une autre connexion. Rien ne repart seul : ce serait la lui reprendre. */
+    private fun perdre(par: Usage): Issue? {
+        saut?.cancel()
+        visee = null
+        textes.value = emptyList()
+        if (par == Usage.ENREGISTREMENT) {
+            changer(EtatLecture.Echec(CauseArret.ENREGISTREMENT_EN_COURS))
+        } else {
+            permis = null
+            seance.value = null
+        }
+        return null
+    }
+
+    /** Relit le verrou, puis lit la vidéo. */
+    private suspend fun passer(video: Video): Issue? {
         val passage = donnees.films.passage(video, permis)
         if (passage is Passage.Libre) return lire(passage)
         if (passage == Passage.Verrouille) {

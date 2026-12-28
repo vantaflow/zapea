@@ -14,6 +14,7 @@ import app.zapea.coeur.lecture.Piste
 import app.zapea.coeur.lecture.Revue
 import app.zapea.coeur.lecture.Rythme
 import app.zapea.coeur.lecture.TypePiste
+import app.zapea.coeur.lecture.Usage
 import app.zapea.coeur.lecture.Vue
 import app.zapea.coeur.lecture.Vues
 import app.zapea.coeur.lecture.borner
@@ -110,13 +111,17 @@ private class Arret(
     val positionMs: Long,
 )
 
-/** Passe d'une chaîne à l'autre. Toute ouverture passe par [ouvrir]. À utiliser depuis le fil principal. */
+/**
+ * Passe d'une chaîne à l'autre. Toute ouverture passe par [ouvrir], avec une place donnée par le [Gardien]. À utiliser
+ * depuis le fil principal.
+ */
 class Zappeur(
     private val donnees: Donnees,
     private val lecteur: Lecteur,
     private val surface: SurfaceView,
     private val portee: CoroutineScope,
     private val enLigne: StateFlow<Boolean>,
+    private val gardien: Gardien,
     private val compte: suspend (Long) -> EtatCompte? = { null },
     private val rythme: Rythme = Rythme(),
     private val horloge: () -> Long = System::currentTimeMillis,
@@ -124,6 +129,9 @@ class Zappeur(
     private val vision = MutableStateFlow<Vision?>(null)
     private val verrou = Mutex()
     private var ouverture: Job? = null
+
+    /** Rang de la dernière ouverture : une ancienne, qui finirait en retard, ne doit pas fermer la nouvelle. */
+    private var derniereOuverture = 0
     private var vues: Vues? = null
     private var suspendu = false
     private val pause = MutableStateFlow(false)
@@ -481,13 +489,37 @@ class Zappeur(
         }
         val maintenant = horloge()
         val moment = revue?.let { Moment(it.depuis, it.finDemandee(maintenant), maintenant, it.forme) }
-        return when (val passage = donnees.passage(chaine.id, accord, moment)) {
-            // Certaines listes ajoutent des options après « | », inconnues du lecteur.
-            is Passage.Libre -> lire(regard, passage.adresse.substringBefore('|'))
-            Passage.SansRelecture -> null.also { changer(EtatLecture.Echec(CauseArret.SANS_RELECTURE)) }
-            Passage.Verrouille -> null.also { changer(EtatLecture.Verrou) }
-            Passage.Illisible -> null.also { changer(EtatLecture.Echec(CauseArret.A_RESSAISIR)) }
+        val rang = ++derniereOuverture
+        // La place d'abord : le verrou reste la dernière lecture avant d'ouvrir, et aucune adresse n'attend.
+        return gardien.tenir(chaine.liste, Usage.LECTURE, { rendreVideo(rang) }, ::perdre) {
+            when (val passage = donnees.passage(chaine.id, accord, moment)) {
+                // Certaines listes ajoutent des options après « | », inconnues du lecteur.
+                is Passage.Libre -> lire(regard, passage.adresse.substringBefore('|'))
+                Passage.SansRelecture -> null.also { changer(EtatLecture.Echec(CauseArret.SANS_RELECTURE)) }
+                Passage.Verrouille -> null.also { changer(EtatLecture.Verrou) }
+                Passage.Illisible -> null.also { changer(EtatLecture.Echec(CauseArret.A_RESSAISIR)) }
+            }
         }
+    }
+
+    /** Une ouverture plus récente a déjà fermé celle-ci : il ne reste qu'à attendre la coupure. */
+    private suspend fun rendreVideo(rang: Int) {
+        if (rang == derniereOuverture) lecteur.fermer()
+        lecteur.attendreCoupure()
+    }
+
+    /** Place refusée, ou reprise par une autre connexion. Rien ne repart seul : ce serait la lui reprendre. */
+    private fun perdre(par: Usage): Arret? {
+        saut?.cancel()
+        visee = null
+        textes.value = emptyList()
+        if (par == Usage.ENREGISTREMENT) {
+            changer(EtatLecture.Echec(CauseArret.ENREGISTREMENT_EN_COURS))
+        } else {
+            permis = null
+            vision.value = null
+        }
+        return null
     }
 
     /** Retrouve le programme dans le guide, une fois le code donné s'il en faut un. */

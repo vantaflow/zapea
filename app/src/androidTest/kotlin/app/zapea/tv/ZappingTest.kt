@@ -15,11 +15,13 @@ import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.REPRISE
 import app.zapea.tv.lecture.EtatLecture
+import app.zapea.tv.lecture.Gardien
 import app.zapea.tv.lecture.NON
 import app.zapea.tv.lecture.Regard
 import app.zapea.tv.lecture.Zappeur
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +42,12 @@ class ZappingTest : EssaiBase() {
     private val lecteur = FauxLecteur()
     private val enLigne = MutableStateFlow(true)
     private var compte: EtatCompte? = null
+
+    /** Questions posées au fournisseur sur l'état du compte. */
+    private var questions = 0
+
+    /** Très patient : une place oubliée ferait échouer l'essai, au lieu de le ralentir. */
+    private var gardien = nouveauGardien(60_000)
     private val rythme = Rythme(listOf(100, 100, 100), refusMs = 100, stableMs = 400, silenceMs = 1_000)
     private lateinit var zappeur: Zappeur
 
@@ -49,9 +57,15 @@ class ZappingTest : EssaiBase() {
     @After
     fun arreter() = finir(portee)
 
+    private fun nouveauGardien(attenteMs: Long) = Gardien({ donnees.abonnement(it) }, { _, _ -> }, attenteMs)
+
     /** Comme une nouvelle ouverture de l'application. Depuis le fil principal. */
     private fun nouveauZappeur() {
-        zappeur = Zappeur(donnees, lecteur, SurfaceView(contexte), portee, enLigne, { compte }, rythme)
+        val demander: suspend (Long) -> EtatCompte? = {
+            questions++
+            compte
+        }
+        zappeur = Zappeur(donnees, lecteur, SurfaceView(contexte), portee, enLigne, gardien, demander, rythme)
     }
 
     /** Chaque chaîne s'écrit « nom/groupe » ou « nom/groupe/numéro ». */
@@ -66,8 +80,12 @@ class ZappingTest : EssaiBase() {
         },
     ) { InfosListe() }
 
-    private suspend fun nouvelleListe(vararg chaines: String): Long =
-        donnees.ajouterListe("Liste", Acces.M3u("a")).also { importer(it, *chaines) }
+    private suspend fun nouvelleListe(vararg chaines: String): Long = nouvelleListe(Acces.M3u("a"), *chaines)
+
+    private suspend fun nouvelleListe(
+        acces: Acces,
+        vararg chaines: String,
+    ): Long = donnees.ajouterListe("Liste", acces).also { importer(it, *chaines) }
 
     private suspend fun chaine(
         liste: Long,
@@ -383,5 +401,140 @@ class ZappingTest : EssaiBase() {
             attendreEtat { it is EtatLecture.Image }
             zappeur.zapper(true)
             attendre("C")
+        }
+
+    @Test
+    fun uneChaineNAttendQueLaCoupureDeLaPrecedente() =
+        essai {
+            val liste = nouvelleListe("A/G", "B/G")
+            zappeur.regarder(chaine(liste, "A"), "G")
+            attendre("A")
+            val coupure = Job()
+            lecteur.retard = coupure
+            zappeur.zapper(true)
+            delay(800)
+            // L'image et le son s'arrêtent tout de suite, mais rien ne s'ouvre.
+            assertFalse(lecteur.ouvert)
+            assertEquals(listOf("a:A"), lecteur.ouvertes)
+            assertEquals(EtatLecture.Chargement, zappeur.etat.value!!.etat)
+            coupure.complete()
+            attendre("B")
+            assertEquals(listOf("a:A", "a:B"), lecteur.ouvertes)
+            assertFalse(lecteur.doublee)
+        }
+
+    @Test
+    fun uneFermetureEnRetardNeCoupeJamaisLaChaineSuivante() =
+        essai {
+            gardien = nouveauGardien(500)
+            nouveauZappeur()
+            val liste = nouvelleListe("A/G", "B/G")
+            zappeur.regarder(chaine(liste, "A"), "G")
+            attendre("A")
+            val coupure = Job()
+            lecteur.retard = coupure
+            zappeur.zapper(true)
+            // Bloquée, l'ancienne connexion ne prive pas de vidéo.
+            attendre("B")
+            coupure.complete()
+            delay(500)
+            assertTrue(lecteur.ouvert)
+            assertEquals(1, lecteur.fermetures)
+            assertEquals(listOf("a:A", "a:B"), lecteur.ouvertes)
+            assertTrue(zappeur.etat.value!!.etat is EtatLecture.Image)
+        }
+
+    private suspend fun attendreRefus() = attendreEtat { it == EtatLecture.Echec(CauseArret.ENREGISTREMENT_EN_COURS) }
+
+    @Test
+    fun unEnregistrementRefuseUneAutreChaineSansAucunAppel() =
+        essai {
+            val liste = nouvelleListe("A/G", "B/G")
+            val film = FauxEnregistrement(gardien, liste)
+            assertTrue(film.accorde())
+            zappeur.regarder(chaine(liste, "A"), "G")
+            attendreRefus()
+            zappeur.zapper(true)
+            attendre("B")
+            delay(800)
+            attendreRefus()
+            assertTrue("${lecteur.ouvertes}", lecteur.ouvertes.isEmpty())
+            assertEquals(0, questions)
+            film.finir()
+            zappeur.reessayer()
+            attendreEtat { it is EtatLecture.Image }
+            assertEquals(listOf("a:B"), lecteur.ouvertes)
+        }
+
+    @Test
+    fun laChaineCedeeAUnEnregistrementLeDitEtNeSeRouvrePas() =
+        essai {
+            val liste = nouvelleListe("A/G")
+            zappeur.regarder(chaine(liste, "A"), "G")
+            attendre("A")
+            val film = FauxEnregistrement(gardien, liste)
+            assertTrue(film.accorde())
+            assertFalse(lecteur.ouvert)
+            attendreRefus()
+            delay(800)
+            assertEquals(1, lecteur.ouvertes.size)
+            assertEquals(0, questions)
+            film.finir()
+        }
+
+    @Test
+    fun deuxListesDuMemeAbonnementPartagentLaPlace() =
+        essai {
+            val une = nouvelleListe(Acces.Xtream("tele.invalid", "moi", "a"), "A/G")
+            val deux = nouvelleListe(Acces.Xtream("http://TELE.invalid:8080/", "moi", "a"), "B/G")
+            val autre = nouvelleListe(Acces.Xtream("tele.invalid", "toi", "a"), "C/G")
+            val film = FauxEnregistrement(gardien, une)
+            assertTrue(film.accorde())
+            zappeur.regarder(chaine(deux, "B"), "G")
+            attendreRefus()
+            zappeur.regarder(chaine(autre, "C"), "G")
+            attendreEtat { it is EtatLecture.Image }
+            // Le fournisseur en annonce deux : la chaîne et l'enregistrement tiennent ensemble.
+            donnees.noterConnexions(donnees.acces(une)!!, 2)
+            zappeur.regarder(chaine(deux, "B"), "G")
+            attendreEtat { it is EtatLecture.Image && lecteur.ouvertes.size == 2 }
+            assertEquals(listOf("a:C", "a:B"), lecteur.ouvertes)
+            film.finir()
+        }
+
+    @Test
+    fun suspendreRendLaPlace() =
+        essai {
+            val liste = nouvelleListe("A/G")
+            zappeur.regarder(chaine(liste, "A"), "G")
+            attendre("A")
+            zappeur.suspendre()
+            val film = FauxEnregistrement(gardien, liste)
+            assertTrue(film.accorde())
+            // Rendue, et non reprise : l'écran n'a rien à dire avant le retour.
+            assertFalse(zappeur.etat.value!!.etat is EtatLecture.Echec)
+            zappeur.continuer()
+            attendreRefus()
+            film.finir()
+        }
+
+    /** Pendant l'instant d'attente, la demande de place, le passage ou l'ouverture. */
+    @Test
+    fun fermerANImporteQuelMomentNeGardeAucunePlace() =
+        essai {
+            val liste = nouvelleListe("A/G")
+            val a = chaine(liste, "A")
+            longArrayOf(0, 100, 195, 198, 200, 202, 204, 207, 210, 215, 220, 230, 250, 400).forEach { attente ->
+                zappeur.regarder(a, "G")
+                delay(attente)
+                zappeur.fermer()
+                val film = FauxEnregistrement(gardien, liste)
+                assertTrue("après $attente ms", film.accorde())
+                film.finir()
+                assertFalse("après $attente ms", lecteur.ouvert)
+            }
+            zappeur.regarder(a, "G")
+            attendre("A")
+            assertFalse(lecteur.doublee)
         }
 }

@@ -45,6 +45,20 @@ class Donnees(unittest.TestCase):
         donnees = (RACINE / 'app/src/main/kotlin/app/zapea/tv/donnees/Donnees.kt').read_text(encoding='utf-8')
         self.assertEqual(donnees.count('adresseDe('), 2)
 
+    def test_aucune_video_sans_place_du_gardien(self):
+        """Un abonnement dépassé peut être bloqué : une seule porte compte les connexions vidéo (D-39)."""
+        textes = {f.name: f.read_text(encoding='utf-8') for f in (RACINE / 'app/src/main').rglob('*.kt')}
+        construits = [nom for nom, texte in textes.items() if re.search(r'(?<!class )\bGardien\(', texte)]
+        self.assertEqual(construits, ['Zapea.kt'])
+        ouvrent = {nom for nom, texte in textes.items() if '.passage(' in texte or 'donnees.adresse(' in texte}
+        self.assertEqual(ouvrent, {'EcranSuite.kt', 'Projecteur.kt', 'Zappeur.kt'})
+        for nom in ouvrent:
+            self.assertIn('gardien.tenir(', textes[nom], nom)
+        # Le journal ne dit ni la liste, ni l'abonnement.
+        gardien = textes['Gardien.kt']
+        self.assertEqual(set(re.findall(r'\bnoter\((.*?)\)', gardien)), {'LENTE, null'})
+        self.assertIn('private const val LENTE = "Connexion lente à se fermer"\n', gardien)
+
     def test_aucun_titre_d_une_chaine_masquee_ou_verrouillee(self):
         texte = (RACINE / 'app/src/main/kotlin/app/zapea/tv/donnees/BaseGuide.kt').read_text(encoding='utf-8')
         self.assertIn('WHERE c.masquee = 0', texte)

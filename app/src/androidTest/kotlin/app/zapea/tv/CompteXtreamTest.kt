@@ -77,6 +77,39 @@ class CompteXtreamTest : EssaiListes() {
             }
         }
 
+    private fun dire(connexions: String) {
+        appels[null] = { texte("{\"user_info\":{\"auth\":1,\"max_connections\":$connexions}}") }
+    }
+
+    @Test
+    fun leNombreDeVideosPermisesSuitCeQueDitLeCompte() =
+        runBlocking {
+            dire("\"2\"")
+            val liste = comptePret()
+
+            suspend fun permises() = donnees.abonnement(liste).permises
+            assertEquals(2, permises())
+            // Zéro, ou rien : on ne sait plus, donc une seule.
+            listOf("0", "null").forEach {
+                dire("4")
+                verifierReussi(300, importateur.importer(liste))
+                assertEquals(4, permises())
+                dire(it)
+                verifierReussi(300, importateur.importer(liste))
+                assertEquals(it, 1, permises())
+            }
+            dire("3")
+            verifierReussi(300, importateur.importer(liste))
+            // Une mise à jour ratée n'apprend rien : le dernier nombre reste.
+            listOf("{\"user_info\":{\"auth\":0,\"max_connections\":1}}", "<html>").forEach {
+                appels[null] = { texte(it) }
+                assertTrue(it, importateur.importer(liste) is Bilan.Echec)
+                assertEquals(it, 3, permises())
+            }
+            rouvrir()
+            assertEquals(3, permises())
+        }
+
     @Test
     fun uneReponseCoupeeOuInutilisableGardeLAncienneListe() =
         runBlocking {

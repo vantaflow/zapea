@@ -114,6 +114,7 @@ fun EcranTele(
                 surface = surface,
                 portee = portee,
                 enLigne = enLigne,
+                gardien = services.gardien,
                 compte = services.compte,
                 rythme = services.rythme,
                 horloge = services.horloge,

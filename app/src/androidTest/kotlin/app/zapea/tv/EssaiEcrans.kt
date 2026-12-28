@@ -36,6 +36,7 @@ import app.zapea.coeur.lecture.Rythme
 import app.zapea.tv.donnees.Parental
 import app.zapea.tv.ecrans.AppZapea
 import app.zapea.tv.ecrans.Services
+import app.zapea.tv.lecture.Gardien
 import app.zapea.tv.lecture.Lecteur
 import app.zapea.tv.listes.Affiches
 import app.zapea.tv.listes.Catalogues
@@ -145,6 +146,7 @@ abstract class EssaiEcrans : EssaiListes() {
                 enLigne = reseau,
                 compte = Comptes(donnees, journal::noter)::etat,
                 rythme = rythme,
+                gardien = Gardien(donnees::abonnement, journal::noter),
                 lecteur = { vraiLecteur(it) ?: lecteur },
                 horloge = { heureGuide },
                 journal = journal::lire,

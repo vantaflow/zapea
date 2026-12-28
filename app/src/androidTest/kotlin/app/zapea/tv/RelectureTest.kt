@@ -20,6 +20,7 @@ import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.Passage
 import app.zapea.tv.lecture.EtatLecture
+import app.zapea.tv.lecture.Gardien
 import app.zapea.tv.lecture.Regard
 import app.zapea.tv.lecture.Zappeur
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +46,7 @@ private const val HEURE = 60 * MINUTE
 class RelectureTest : EssaiBase() {
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val lecteur = FauxLecteur()
+    private val gardien = Gardien({ donnees.abonnement(it) }, { _, _ -> })
 
     /** Une heure ronde ; les programmes durent une heure et commencent à l'heure. */
     private var maintenant = System.currentTimeMillis() / HEURE * HEURE + 30 * MINUTE
@@ -79,6 +81,7 @@ class RelectureTest : EssaiBase() {
                     surface = SurfaceView(contexte),
                     portee = portee,
                     enLigne = MutableStateFlow(true),
+                    gardien = gardien,
                     rythme = Rythme(listOf(100, 100, 100), refusMs = 100, stableMs = 400, silenceMs = 1_000),
                     horloge = { maintenant },
                 )
@@ -279,7 +282,7 @@ class RelectureTest : EssaiBase() {
                 val rythme = Rythme(listOf(100, 100, 100), refusMs = 100)
                 val enLigne = MutableStateFlow(true)
                 val surface = SurfaceView(contexte)
-                zappeur = Zappeur(donnees, lecteur, surface, portee, enLigne, { null }, rythme) { maintenant }
+                zappeur = Zappeur(donnees, lecteur, surface, portee, enLigne, gardien, { null }, rythme) { maintenant }
                 revoir(-3)
                 attendreOuvertures(2)
                 assertTrue(lecteur.ouvertes[0].contains("/timeshift/a/b/"))

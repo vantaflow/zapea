@@ -34,6 +34,7 @@ import app.zapea.coeur.lecture.panneLecture
 import app.zapea.coeur.lecture.tamponFilm
 import app.zapea.coeur.listes.PROTOCOLES
 import app.zapea.coeur.listes.certificatRefuse
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.thread
 
 @OptIn(UnstableApi::class)
@@ -47,6 +48,9 @@ class LecteurMedia3(
     private var sources: SourcesVideo? = null
     private var constat = Constat()
     private var ouvertA = 0L
+
+    /** Finie quand la dernière connexion fermée est vraiment coupée. */
+    private var coupure = CompletableDeferred(Unit)
 
     init {
         // Le journal de Media3 peut contenir des adresses.
@@ -141,12 +145,27 @@ class LecteurMedia3(
     }
 
     override fun fermer() {
-        // Avant le moteur, qui attendrait la réponse d'un serveur lent. Couper une connexion est un accès au réseau.
-        sources?.let { thread(name = "fermer-video") { it.fermer() } }
+        // Avant le moteur, qui attendrait la réponse d'un serveur lent.
+        sources?.let(::couper)
         sources = null
         moteur?.release()
         moteur = null
     }
+
+    /** Couper une connexion est un accès au réseau : jamais sur le fil principal. */
+    private fun couper(ouvertes: SourcesVideo) {
+        val finie = CompletableDeferred<Unit>()
+        coupure = finie
+        thread(name = "fermer-video") {
+            try {
+                ouvertes.fermer()
+            } finally {
+                finie.complete(Unit)
+            }
+        }
+    }
+
+    override suspend fun attendreCoupure() = coupure.await()
 
     private inner class Ecoute(
         private val adresse: String,

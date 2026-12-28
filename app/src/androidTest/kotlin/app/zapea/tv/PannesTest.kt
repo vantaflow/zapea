@@ -36,10 +36,15 @@ class PannesTest : EssaiEcrans() {
         }
     }
 
-    private fun commencer(acces: Acces) {
+    /** [avant] : une fois la liste ajoutée, avant de choisir la chaîne. */
+    private fun commencer(
+        acces: Acces,
+        avant: suspend () -> Unit = {},
+    ) {
         runBlocking {
             assertTrue(importateur.ajouter("Ma liste", acces) is Bilan.Reussi)
             donnees.regler("droits_acceptes", "oui")
+            avant()
         }
         rouvrirEcrans()
         regle.attendre("chaine-choisi").performClick()
@@ -94,9 +99,11 @@ class PannesTest : EssaiEcrans() {
     @Test
     fun unGenreDAdresseInconnuNOuvreAucuneConnexion() = verifier("udp://239.0.0.1:1234", R.string.lecture_format, 0)
 
+    /** [avant] : ce que dit le compte à l'ajout de la liste, puis [etat] après un refus. */
     private fun xtream(
         etat: String,
         cause: Int,
+        avant: String = "\"auth\":1",
     ) {
         val code = "FauxCode${System.nanoTime()}"
         // Le premier appel, à l'ajout de la liste, doit réussir.
@@ -105,7 +112,7 @@ class PannesTest : EssaiEcrans() {
             when {
                 "live_streams" in it -> texte("[{\"stream_id\":7,\"name\":\"Une\"}]")
                 "categories" in it -> texte("[]")
-                else -> texte("{\"user_info\":{${if (refus) etat else "\"auth\":1"}}}")
+                else -> texte("{\"user_info\":{${if (refus) etat else avant}}}")
             }
         }
         repondre("/live/moi/$code/7.ts") {
@@ -129,6 +136,40 @@ class PannesTest : EssaiEcrans() {
     @Test
     fun leCompteActifEstSimplementRefuse() =
         xtream("\"auth\":1,\"active_cons\":0,\"max_connections\":2", R.string.arret_refus)
+
+    @Test
+    fun unRefusMetAJourLeNombreDePlaces() {
+        val complet = "\"auth\":1,\"active_cons\":2,\"max_connections\":\"2\""
+        xtream(complet, R.string.arret_complet, avant = "\"auth\":1,\"max_connections\":4")
+        val permises = runBlocking { donnees.abonnement(donnees.listes().single().id).permises }
+        assertEquals(2, permises)
+    }
+
+    /** Ni la vidéo, ni l'état du compte : le refus vient de l'application seule. */
+    @Test
+    fun unEnregistrementEnCoursNAppellePasLeFournisseur() {
+        reponses["/player_api.php"] = {
+            when {
+                "live_streams" in it -> texte("[{\"stream_id\":7,\"name\":\"Une\"}]")
+                "categories" in it -> texte("[]")
+                else -> texte("{\"user_info\":{\"auth\":1,\"max_connections\":1}}")
+            }
+        }
+        var recues = 0
+        lateinit var film: FauxEnregistrement
+        commencer(Acces.Xtream("localhost:${http.port}", "moi", "code")) {
+            film = FauxEnregistrement(services.gardien, donnees.listes().single().id)
+            assertTrue(film.accorde())
+            recues = http.demandes
+        }
+        regle.attendre("reessayer").assertIsFocused()
+        regle.attendre("message-lecture").assertTextContains(regle.activity.getString(R.string.arret_enregistrement))
+        regle.cliquer("reessayer")
+        regle.attendre("reessayer")
+        Thread.sleep(500)
+        assertEquals(recues, http.demandes)
+        runBlocking { film.finir() }
+    }
 
     @Test
     fun uneListeHlsSansExtensionEstReconnue() {

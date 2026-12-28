@@ -5,6 +5,7 @@ import app.zapea.coeur.guide.Recherche
 import app.zapea.coeur.guide.cleGuide
 import app.zapea.coeur.guide.simplifier
 import app.zapea.coeur.lecture.FormatImage
+import app.zapea.coeur.listes.Abonnement
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.CompteXtream
 import app.zapea.coeur.listes.Genre
@@ -16,6 +17,7 @@ import app.zapea.coeur.listes.cleGroupe
 import app.zapea.coeur.listes.famille
 import app.zapea.coeur.listes.nettoyerNom
 import app.zapea.coeur.listes.relectureM3u
+import app.zapea.coeur.listes.repereAbonnement
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
 import app.zapea.coeur.secrets.Chiffre
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.security.SecureRandom
 import java.util.TimeZone
 
 internal const val ACCES = "acces"
@@ -44,6 +47,7 @@ private const val LOT_AJOUT = 200
 private const val MOTS_CHAINE = 4
 internal const val RESULTATS_MAX = 60
 private const val LOT_PURGE = 500
+private const val OCTETS_REPERE = 32
 
 /** Début de la clé d'un groupe, écrite par [cleGroupe]. */
 private const val GROUPE = "g:"
@@ -115,6 +119,12 @@ class Donnees(
     private val requetesCatalogue = base.requetesCatalogue()
     private val coffre = Coffre(requetes, enveloppe)
     private val unSeulImport = Mutex()
+
+    /**
+     * Reconnaît deux listes du même abonnement. Clé neuve à chaque ouverture de l'application : ses empreintes ne sont
+     * ni écrites ni journalisées. Celle du coffre change avec une restauration, et une place tenue se perdrait.
+     */
+    private val reperes = Chiffre(ByteArray(OCTETS_REPERE).also(SecureRandom()::nextBytes))
     val guides = DonneesGuide(base.requetesGuide(), coffre, this, horloge)
     val films = DonneesCatalogue(requetesCatalogue, coffre, this, horloge)
     val positions = DonneesPositions(base.requetesPositions(), coffre, horloge)
@@ -210,6 +220,44 @@ class Donnees(
             else -> ORIGINE_INCONNUE
         }
     }
+
+    /** Abonnement de cette liste, et vidéos qu'il permet à la fois : une seule si aucune de ses listes ne le dit. */
+    suspend fun abonnement(liste: Long): Abonnement =
+        withContext(Dispatchers.IO) {
+            val cles = clesAbonnement()
+            // Un fichier, ou une liste qui ne se lit plus : elle ne ressemble qu'à elle-même.
+            val cle = cles.entries.firstOrNull { it.key.id == liste }?.value ?: "liste $liste"
+            Abonnement(cle, cles.filterValues { it == cle }.keys.firstNotNullOfOrNull { it.connexions } ?: 1)
+        }
+
+    /**
+     * Ce que le fournisseur vient de dire du compte [acces], écrit sur toutes ses listes : elles ne se contredisent
+     * jamais. Une réponse arrivée après un changement d'identifiants ne touche pas le nouveau compte.
+     */
+    suspend fun noterConnexions(
+        acces: Acces,
+        nombre: Int?,
+    ) {
+        try {
+            withContext(Dispatchers.IO) {
+                val cle = repereAbonnement(acces)?.let(reperes::empreinte)
+                val siennes = clesAbonnement().filterValues { it == cle }.keys
+                requetes.noterConnexions(siennes.map { it.id }, nombre)
+            }
+        } catch (_: SQLException) {
+            // Mémoire pleine : le dernier nombre connu reste.
+        }
+    }
+
+    /** Listes dont l'abonnement se reconnaît, avec son empreinte. */
+    private suspend fun clesAbonnement(): Map<LigneListe, String> {
+        val chiffre = coffre.lire() ?: return emptyMap()
+        val lues = requetes.listes().map { it to chiffre.acces(it)?.let(::repereAbonnement) }
+        return lues.mapNotNull { (ligne, repere) -> repere?.let { ligne to reperes.empreinte(it) } }.toMap()
+    }
+
+    /** Nulle si la chaîne n'existe plus. */
+    suspend fun listeDe(chaine: Long): Long? = requetes.presente(chaine)?.liste
 
     suspend fun remplacerAcces(
         liste: Long,

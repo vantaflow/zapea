@@ -73,6 +73,7 @@ private fun texteArret(cause: CauseArret): Int =
         CauseArret.FORMAT -> R.string.lecture_format
         CauseArret.PROTEGE -> R.string.arret_protege
         CauseArret.CERTIFICAT -> R.string.echec_certificat
+        CauseArret.ENREGISTREMENT_EN_COURS -> R.string.arret_enregistrement
         CauseArret.SANS_RELECTURE -> R.string.revoir_absent
         CauseArret.TROP_ANCIEN -> R.string.revoir_trop_ancien
         CauseArret.PAS_FINI -> R.string.revoir_pas_fini

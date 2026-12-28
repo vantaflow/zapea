@@ -77,7 +77,7 @@ class LecteurXtreamTest {
             assertEquals(it, CauseEchec.EXPIRE, cause { lireCompte(flux("{\"user_info\":{$it}}")) })
         }
         val bon = "{\"user_info\":{\"auth\":1,\"status\":\"Active\"},\"server_info\":{\"timezone\":\"Europe\\/Paris\"}}"
-        assertEquals("Europe/Paris", lireCompte(flux(bon)))
+        assertEquals("Europe/Paris", lireCompte(flux(bon)).fuseau)
         listOf("[]", "{}", "<html>", "{\"user_info\"").forEach {
             assertEquals(it, CauseEchec.PAS_UNE_LISTE, cause { lireCompte(flux(it)) })
         }
@@ -106,6 +106,22 @@ class LecteurXtreamTest {
     }
 
     @Test
+    fun `le nombre de videos permises est lu, ou inconnu`() {
+        fun lues(champs: String): List<Int?> {
+            val texte = "{\"user_info\":{\"auth\":1$champs}}"
+            return listOf(lireCompte(flux(texte)).connexions, lireInfosCompte(flux(texte))!!.connexions)
+        }
+        listOf("2", "\"2\"", "\" 2 \"", "2.0").forEach {
+            assertEquals(it, listOf(2, 2), lues(",\"max_connections\":$it"))
+        }
+        listOf("null", "\"\"", "\"illimité\"", "true", "[]", "99999999999", "2.5", "0", "\"0\"", "-1").forEach {
+            assertEquals(it, listOf(null, null), lues(",\"max_connections\":$it"))
+        }
+        assertEquals("absent", listOf(null, null), lues(""))
+        listOf("<html>", "[]", "{}", "{\"user_info\":[]}").forEach { assertNull(it, lireInfosCompte(flux(it))) }
+    }
+
+    @Test
     fun `l'adresse de lecture encode les identifiants comme un chemin`() {
         val compte = CompteXtream(Acces.Xtream("tele.invalid:80/sous/", "a b&é", "c/d+"))
         assertEquals("http://tele.invalid:80/sous/live/a%20b%26%C3%A9/c%2Fd%2B/12.ts", compte.direct("x:12"))
@@ -130,7 +146,7 @@ class LecteurXtreamTest {
             assertEquals(CauseEchec.PAS_UNE_LISTE, cause { lire("[{\"stream_id\":\"$it\",\"name\":\"Une\"}]") })
         }
         val compte = "{\"user_info\":{\"auth\":1},\"server_info\":{\"timezone\":\"http://x.invalid/a\"}}"
-        assertNull(lireCompte(flux(compte)))
+        assertNull(lireCompte(flux(compte)).fuseau)
         assertThrows(JsonInvalide::class.java) { analyserJson("9".repeat(41)) }
     }
 

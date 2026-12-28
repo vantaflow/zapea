@@ -167,6 +167,7 @@
     <string name="arret_expire">Votre abonnement n’est plus actif</string>
     <string name="arret_protege">Ce contenu protégé ne peut pas être lu ici</string>
     <string name="arret_absente">Cette chaîne n’est plus dans la liste</string>
+    <string name="arret_enregistrement">Un enregistrement en cours occupe votre abonnement. Arrêtez-le pour regarder autre chose.</string>
     <string name="autre_chaine">Autre chaîne</string>
     <string name="son_et_image">Son et image</string>
     <string name="son">Son</string>

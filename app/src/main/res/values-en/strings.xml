@@ -166,6 +166,7 @@
     <string name="arret_expire">Your subscription is no longer active</string>
     <string name="arret_protege">This protected content cannot be played here</string>
     <string name="arret_absente">This channel is no longer in the list</string>
+    <string name="arret_enregistrement">A recording in progress is using your subscription. Stop it to watch something else.</string>
     <string name="autre_chaine">Other channel</string>
     <string name="son_et_image">Sound and picture</string>
     <string name="son">Sound</string>

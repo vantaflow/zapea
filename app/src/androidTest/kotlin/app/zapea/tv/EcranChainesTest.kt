@@ -14,6 +14,7 @@ import app.zapea.coeur.lecture.Panne
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -163,6 +164,21 @@ class EcranChainesTest : EssaiTele() {
         appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
         regle.attendre("chaines").assertIsFocused()
         attendreAnnonce("A")
+    }
+
+    @Test
+    fun unEnregistrementEnCoursLeDitPuisReessayerOuvre() {
+        val liste = ajouter("Ma liste", "A/Info/1", "B/Info/2")
+        commencer()
+        val film = FauxEnregistrement(services.gardien, liste)
+        runBlocking { assertTrue(film.accorde()) }
+        regle.attendre("chaine-choisi").performClick()
+        regle.attendre("reessayer").assertIsFocused()
+        regle.attendre("message-lecture").assertTextContains(regle.activity.getString(R.string.arret_enregistrement))
+        assertTrue("${lecteur.ouvertes}", lecteur.ouvertes.isEmpty())
+        runBlocking { film.finir() }
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        attendreOuverte("a:A")
     }
 
     @Test

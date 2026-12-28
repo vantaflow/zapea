@@ -17,13 +17,52 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.InputStream
+import java.io.InterruptedIOException
 import java.util.concurrent.CopyOnWriteArrayList
+
+/** Paquet MPEG-TS vide : le lecteur l'ignore. */
+private val PAQUET_VIDE = byteArrayOf(0x47, 0x1F, -1, 0x10) + ByteArray(184) { -1 }
 
 /** Le vrai lecteur, sur un faux fournisseur : de la touche à l'image. */
 @RunWith(AndroidJUnit4::class)
 class LectureChaineTest : EssaiEcrans() {
     private lateinit var vrai: LecteurMedia3
     private val demandes = CopyOnWriteArrayList<String>()
+
+    /** Ce que voit le fournisseur, dans l'ordre. */
+    private val connexions = CopyOnWriteArrayList<String>()
+
+    /** Comme une vraie chaîne : après l'image, le flux reste ouvert sans jamais finir. Fermé dès que la télé part. */
+    private inner class SansFin(
+        octets: ByteArray,
+        private val nom: String,
+    ) : InputStream() {
+        private val debut = octets.inputStream()
+
+        override fun read(): Int = throw UnsupportedOperationException("lu par blocs seulement")
+
+        override fun read(
+            tampon: ByteArray,
+            depart: Int,
+            longueur: Int,
+        ): Int {
+            val lus = debut.read(tampon, depart, longueur)
+            if (lus > 0) return lus
+            try {
+                Thread.sleep(5)
+            } catch (_: InterruptedException) {
+                throw InterruptedIOException()
+            }
+            val nombre = minOf(longueur, PAQUET_VIDE.size)
+            PAQUET_VIDE.copyInto(tampon, depart, 0, nombre)
+            return nombre
+        }
+
+        override fun close() {
+            connexions += "ferme $nom"
+        }
+    }
 
     override fun vraiLecteur(contexte: Context): Lecteur = LecteurMedia3(contexte, journal::noter).also { vrai = it }
 
@@ -77,6 +116,27 @@ class LectureChaineTest : EssaiEcrans() {
                 (System.nanoTime() - debut) / 1_000_000
             }
         assertTrue("durées en ms : $durees", durees.count { it <= 3_000 } >= 9)
+    }
+
+    @Test
+    fun laChaineRemplaceeEstCoupeeAvantLaSuivante() {
+        val octets = contexte.assets.open("essais/aac.ts").use { it.readBytes() }
+        val chaines = (1..3).joinToString("") { "#EXTINF:-1,C$it\nhttp://localhost:${http.port}/v$it.ts\n" }
+        reponses["/liste"] = { texte("#EXTM3U\n$chaines") }
+        (1..3).forEach { numero ->
+            reponses["/v$numero.ts"] = {
+                demandes += it
+                connexions += "ouvre $numero"
+                ReponseEssai(corps = SansFin(octets, "$numero"))
+            }
+        }
+        commencer(Acces.M3u("http://localhost:${http.port}/liste"))
+        attendreImage("/v1.ts")
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        attendreImage("/v2.ts")
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        attendreImage("/v3.ts")
+        assertEquals(listOf("ouvre 1", "ferme 1", "ouvre 2", "ferme 2", "ouvre 3"), connexions.toList())
     }
 
     @Test

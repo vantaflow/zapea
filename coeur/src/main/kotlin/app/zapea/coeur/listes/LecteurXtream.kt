@@ -104,7 +104,7 @@ class CompteXtream(
 private fun enChemin(texte: String) = URLEncoder.encode(texte, "UTF-8").replace("+", "%20")
 
 /** Accepte ce qu'un fournisseur donne souvent : sans « http », avec une page ou une barre en trop. */
-private fun serveurDe(saisi: String): String {
+internal fun serveurDe(saisi: String): String {
     val texte = saisi.trim().substringBefore('?').substringBefore('#')
     val complet = if ("://" in texte) texte else "http://$texte"
     val page = PAGES.firstOrNull { complet.trimEnd('/').endsWith(it, ignoreCase = true) }.orEmpty()
@@ -124,26 +124,46 @@ internal fun Map<*, *>.estRefuse() = texte("auth") in setOf("0", "false") || est
 
 enum class EtatCompte { ACTIF, COMPLET, INACTIF }
 
-/** Ce que le fournisseur dit du compte, ou nul si sa réponse n'en dit rien. */
-fun lireEtatCompte(flux: InputStream): EtatCompte? {
-    val compte = lireObjet(flux)?.get("user_info") as? Map<*, *> ?: return null
+/** [connexions] : vidéos permises à la fois ; nul si le fournisseur ne le dit pas, ou dit zéro. */
+class InfosCompte(
+    val etat: EtatCompte,
+    val fuseau: String?,
+    val connexions: Int?,
+)
+
+private fun infosDe(
+    reponse: Map<*, *>,
+    compte: Map<*, *>,
+): InfosCompte {
     val ouvertes = compte.texte("active_cons")?.toIntOrNull() ?: 0
-    val permises = compte.texte("max_connections")?.toIntOrNull() ?: 0
-    return when {
-        compte.estRefuse() -> EtatCompte.INACTIF
-        permises in 1..ouvertes -> EtatCompte.COMPLET
-        else -> EtatCompte.ACTIF
-    }
+    val permises = compte.texte("max_connections")?.toIntOrNull()?.takeIf { it > 0 }
+    val etat =
+        when {
+            compte.estRefuse() -> EtatCompte.INACTIF
+            permises != null && ouvertes >= permises -> EtatCompte.COMPLET
+            else -> EtatCompte.ACTIF
+        }
+    val fuseau = (reponse["server_info"] as? Map<*, *>)?.texte("timezone")?.takeIf { it.matches(FUSEAU) }
+    return InfosCompte(etat, fuseau, permises)
 }
 
-/** Fuseau du serveur, ou nul. Lève [EchecLecture] si le compte est refusé. */
-fun lireCompte(flux: InputStream): String? {
+/** Ce que le fournisseur dit du compte, ou nul si sa réponse n'en dit rien. */
+fun lireInfosCompte(flux: InputStream): InfosCompte? {
+    val reponse = lireObjet(flux)
+    val compte = reponse?.get("user_info") as? Map<*, *> ?: return null
+    return infosDe(reponse, compte)
+}
+
+fun lireEtatCompte(flux: InputStream): EtatCompte? = lireInfosCompte(flux)?.etat
+
+/** Pour importer sa liste. Lève [EchecLecture] si le compte est refusé. */
+fun lireCompte(flux: InputStream): InfosCompte {
     val reponse = lireObjet(flux)
     val compte = reponse?.get("user_info") as? Map<*, *> ?: throw EchecLecture(CauseEchec.PAS_UNE_LISTE)
     // Dit en premier : ressaisir ses identifiants ne rouvre pas un abonnement terminé.
     if (compte.estInactif()) throw EchecLecture(CauseEchec.EXPIRE)
     if (compte.estRefuse()) throw EchecLecture(CauseEchec.REFUSE)
-    return (reponse["server_info"] as? Map<*, *>)?.texte("timezone")?.takeIf { it.matches(FUSEAU) }
+    return infosDe(reponse, compte)
 }
 
 /** Nom de chaque groupe, par identifiant. Une réponse sans aucun groupe valable est refusée, sauf si elle est vide. */

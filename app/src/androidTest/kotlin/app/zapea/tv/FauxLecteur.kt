@@ -6,6 +6,7 @@ import app.zapea.coeur.lecture.Panne
 import app.zapea.coeur.lecture.TypePiste
 import app.zapea.tv.lecture.Lecteur
 import app.zapea.tv.lecture.SousTitre
+import kotlinx.coroutines.Job
 
 /** Note ce qui est ouvert, et répond à la place d'une vraie vidéo. */
 class FauxLecteur : Lecteur {
@@ -17,9 +18,13 @@ class FauxLecteur : Lecteur {
     var fermetures = 0
         private set
 
-    /** Vraie si deux flux ont été ouverts en même temps. */
+    /** Vraie si deux flux ont été ouverts en même temps, l'ancien pas encore coupé compris. */
     var doublee = false
         private set
+
+    /** Les prochaines fermetures ne seront vraiment coupées qu'à la fin de ce travail. Nul : aussitôt. */
+    var retard: Job? = null
+    private var coupure: Job? = null
 
     /** Panne immédiate pour cette adresse, ou nul. */
     var panne: (String) -> Panne? = { null }
@@ -43,7 +48,7 @@ class FauxLecteur : Lecteur {
         departMs: Long,
         origine: String?,
     ) {
-        doublee = doublee || ouvert
+        doublee = doublee || ouvert || coupure?.isActive == true
         ouvert = true
         ouvertes += adresse
         departs += departMs
@@ -85,7 +90,14 @@ class FauxLecteur : Lecteur {
     override fun constat(): Constat = dernier.copy(dureeMs = dureeMs, deplacable = deplacable)
 
     override fun fermer() {
-        if (ouvert) fermetures++
+        if (ouvert) {
+            fermetures++
+            coupure = retard
+        }
         ouvert = false
+    }
+
+    override suspend fun attendreCoupure() {
+        coupure?.join()
     }
 }

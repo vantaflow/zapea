@@ -10,6 +10,7 @@ import app.zapea.tv.donnees.Journal
 import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.ouvrirBase
 import app.zapea.tv.ecrans.Services
+import app.zapea.tv.lecture.Gardien
 import app.zapea.tv.lecture.LecteurMedia3
 import app.zapea.tv.lecture.suivreReseau
 import app.zapea.tv.listes.Affiches
@@ -90,6 +91,7 @@ class Zapea : Application() {
             journal = journal::lire,
             compte = Comptes(donnees, journal::noter)::etat,
             rythme = Rythme(),
+            gardien = Gardien(donnees::abonnement, journal::noter),
             lecteur = { LecteurMedia3(it, journal::noter) },
             noter = journal::noter,
         )

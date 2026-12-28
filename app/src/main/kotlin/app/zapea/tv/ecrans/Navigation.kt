@@ -35,6 +35,7 @@ import app.zapea.tv.donnees.DonneesGuide
 import app.zapea.tv.donnees.LANGUE
 import app.zapea.tv.donnees.Parental
 import app.zapea.tv.essai.EcranEssai
+import app.zapea.tv.lecture.Gardien
 import app.zapea.tv.lecture.Lecteur
 import app.zapea.tv.listes.Affiches
 import app.zapea.tv.listes.Catalogues
@@ -70,6 +71,8 @@ class Services(
     /** État du compte d'une liste chez son fournisseur, ou nul s'il ne le dit pas. */
     val compte: suspend (Long) -> EtatCompte?,
     val rythme: Rythme,
+    /** Toute connexion vidéo lui demande une place. */
+    val gardien: Gardien,
     val lecteur: (Context) -> Lecteur,
     val horloge: () -> Long = System::currentTimeMillis,
     val journal: () -> String = { "" },

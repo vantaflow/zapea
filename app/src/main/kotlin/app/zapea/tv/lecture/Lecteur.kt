@@ -48,5 +48,9 @@ interface Lecteur {
     /** Ce qui a été observé depuis l'ouverture, sans jamais l'adresse. */
     fun constat(): Constat
 
+    /** Arrête tout de suite image et son, sans attendre que la connexion soit coupée. */
     fun fermer()
+
+    /** Rend la main une fois coupée la connexion de la dernière vidéo fermée. */
+    suspend fun attendreCoupure()
 }

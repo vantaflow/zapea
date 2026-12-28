@@ -17,10 +17,13 @@ import app.zapea.tv.donnees.Titre
 import app.zapea.tv.donnees.Video
 import app.zapea.tv.donnees.video
 import app.zapea.tv.lecture.EtatLecture
+import app.zapea.tv.lecture.Gardien
 import app.zapea.tv.lecture.Projecteur
 import app.zapea.tv.lecture.Seance
+import app.zapea.tv.lecture.Zappeur
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +54,10 @@ class ProjecteurTest : EssaiBase() {
     private val reseau = MutableStateFlow(true)
     private val ecrites = mutableListOf<Ecrite>()
 
-    /** Ce qui se passe, dans l'ordre : autres connexions fermées, puis ouverture. */
+    /** Très patient : une place oubliée ferait échouer l'essai, au lieu de le ralentir. */
+    private val gardien = Gardien({ donnees.abonnement(it) }, { _, _ -> }, 60_000)
+
+    /** Ce qui se passe, dans l'ordre : textes du catalogue arrêtés, puis ouverture. */
     private val gestes = mutableListOf<String>()
     private var temps = 0L
     private lateinit var projecteur: Projecteur
@@ -81,6 +87,7 @@ class ProjecteurTest : EssaiBase() {
                     surface = SurfaceView(contexte),
                     portee = portee,
                     enLigne = reseau,
+                    gardien = gardien,
                     garder = { video, position, _, finie -> ecrites += Ecrite(video, position / MINUTE, finie) },
                     ceder = { gestes += "céder, ouvert=${lecteur.ouvert}" },
                     rythme = Rythme(listOf(100, 100, 100), refusMs = 100, stableMs = 60_000, silenceMs = 1_000),
@@ -385,6 +392,63 @@ class ProjecteurTest : EssaiBase() {
             repeat(5) { projecteur.regarder(films[it % 2].video(), "Film") }
             attendreOuvertures(3)
             assertTrue(lecteur.ouvertes.last().endsWith("/1.mkv"))
+        }
+
+    /** Une chaîne et un film ont chacun leur lecteur : seul le gardien empêche deux connexions. */
+    @Test
+    fun leFilmFermeLaChaineAvantDeSOuvrir() =
+        essai {
+            val tele = FauxLecteur()
+            val zappeur = Zappeur(donnees, tele, SurfaceView(contexte), portee, reseau, gardien)
+            zappeur.regarder(donnees.chaines(liste, 0, 1).single(), null)
+            attendre { zappeur.etat.value?.etat is EtatLecture.Image }
+            val coupure = Job()
+            tele.retard = coupure
+            projecteur.regarder(films[0].video(), "Film 1")
+            attendre { !tele.ouvert }
+            delay(500)
+            assertTrue("${lecteur.departs}", lecteur.ouvertes.isEmpty())
+            coupure.complete()
+            attendreOuvertures(1)
+            // Remplacée, la chaîne ne revient pas seule reprendre la place.
+            delay(800)
+            assertNull(zappeur.etat.value)
+            assertEquals(1 to 1, tele.ouvertes.size to tele.fermetures)
+            assertTrue(lecteur.ouvert)
+        }
+
+    @Test
+    fun unEnregistrementFaitRefuserLeFilm() =
+        essai {
+            val enregistrement = FauxEnregistrement(gardien, liste)
+            assertTrue(enregistrement.accorde())
+            projecteur.regarder(films[0].video(), "Film 1", 42 * MINUTE)
+            attendreArret(CauseArret.ENREGISTREMENT_EN_COURS)
+            delay(500)
+            assertTrue("${lecteur.departs}", lecteur.ouvertes.isEmpty())
+            assertTrue("${minutesEcrites()}", ecrites.isEmpty())
+            enregistrement.finir()
+            projecteur.reessayer()
+            attendreOuvertures(1)
+            assertEquals(listOf(42 * MINUTE), lecteur.departs)
+        }
+
+    @Test
+    fun unFilmCedeGardeSaPositionEtNeSeRouvrePas() =
+        essai {
+            regarder(minutes = 10)
+            lecteur.emettre(image(25))
+            val enregistrement = FauxEnregistrement(gardien, liste)
+            assertTrue(enregistrement.accorde())
+            assertFalse(lecteur.ouvert)
+            attendreArret(CauseArret.ENREGISTREMENT_EN_COURS)
+            assertEquals(listOf(25L), minutesEcrites())
+            delay(800)
+            assertEquals(1, lecteur.ouvertes.size)
+            enregistrement.finir()
+            projecteur.reessayer()
+            attendreOuvertures(2)
+            assertEquals(25 * MINUTE, lecteur.departs.last())
         }
 
     @Test

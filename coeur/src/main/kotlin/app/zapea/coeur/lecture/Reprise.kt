@@ -82,6 +82,9 @@ enum class CauseArret {
     PROTEGE,
     CERTIFICAT,
 
+    /** Il occupe tout ce que l'abonnement permet : rien n'est demandé au fournisseur. */
+    ENREGISTREMENT_EN_COURS,
+
     /** Relecture : non proposée, programme trop ancien, pas encore fini, ou arrivé au bout. */
     SANS_RELECTURE,
     TROP_ANCIEN,

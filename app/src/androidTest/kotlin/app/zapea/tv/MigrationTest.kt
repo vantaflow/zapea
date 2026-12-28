@@ -210,6 +210,18 @@ class MigrationTest : EssaiBase() {
         }
 
     @Test
+    fun leNombreDeVideosPermisesEstInconnuPuisGarde() =
+        runBlocking {
+            creer(1).use { it.remplir() }
+            ouvrir(EnveloppeKeystore(alias))
+            assertEquals(1, donnees.abonnement(2).permises)
+            donnees.noterConnexions(donnees.acces(2)!!, 2)
+            assertEquals(2, donnees.abonnement(2).permises)
+            rouvrir()
+            assertEquals(listOf(1, 2), listOf(1L, 2L).map { donnees.abonnement(it).permises })
+        }
+
+    @Test
     fun lesNouvellesTablesServentAussitotEtUneMiseAJourNePerdRien() =
         runBlocking {
             creer(1).use { it.remplir() }

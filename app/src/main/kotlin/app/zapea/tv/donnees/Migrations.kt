@@ -4,12 +4,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Films et séries, et d'où venait chaque liste. Noms et ordre attendus par Room : à comparer avec `app/schemas` avant
- * de publier.
+ * Films et séries, d'où venait chaque liste, et combien de vidéos elle permet. Noms et ordre attendus par Room : à
+ * comparer avec `app/schemas` avant de publier.
  */
 private val CREATIONS_2 =
     listOf(
         "ALTER TABLE `liste` ADD COLUMN `maison` INTEGER",
+        "ALTER TABLE `liste` ADD COLUMN `connexions` INTEGER",
         "CREATE TABLE IF NOT EXISTS `catalogue` (`liste` INTEGER NOT NULL, `sorte` TEXT NOT NULL, " +
             "`importee` INTEGER, `tentative` INTEGER, `echec` TEXT, `surplus` INTEGER NOT NULL, " +
             "PRIMARY KEY(`liste`, `sorte`), " +

@@ -44,11 +44,15 @@ sealed interface Bilan {
     ) : Bilan
 }
 
-/** Ce qu'une lecture a donné. [films] : ceux d'une liste M3U, lus en même temps que ses chaînes. */
+/**
+ * Ce qu'une lecture a donné. [films] : ceux d'une liste M3U, lus en même temps que ses chaînes. [connexions] : vidéos
+ * qu'un compte permet à la fois, nul s'il ne le dit pas.
+ */
 private class Lue(
     val nombre: Int,
     val infos: InfosListe,
     val films: List<TitreImporte> = emptyList(),
+    val connexions: Int? = null,
 )
 
 /** Reçoit les chaînes au fil de la lecture, et rend leur nombre. */
@@ -149,7 +153,7 @@ class Importateur(
                     donnees.importer(liste, compter(chaines, avancement), infos)
                 }
             // Les films d'un compte viennent du catalogue, une catégorie à la fois.
-            if (acces !is Acces.Xtream) garderFilms(liste, lue)
+            if (acces is Acces.Xtream) donnees.noterConnexions(acces, lue.connexions) else garderFilms(liste, lue)
             lue
         }
 
@@ -242,11 +246,12 @@ class Importateur(
         compte: CompteXtream,
         vers: Destination,
     ): Lue {
-        val fuseau = telechargement.lire(compte.compte) { lireCompte(it.flux) }
+        val dit = telechargement.lire(compte.compte) { lireCompte(it.flux) }
         val groupes = telechargement.lire(compte.groupes) { lireGroupes(it.flux) }
         return telechargement.lire(compte.chaines) {
-            val lecteur = LecteurXtream(it.flux, groupes, compte.guide, fuseau)
-            Lue(vers(lecteur.chaines()) { lecteur.infos().venue(it.maison) }, lecteur.infos())
+            val lecteur = LecteurXtream(it.flux, groupes, compte.guide, dit.fuseau)
+            val nombre = vers(lecteur.chaines()) { lecteur.infos().venue(it.maison) }
+            Lue(nombre, lecteur.infos(), connexions = dit.connexions)
         }
     }
 

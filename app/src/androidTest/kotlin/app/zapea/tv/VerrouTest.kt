@@ -12,6 +12,7 @@ import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.Passage
 import app.zapea.tv.donnees.Reponse
 import app.zapea.tv.lecture.EtatLecture
+import app.zapea.tv.lecture.Gardien
 import app.zapea.tv.lecture.Zappeur
 import app.zapea.tv.listes.Logos
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +41,7 @@ class VerrouTest : EssaiBase() {
     private lateinit var zappeur: Zappeur
     private var liste = 0L
     private val enLigne = MutableStateFlow(true)
+    private val gardien = Gardien({ donnees.abonnement(it) }, { _, _ -> })
 
     private fun parental() = Parental(donnees) { maintenant }
 
@@ -64,7 +66,7 @@ class VerrouTest : EssaiBase() {
         }
 
     private fun nouveauZappeur() {
-        zappeur = Zappeur(donnees, lecteur, SurfaceView(contexte), portee, enLigne)
+        zappeur = Zappeur(donnees, lecteur, SurfaceView(contexte), portee, enLigne, gardien)
     }
 
     private suspend fun lue(rang: Int): Chaine = donnees.chaines(liste, rang, 1).single()

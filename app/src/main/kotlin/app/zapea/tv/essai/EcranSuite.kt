@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.zapea.coeur.essai.nomCodec
 import app.zapea.coeur.lecture.TypePiste
+import app.zapea.coeur.lecture.Usage
 import app.zapea.tv.R
 import app.zapea.tv.ecrans.Bouton
 import app.zapea.tv.ecrans.Effet
@@ -58,9 +59,19 @@ fun EcranEssaiChaines(
     var tirage by remember { mutableIntStateOf(0) }
     val resultats = remember(tirage) { mutableStateListOf<ResultatChaine>() }
     var fini by remember(tirage) { mutableStateOf(false) }
+    var occupe by remember(tirage) { mutableStateOf(false) }
     val essayer: suspend (LecteurMedia3, SurfaceView) -> Unit = { lecteur, surface ->
-        val adresses = donnees.auHasard(CHAINES).mapNotNull { donnees.adresse(it)?.substringBefore('|') }
-        essayerChaines(adresses, lecteur, surface) { resultats += it }
+        val couper: suspend () -> Unit = {
+            lecteur.fermer()
+            lecteur.attendreCoupure()
+        }
+        for (chaine in donnees.auHasard(CHAINES)) {
+            val liste = donnees.listeDe(chaine) ?: continue
+            services.gardien.tenir(liste, Usage.LECTURE, couper, { occupe = it == Usage.ENREGISTREMENT }) {
+                val adresse = donnees.adresse(chaine)?.substringBefore('|')
+                if (adresse != null) essayerChaines(listOf(adresse), lecteur, surface) { resultats += it }
+            }
+        }
         fini = true
     }
     Suite(R.string.essai_chaines, services.noter, quitter, tirage, essayer) {
@@ -68,7 +79,9 @@ fun EcranEssaiChaines(
             val texte = stringResource(R.string.essai_chaine, i + 1, resultat.enClair())
             Texte(texte, Modifier.testTag("resultat"), taille = 16)
         }
-        if (fini && resultats.isEmpty()) Texte(stringResource(R.string.essai_aucune), Modifier.testTag("aucune"))
+        if (occupe) Texte(stringResource(R.string.arret_enregistrement), Modifier.testTag("occupe"))
+        val aucune = fini && resultats.isEmpty() && !occupe
+        if (aucune) Texte(stringResource(R.string.essai_aucune), Modifier.testTag("aucune"))
         if (fini) Bouton(stringResource(R.string.essai_autres), Modifier.testTag("autres")) { tirage++ }
     }
 }

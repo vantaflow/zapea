@@ -53,6 +53,8 @@ class LigneListe(
     val ignorees: Int = 0,
     /** Vrai si le dernier import venait d'un appareil de la maison ; nul si on ne le sait pas. */
     val maison: Boolean? = null,
+    /** Vidéos que l'abonnement permet à la fois ; nul si on ne le sait pas. */
+    val connexions: Int? = null,
 )
 
 /** [id] change à chaque import : ne jamais le retenir. [cle] et [empreinte] reconnaissent la chaîne. */
@@ -252,12 +254,18 @@ interface Requetes {
     @Query("SELECT * FROM liste WHERE id = :id")
     suspend fun liste(id: Long): LigneListe?
 
-    @Query("UPDATE liste SET type = :type, acces = :acces, maison = NULL WHERE id = :id")
+    @Query("UPDATE liste SET type = :type, acces = :acces, maison = NULL, connexions = NULL WHERE id = :id")
     suspend fun changerAcces(
         id: Long,
         type: TypeListe,
         acces: ByteArray,
     ): Int
+
+    @Query("UPDATE liste SET connexions = :connexions WHERE id IN (:listes)")
+    suspend fun noterConnexions(
+        listes: List<Long>,
+        connexions: Int?,
+    )
 
     @Query("UPDATE liste SET nom = :nom WHERE id = :id")
     suspend fun renommer(

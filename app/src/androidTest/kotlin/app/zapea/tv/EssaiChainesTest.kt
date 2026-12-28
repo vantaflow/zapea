@@ -17,6 +17,25 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class EssaiChainesTest : EssaiEcrans() {
     @Test
+    fun unEnregistrementEnCoursLeDitSansRienOuvrir() {
+        val base = "http://localhost:${http.port}"
+        reponses["/liste"] = { texte("#EXTM3U\n#EXTINF:-1,Une\n$base/une.ts\n") }
+        val film =
+            runBlocking {
+                assertTrue(importateur.ajouter("Ma liste", Acces.M3u("$base/liste")) is Bilan.Reussi)
+                FauxEnregistrement(services.gardien, donnees.listes().single().id).also { assertTrue(it.accorde()) }
+            }
+        val recues = http.demandes
+        regle.allerAuxEssais()
+        regle.cliquer("mes-chaines")
+        regle.attendre("occupe")
+        regle.attendre("autres")
+        assertTrue(regle.onAllNodesWithTag("aucune").fetchSemanticsNodes().isEmpty())
+        assertEquals(recues, http.demandes)
+        runBlocking { film.finir() }
+    }
+
+    @Test
     fun lesFormatsDeSesChainesSAffichentSansNomNiAdresse() {
         val base = "http://localhost:${http.port}"
         val octets = contexte.assets.open("essais/aac.ts").use { it.readBytes() }
