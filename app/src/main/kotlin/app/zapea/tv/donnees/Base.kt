@@ -199,6 +199,7 @@ private const val MARQUE_DU_GROUPE =
 private const val EST_FAVORITE = "$SA_MARQUE 'FAVORI')"
 private const val EST_MASQUEE = "($SA_MARQUE 'MASQUE') OR $MARQUE_DU_GROUPE 'MASQUE'))"
 private const val EST_VERROUILLEE = "($SA_MARQUE 'VERROU') OR $MARQUE_DU_GROUPE 'VERROU'))"
+
 /** Au-delà, les verrous sont étendus en mémoire. */
 private const val TOURS_MAX = 5
 private const val D_UN_IMPORT = "FROM chaine WHERE liste = :liste AND generation = :generation"

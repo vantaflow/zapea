@@ -48,7 +48,8 @@ internal fun Bandeau(
         Texte(stringResource(R.string.guide_non_communique))
         if (commandes != null) {
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                // La marge laisse la place au bouton choisi, un peu plus grand : sans elle, il serait rogné.
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Bouton(stringResource(R.string.suivante), selection.de("suivante")) { commandes.zapper(true) }

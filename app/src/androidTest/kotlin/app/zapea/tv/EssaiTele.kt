@@ -14,8 +14,7 @@ abstract class EssaiTele : EssaiEcrans() {
     protected fun ajouter(
         nom: String,
         vararg chaines: String,
-    ): Long =
-        runBlocking { donnees.ajouterListe(nom, Acces.Fichier) }.also { remplir(it, *chaines) }
+    ): Long = runBlocking { donnees.ajouterListe(nom, Acces.Fichier) }.also { remplir(it, *chaines) }
 
     /** Comme une mise à jour de la liste. */
     protected fun remplir(
@@ -43,9 +42,9 @@ abstract class EssaiTele : EssaiEcrans() {
 
     protected fun attendreAnnonce(texte: String) =
         try {
-            regle.waitUntil(20_000) { annonce().contains(texte) }
+            regle.waitUntil(20_000) { regle.onAllNodesPresent("chaines") && annonce().contains(texte) }
         } catch (e: Throwable) {
-            throw AssertionError("attendu « $texte », lu « ${annonce()} »", e)
+            throw AssertionError("attendu « $texte », lu « ${runCatching { annonce() }.getOrNull()} »", e)
         }
 
     protected fun attendreOuverte(adresse: String) =
