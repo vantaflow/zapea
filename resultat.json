@@ -1,0 +1,12 @@
+{
+  "ref": "refs/tags/apk-3",
+  "commit": "554fc9c2406a6537b8637be016164ee3f920540f",
+  "resultats": {
+    "secrets": "success",
+    "style": "success",
+    "controle": "success",
+    "signature": "success",
+    "emulateurs": "success",
+    "remise": "success"
+  }
+}
