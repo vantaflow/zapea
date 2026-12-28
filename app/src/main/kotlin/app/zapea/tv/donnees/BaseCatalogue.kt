@@ -201,13 +201,14 @@ private const val PROTEGE =
  * Seul endroit qui dit si un titre est verrouillé. Un exemplaire protégé protège tous les autres de la liste : même
  * clé, même adresse (D-6), et chaque épisode avec sa série. Limite : un compte peut ne donner qu'une catégorie par
  * film ; celles qui ne sont pas chargées ne se devinent pas. Les bornes de [PROTEGE] gardent « cf: », « cs: » et
- * « g: ». L'ordre des tables est imposé, et chaque recherche suit son propre index.
+ * « g: ». L'ordre des tables est imposé, et chaque recherche suit son propre index. Sans adresse, `NULLIF` arrête la
+ * seconde aussitôt : un « ET » ne l'éviterait pas, SQLite en calcule les deux côtés, et relirait tous les titres.
  */
 internal const val TITRE_VERROUILLE =
     "(EXISTS (SELECT 1 FROM titre x CROSS JOIN categorie y " +
         "WHERE x.liste = t.liste AND x.cle IN (t.cle, t.serie) AND $PROTEGE) " +
-        "OR (t.empreinte != '' AND EXISTS (SELECT 1 FROM titre x CROSS JOIN categorie y " +
-        "WHERE x.liste = t.liste AND x.empreinte = t.empreinte AND $PROTEGE)))"
+        "OR EXISTS (SELECT 1 FROM titre x CROSS JOIN categorie y " +
+        "WHERE x.liste = t.liste AND x.empreinte = NULLIF(t.empreinte, '') AND $PROTEGE))"
 
 /** Seul endroit qui dit quels titres se montrent. */
 internal const val TITRES_VISIBLES =
@@ -555,7 +556,10 @@ interface RequetesCatalogue {
         serie: String,
     ): List<LigneEpisode>
 
-    /** La page d'abord, le verrou ensuite : il n'est calculé que pour les titres rendus. */
+    /**
+     * La page d'abord, le verrou ensuite : il n'est calculé que pour les titres rendus. Et une seule fois pour chacun :
+     * sans la limite intérieure, SQLite fond les deux requêtes et le recalcule à chaque usage.
+     */
     @Query(
         "SELECT v.id, v.liste, v.cle, v.empreinte, v.conteneur, v.ordre, v.verrouille, " +
             "CASE WHEN v.verrouille THEN '' ELSE v.nom END AS nom, " +
@@ -563,7 +567,7 @@ interface RequetesCatalogue {
             "CASE WHEN v.verrouille THEN NULL ELSE v.note END AS note " +
             "FROM (SELECT t.*, $TITRE_VERROUILLE AS verrouille FROM titre t WHERE t.id IN " +
             "(SELECT t.id $TITRES_VISIBLES AND t.categorie = :categorie AND t.serie = '' " +
-            "ORDER BY t.ordre LIMIT :nombre OFFSET :depuis)) v ORDER BY v.ordre",
+            "ORDER BY t.ordre LIMIT :nombre OFFSET :depuis) ORDER BY t.ordre LIMIT -1) v ORDER BY v.ordre",
     )
     suspend fun page(
         categorie: Long,
