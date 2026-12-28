@@ -8,6 +8,8 @@ import app.zapea.coeur.listes.EchecLecture
 import app.zapea.coeur.listes.InfosListe
 import app.zapea.coeur.listes.LecteurM3u
 import app.zapea.coeur.listes.LecteurXtream
+import app.zapea.coeur.listes.Sorte
+import app.zapea.coeur.listes.TitreImporte
 import app.zapea.coeur.listes.compteDansLien
 import app.zapea.coeur.listes.lireCompte
 import app.zapea.coeur.listes.lireEtatCompte
@@ -41,6 +43,13 @@ sealed interface Bilan {
         val raison: CauseEchec,
     ) : Bilan
 }
+
+/** Ce qu'une lecture a donné. [films] : ceux d'une liste M3U, lus en même temps que ses chaînes. */
+private class Lue(
+    val nombre: Int,
+    val infos: InfosListe,
+    val films: List<TitreImporte> = emptyList(),
+)
 
 /** Reçoit les chaînes au fil de la lecture, et rend leur nombre. */
 private typealias Destination = suspend (Sequence<ChaineImportee>, () -> InfosListe) -> Int
@@ -135,18 +144,51 @@ class Importateur(
     ): Bilan =
         bilan("Import") {
             val acces = donnees.acces(liste) ?: throw EchecLecture(CauseEchec.A_RESSAISIR)
-            lire(acces, fichier) { chaines, infos -> donnees.importer(liste, compter(chaines, avancement), infos) }
+            val lue =
+                lire(acces, fichier, garderFilms = true) { chaines, infos ->
+                    donnees.importer(liste, compter(chaines, avancement), infos)
+                }
+            // Les films d'un compte viennent du catalogue, une catégorie à la fois.
+            if (acces !is Acces.Xtream) garderFilms(liste, lue)
+            lue
         }
+
+    /** Chaînes déjà montrées et connexion fermée. Un échec ici ne concerne que les films : les anciens restent. */
+    private suspend fun garderFilms(
+        liste: Long,
+        lue: Lue,
+    ) {
+        val surplus = lue.infos.films - lue.films.size
+        val echec =
+            try {
+                donnees.films.remplacerM3u(liste, lue.films, surplus)
+                if (lue.infos.films > 0) noter("Films : ${lue.films.size} gardés, $surplus en trop", null)
+                null
+            } catch (e: SQLException) {
+                e
+            } catch (e: CoffreIndisponible) {
+                e
+            } catch (e: IllegalStateException) {
+                e
+            }
+        if (echec != null) {
+            val raison = causeDe(echec, enLigne)
+            noter("Films : échec $raison", echec)
+            val quand = System.currentTimeMillis()
+            Sorte.entries.forEach { donnees.films.noterCatalogue(liste, it, quand, raison) }
+        }
+    }
 
     // Le verrou est pris avant la connexion : elle expirerait en attendant un autre import.
     private suspend fun bilan(
         quoi: String,
-        action: suspend () -> Pair<Int, InfosListe>,
+        action: suspend () -> Lue,
     ): Bilan =
         unSeul.withLock {
             val debut = SystemClock.elapsedRealtime()
             try {
-                val (nombre, infos) = withContext(Dispatchers.IO) { action() }
+                val lue = withContext(Dispatchers.IO) { action() }
+                val (nombre, infos) = lue.nombre to lue.infos
                 val secondes = (SystemClock.elapsedRealtime() - debut) / 1_000
                 noter("$quoi : $nombre chaînes, ${infos.ignorees} ignorées, ${infos.films} films, $secondes s", null)
                 Bilan.Reussi(nombre, infos.ignorees, infos.films)
@@ -173,35 +215,37 @@ class Importateur(
     private suspend fun lire(
         acces: Acces,
         fichier: (() -> InputStream)?,
+        garderFilms: Boolean = false,
         vers: Destination,
-    ): Pair<Int, InfosListe> =
+    ): Lue =
         when (acces) {
-            is Acces.M3u -> telechargement.lire(acces.adresse) { lireM3u(it.flux, it.adresses, vers) }
+            is Acces.M3u -> telechargement.lire(acces.adresse) { lireM3u(it.flux, it.adresses, garderFilms, vers) }
             is Acces.Xtream -> lireXtream(CompteXtream(acces), vers)
             Acces.Fichier -> {
                 val ouvrir = fichier ?: throw EchecLecture(CauseEchec.A_RESSAISIR)
-                ouvrir().use { lireM3u(ouvrirFlux(it), emptyList(), vers) }
+                ouvrir().use { lireM3u(ouvrirFlux(it), emptyList(), garderFilms, vers) }
             }
         }
 
     private suspend fun lireM3u(
         flux: InputStream,
         adresses: List<String>,
+        garderFilms: Boolean,
         vers: Destination,
-    ): Pair<Int, InfosListe> {
-        val lecteur = LecteurM3u(flux, adresses)
-        return vers(lecteur.chaines(), lecteur::infos) to lecteur.infos()
+    ): Lue {
+        val lecteur = LecteurM3u(flux, adresses, garderFilms)
+        return Lue(vers(lecteur.chaines(), lecteur::infos), lecteur.infos(), lecteur.filmsGardes)
     }
 
     private suspend fun lireXtream(
         compte: CompteXtream,
         vers: Destination,
-    ): Pair<Int, InfosListe> {
+    ): Lue {
         val fuseau = telechargement.lire(compte.compte) { lireCompte(it.flux) }
         val groupes = telechargement.lire(compte.groupes) { lireGroupes(it.flux) }
         return telechargement.lire(compte.chaines) {
             val lecteur = LecteurXtream(it.flux, groupes, compte.guide, fuseau)
-            vers(lecteur.chaines(), lecteur::infos) to lecteur.infos()
+            Lue(vers(lecteur.chaines(), lecteur::infos), lecteur.infos())
         }
     }
 

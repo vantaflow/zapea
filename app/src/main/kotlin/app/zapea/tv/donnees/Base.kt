@@ -456,11 +456,14 @@ interface Requetes {
         generation: Int,
     ): List<NomVerrouille>
 
-    /** Verrous qui ne protègent plus rien. */
+    /** Verrous qui ne protègent plus rien. Celui d'une catégorie attend que les catégories soient connues. */
     @Query(
         "SELECT * FROM marque WHERE liste = :liste AND genre = 'VERROU' AND cle NOT IN (SELECT cle $D_UN_IMPORT) " +
             "AND (empreinte = '' OR empreinte NOT IN (SELECT empreinte $D_UN_IMPORT)) " +
-            "AND cle NOT IN (SELECT 'g:' || groupe $D_UN_IMPORT)",
+            "AND cle NOT IN (SELECT 'g:' || groupe $D_UN_IMPORT) " +
+            "AND cle NOT IN (SELECT verrou FROM categorie WHERE liste = :liste) " +
+            "AND (substr(cle, 1, 3) NOT IN ('cf:', 'cs:') OR EXISTS (SELECT 1 FROM categorie k " +
+            "WHERE k.liste = :liste AND substr(k.verrou, 1, 3) = substr(marque.cle, 1, 3)))",
     )
     suspend fun verrousSansChaine(
         liste: Long,
@@ -711,8 +714,11 @@ class Tolerance {
         LigneCanal::class,
         LigneProgramme::class,
         IndexProgramme::class,
+        LigneCatalogue::class,
+        LigneCategorie::class,
+        LigneTitre::class,
     ],
-    version = 1,
+    version = 2,
 )
 @TypeConverters(Tolerance::class)
 abstract class Base : RoomDatabase() {
@@ -721,6 +727,8 @@ abstract class Base : RoomDatabase() {
     abstract fun requetesGuide(): RequetesGuide
 
     abstract fun requetesSauvegarde(): RequetesSauvegarde
+
+    abstract fun requetesCatalogue(): RequetesCatalogue
 }
 
 /** WAL imposé : sans lui, un import bloquerait les lectures sur les box à faible mémoire. */
@@ -728,6 +736,6 @@ fun ouvrirBase(
     contexte: Context,
     nom: String = "zapea.db",
 ): Base {
-    val base = Room.databaseBuilder(contexte, Base::class.java, nom)
+    val base = Room.databaseBuilder(contexte, Base::class.java, nom).addMigrations(MIGRATION_1_2)
     return base.setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING).build()
 }

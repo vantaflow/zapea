@@ -39,6 +39,8 @@ class ServeurEssai(
     private val lire: (String) -> ByteArray?,
     private val rediriger: (String) -> String? = { null },
     tls: SSLContext? = null,
+    /** Un client encore là après ce temps est coupé. */
+    private val dureeMaxMs: Long = DUREE_MAX_MS,
     /** Réponse fabriquée pour une adresse complète, avant toute autre règle. */
     private val dynamique: (String) -> ReponseEssai? = { null },
 ) : Closeable {
@@ -79,7 +81,7 @@ class ServeurEssai(
         ouverts += client
         try {
             clients.execute { servir(client) }
-            minuterie.schedule(DUREE_MAX_MS) { client.close() }
+            minuterie.schedule(dureeMaxMs) { client.close() }
         } catch (_: RejectedExecutionException) {
             abandonner(client)
         } catch (_: IllegalStateException) {

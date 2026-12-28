@@ -1,0 +1,37 @@
+package app.zapea.tv.donnees
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/** Films et séries. Noms et ordre attendus par Room : à comparer avec `app/schemas` avant de publier. */
+private val CREATIONS_2 =
+    listOf(
+        "CREATE TABLE IF NOT EXISTS `catalogue` (`liste` INTEGER NOT NULL, `sorte` TEXT NOT NULL, " +
+            "`importee` INTEGER, `tentative` INTEGER, `echec` TEXT, `surplus` INTEGER NOT NULL, " +
+            "PRIMARY KEY(`liste`, `sorte`), " +
+            "FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE TABLE IF NOT EXISTS `categorie` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`liste` INTEGER NOT NULL, `sorte` TEXT NOT NULL, `cle` TEXT NOT NULL, `nom` TEXT NOT NULL, " +
+            "`verrou` TEXT NOT NULL, `ordre` INTEGER NOT NULL, `generation` INTEGER NOT NULL, " +
+            "`titres` INTEGER NOT NULL, `complete` INTEGER NOT NULL, `importee` INTEGER, `tentative` INTEGER, " +
+            "`echec` TEXT, `ouverte` INTEGER NOT NULL, " +
+            "FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_categorie_liste_sorte_cle` " +
+            "ON `categorie` (`liste`, `sorte`, `cle`)",
+        "CREATE TABLE IF NOT EXISTS `titre` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`liste` INTEGER NOT NULL, `categorie` INTEGER NOT NULL, `generation` INTEGER NOT NULL, " +
+            "`ordre` INTEGER NOT NULL, `cle` TEXT NOT NULL, `empreinte` TEXT NOT NULL, `nom` TEXT NOT NULL, " +
+            "`conteneur` TEXT NOT NULL, `adulte` INTEGER NOT NULL, `verrous` TEXT NOT NULL, `annee` TEXT, " +
+            "`note` TEXT, `serie` TEXT NOT NULL, `saison` INTEGER, `episode` INTEGER, `affiche` BLOB, " +
+            "`adresse` BLOB, " +
+            "FOREIGN KEY(`categorie`) REFERENCES `categorie`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_titre_categorie_generation_serie_ordre` " +
+            "ON `titre` (`categorie`, `generation`, `serie`, `ordre`)",
+        "CREATE INDEX IF NOT EXISTS `index_titre_liste_cle` ON `titre` (`liste`, `cle`)",
+    )
+
+/** Ajoute seulement : rien de la version 0.2.0 n'est touché. */
+internal val MIGRATION_1_2 =
+    object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) = CREATIONS_2.forEach { db.execSQL(it) }
+    }

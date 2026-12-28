@@ -91,6 +91,7 @@
     <string name="etat_echec">update failed, list from %1$s kept</string>
     <string name="cause">Reason: %1$s</string>
     <string name="ignorees">Unreadable entries skipped: %1$d</string>
+    <string name="films_surplus">Extra films and episodes, not kept: %1$d</string>
     <string name="mettre_a_jour">Update now</string>
     <string name="arreter">Stop updating</string>
     <string name="renommer">Rename</string>

@@ -59,6 +59,20 @@ class EcranListesTest : EssaiEcrans() {
     }
 
     @Test
+    fun leSurplusDeFilmsEstAnnonce() {
+        val une = ajouter("une")
+        allerAuxListes()
+        regle.cliquer("liste-$une")
+        regle.attendre("nom")
+        regle.onNodeWithTag("films-surplus").assertDoesNotExist()
+        // Deux films sans nom : comptés, mais impossibles à garder.
+        val films = "#EXTINF:-1,\nhttp://x.invalid/movie/a/b/1.mp4\n#EXTINF:-1,\nhttp://x.invalid/movie/a/b/2.mp4\n"
+        reponses["/une"] = { texte(m3u("A") + films) }
+        regle.cliquer("mettre-a-jour")
+        regle.attendre("films-surplus").assertTextContains("2", substring = true)
+    }
+
+    @Test
     fun mettreAJourMaintenantPuisHorsLigne() {
         val une = ajouter("une")
         allerAuxListes()

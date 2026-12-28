@@ -45,6 +45,9 @@ private const val MOTS_CHAINE = 4
 internal const val RESULTATS_MAX = 60
 private const val LOT_PURGE = 500
 
+/** Début de la clé d'un groupe, écrite par [cleGroupe]. */
+private const val GROUPE = "g:"
+
 /** Aucune génération à garder. */
 private const val AUCUNE = -1
 
@@ -91,7 +94,7 @@ data class Verrou(
     val nomListe: String,
     val trace: Trace,
     val nom: String,
-    /** Ne protège plus aucune chaîne. */
+    /** Ne protège plus aucune chaîne, ni aucune catégorie de films ou de séries. */
     val sansChaine: Boolean,
 ) {
     val groupe: Boolean get() = trace.cle == cleGroupe(nom)
@@ -104,9 +107,11 @@ class Donnees(
     private val horloge: () -> Long = System::currentTimeMillis,
 ) {
     private val requetes = base.requetes()
+    private val requetesCatalogue = base.requetesCatalogue()
     private val coffre = Coffre(requetes, enveloppe)
     private val unSeulImport = Mutex()
     val guides = DonneesGuide(base.requetesGuide(), coffre, this, horloge)
+    val films = DonneesCatalogue(requetesCatalogue, coffre, horloge)
     val sauvegarde = DonneesSauvegarde(base, coffre, unSeulImport, this, horloge)
     private val ecritures = MutableStateFlow(0)
 
@@ -149,6 +154,7 @@ class Donnees(
             requetes.retirer(liste)
             signaler()
             unSeulImport.withLock { purger(liste, AUCUNE) }
+            films.purgerListe(liste)
             requetes.effacer(liste)
             guides.nettoyer()
             signaler()
@@ -444,6 +450,30 @@ class Donnees(
         retirerVerrous(liste, traces.toSet() + Trace(cleGroupe(groupe), ""))
     }
 
+    /** Vaut aussi pour les titres qui y viendront plus tard. Faux si elle n'existe plus. */
+    suspend fun verrouillerCategorie(categorie: Long): Boolean {
+        val ligne = requetesCatalogue.categorie(categorie) ?: return false
+        if (ligne.verrou.startsWith(GROUPE)) {
+            marquerGroupe(ligne.liste, ligne.verrou.removePrefix(GROUPE), Genre.VERROU, true)
+        } else {
+            changerMarques(ligne.liste, listOf(LigneMarque(ligne.liste, Genre.VERROU, ligne.verrou, "")), emptyList())
+        }
+        return true
+    }
+
+    /** Pour une liste M3U, libère aussi les chaînes du même groupe. */
+    suspend fun deverrouillerCategorie(
+        categorie: Long,
+        accord: Accord,
+    ) {
+        val ligne = requetesCatalogue.categorie(categorie) ?: return
+        if (ligne.verrou.startsWith(GROUPE)) {
+            deverrouillerGroupe(ligne.liste, ligne.verrou.removePrefix(GROUPE), accord)
+        } else {
+            retirerVerrous(ligne.liste, setOf(Trace(ligne.verrou, "")))
+        }
+    }
+
     private suspend fun retirerVerrous(
         liste: Long,
         depart: Set<Trace>,
@@ -481,11 +511,13 @@ class Donnees(
         requetes.listes().filter { it.generation > 0 }.flatMap { liste ->
             val lus = requetes.nomsVerrouilles(liste.id, liste.generation)
             val noms = lus.associate { Trace(it.cle, it.empreinte) to it.nom }
+            val categories = requetesCatalogue.toutesLesCategories(liste.id).associate { it.verrou to it.nom }
             val perdus = sansChaine(liste).map { Trace(it.cle, it.empreinte) }.toSet()
             val poses = requetes.marques(liste.id).filter { it.genre == Genre.VERROU }
             poses.map {
                 val trace = Trace(it.cle, it.empreinte)
-                Verrou(liste.id, liste.nom, trace, noms[trace] ?: nomDeCle(it.cle), trace in perdus)
+                val nom = noms[trace] ?: categories[it.cle] ?: nomDeCle(it.cle)
+                Verrou(liste.id, liste.nom, trace, nom, trace in perdus)
             }
         }
 

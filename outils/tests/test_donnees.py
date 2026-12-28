@@ -62,7 +62,8 @@ class Donnees(unittest.TestCase):
         genres = {(t['tableName'], c['columnName']): c['affinity']
                   for t in schema['database']['entities'] for c in t['fields']}
         for colonne in (('coffre', 'cle'), ('liste', 'acces'), ('liste', 'guide'), ('chaine', 'adresse'),
-                        ('chaine', 'logo'), ('chaine', 'relecture_source'), ('guide', 'adresse')):
+                        ('chaine', 'logo'), ('chaine', 'relecture_source'), ('guide', 'adresse'),
+                        ('titre', 'affiche'), ('titre', 'adresse')):
             self.assertEqual(genres[colonne], 'BLOB', colonne)
 
 

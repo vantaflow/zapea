@@ -3,9 +3,12 @@ package app.zapea.tv.ecrans
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.R
@@ -46,11 +49,16 @@ private fun Actions(
     val lues by services.misesAJour.enCours.collectAsState()
     val selection = rememberSelection("mettre-a-jour")
     var nom by remember(liste.nom) { mutableStateOf(liste.nom) }
+    val films = services.donnees.films
+    val changement by films.changements.collectAsState()
+    var surplus by remember { mutableIntStateOf(0) }
+    Effet(changement) { surplus = films.surplus(liste.id) }
     Page(liste.nom, selection, retour) {
         Texte(liste.enClair(lues[liste.id]))
         val echec = liste.historique.echec
         if (echec != null && liste.id !in lues) Texte(stringResource(R.string.cause, stringResource(texteEchec(echec))))
         if (liste.ignorees > 0) Texte(stringResource(R.string.ignorees, liste.ignorees))
+        if (surplus > 0) Texte(stringResource(R.string.films_surplus, surplus), Modifier.testTag("films-surplus"))
         MiseAJour(liste, liste.id in lues, services, selection, ouvrir)
         val renommer: () -> Unit = { portee.launch { services.donnees.renommer(liste.id, nom) } }
         Champ(ReglageChamp("nom", R.string.renommer, "active"), nom, selection, renommer) { nom = it }

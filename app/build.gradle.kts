@@ -54,6 +54,11 @@ android {
         buildConfig = true
     }
 
+    // L'essai de migration repart du schéma de chaque version publiée.
+    sourceSets {
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
+
     lint {
         abortOnError = true
         error += "MissingTranslation"

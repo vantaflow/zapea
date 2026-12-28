@@ -92,6 +92,7 @@
     <string name="etat_echec">mise à jour impossible, liste du %1$s conservée</string>
     <string name="cause">Cause : %1$s</string>
     <string name="ignorees">Entrées illisibles ignorées : %1$d</string>
+    <string name="films_surplus">Films et épisodes en trop, non gardés : %1$d</string>
     <string name="mettre_a_jour">Mettre à jour maintenant</string>
     <string name="arreter">Arrêter la mise à jour</string>
     <string name="renommer">Renommer</string>

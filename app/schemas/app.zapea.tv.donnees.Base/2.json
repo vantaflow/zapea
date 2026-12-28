@@ -1,0 +1,941 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "6e369c878cf3d021f3b2171a93e9a440",
+    "entities": [
+      {
+        "tableName": "coffre",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `cle` BLOB NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cle",
+            "columnName": "cle",
+            "affinity": "BLOB",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "liste",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `nom` TEXT NOT NULL, `type` TEXT NOT NULL, `acces` BLOB NOT NULL, `generation` INTEGER NOT NULL, `guide` BLOB, `fuseau` TEXT, `active` INTEGER NOT NULL, `importee` INTEGER, `tentative` INTEGER, `echec` TEXT, `chaines` INTEGER NOT NULL, `ignorees` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nom",
+            "columnName": "nom",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "acces",
+            "columnName": "acces",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "generation",
+            "columnName": "generation",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "guide",
+            "columnName": "guide",
+            "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "fuseau",
+            "columnName": "fuseau",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "active",
+            "columnName": "active",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "importee",
+            "columnName": "importee",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "tentative",
+            "columnName": "tentative",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "echec",
+            "columnName": "echec",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "chaines",
+            "columnName": "chaines",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ignorees",
+            "columnName": "ignorees",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "chaine",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `liste` INTEGER NOT NULL, `generation` INTEGER NOT NULL, `ordre` INTEGER NOT NULL, `nom` TEXT NOT NULL, `nom_simple` TEXT NOT NULL, `groupe` TEXT NOT NULL, `cle` TEXT NOT NULL, `empreinte` TEXT NOT NULL, `adresse` BLOB, `numero` INTEGER, `logo` BLOB, `tvg` TEXT NOT NULL, `canal` TEXT NOT NULL, `relecture` TEXT, `relecture_jours` INTEGER NOT NULL, `relecture_source` BLOB, `favorite` INTEGER NOT NULL, `masquee` INTEGER NOT NULL, `verrouillee` INTEGER NOT NULL, FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "liste",
+            "columnName": "liste",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "generation",
+            "columnName": "generation",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ordre",
+            "columnName": "ordre",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nom",
+            "columnName": "nom",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nomSimple",
+            "columnName": "nom_simple",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "groupe",
+            "columnName": "groupe",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cle",
+            "columnName": "cle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "empreinte",
+            "columnName": "empreinte",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "adresse",
+            "columnName": "adresse",
+            "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "numero",
+            "columnName": "numero",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "logo",
+            "columnName": "logo",
+            "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "tvg",
+            "columnName": "tvg",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "canal",
+            "columnName": "canal",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "relecture",
+            "columnName": "relecture",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "relectureJours",
+            "columnName": "relecture_jours",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "relectureSource",
+            "columnName": "relecture_source",
+            "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "favorite",
+            "columnName": "favorite",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "masquee",
+            "columnName": "masquee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "verrouillee",
+            "columnName": "verrouillee",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_chaine_liste_generation_masquee_ordre_groupe_favorite_nom_simple",
+            "unique": false,
+            "columnNames": [
+              "liste",
+              "generation",
+              "masquee",
+              "ordre",
+              "groupe",
+              "favorite",
+              "nom_simple"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_chaine_liste_generation_masquee_ordre_groupe_favorite_nom_simple` ON `${TABLE_NAME}` (`liste`, `generation`, `masquee`, `ordre`, `groupe`, `favorite`, `nom_simple`)"
+          },
+          {
+            "name": "index_chaine_canal",
+            "unique": false,
+            "columnNames": [
+              "canal"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_chaine_canal` ON `${TABLE_NAME}` (`canal`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "liste",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "liste"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "marque",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`liste` INTEGER NOT NULL, `genre` TEXT NOT NULL, `cle` TEXT NOT NULL, `empreinte` TEXT NOT NULL, PRIMARY KEY(`liste`, `genre`, `cle`, `empreinte`), FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "liste",
+            "columnName": "liste",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "genre",
+            "columnName": "genre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cle",
+            "columnName": "cle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "empreinte",
+            "columnName": "empreinte",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "liste",
+            "genre",
+            "cle",
+            "empreinte"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "liste",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "liste"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "reglage",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`cle` TEXT NOT NULL, `valeur` TEXT NOT NULL, PRIMARY KEY(`cle`))",
+        "fields": [
+          {
+            "fieldPath": "cle",
+            "columnName": "cle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "valeur",
+            "columnName": "valeur",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "cle"
+          ]
+        }
+      },
+      {
+        "tableName": "guide",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `liste` INTEGER, `rang` INTEGER NOT NULL, `adresse` BLOB, `generation` INTEGER NOT NULL, `importe` INTEGER, `tentative` INTEGER, `echec` TEXT, `programmes` INTEGER NOT NULL, `ignores` INTEGER NOT NULL, `octets` INTEGER NOT NULL, FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "liste",
+            "columnName": "liste",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rang",
+            "columnName": "rang",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "adresse",
+            "columnName": "adresse",
+            "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "generation",
+            "columnName": "generation",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "importe",
+            "columnName": "importe",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "tentative",
+            "columnName": "tentative",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "echec",
+            "columnName": "echec",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "programmes",
+            "columnName": "programmes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ignores",
+            "columnName": "ignores",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "octets",
+            "columnName": "octets",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_guide_liste_rang",
+            "unique": true,
+            "columnNames": [
+              "liste",
+              "rang"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_guide_liste_rang` ON `${TABLE_NAME}` (`liste`, `rang`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "liste",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "liste"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "canal",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`guide` INTEGER NOT NULL, `generation` INTEGER NOT NULL, `cle` TEXT NOT NULL, `numero` INTEGER NOT NULL, PRIMARY KEY(`guide`, `generation`, `cle`))",
+        "fields": [
+          {
+            "fieldPath": "guide",
+            "columnName": "guide",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "generation",
+            "columnName": "generation",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cle",
+            "columnName": "cle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "numero",
+            "columnName": "numero",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "guide",
+            "generation",
+            "cle"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_canal_cle",
+            "unique": false,
+            "columnNames": [
+              "cle"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_canal_cle` ON `${TABLE_NAME}` (`cle`)"
+          },
+          {
+            "name": "index_canal_numero",
+            "unique": false,
+            "columnNames": [
+              "numero"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_canal_numero` ON `${TABLE_NAME}` (`numero`)"
+          }
+        ]
+      },
+      {
+        "tableName": "programme",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `numero` INTEGER NOT NULL, `debut` INTEGER NOT NULL, `fin` INTEGER NOT NULL, `titre` TEXT NOT NULL, `resume` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "numero",
+            "columnName": "numero",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "debut",
+            "columnName": "debut",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fin",
+            "columnName": "fin",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titre",
+            "columnName": "titre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "resume",
+            "columnName": "resume",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_programme_numero_debut",
+            "unique": true,
+            "columnNames": [
+              "numero",
+              "debut"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_programme_numero_debut` ON `${TABLE_NAME}` (`numero`, `debut`)"
+          }
+        ]
+      },
+      {
+        "tableName": "programme_index",
+        "createSql": "CREATE VIRTUAL TABLE IF NOT EXISTS `${TABLE_NAME}` USING FTS4(`titre` TEXT NOT NULL, tokenize=unicode61, content=`programme`)",
+        "fields": [
+          {
+            "fieldPath": "titre",
+            "columnName": "titre",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": []
+        },
+        "ftsVersion": "FTS4",
+        "ftsOptions": {
+          "tokenizer": "unicode61",
+          "tokenizerArgs": [],
+          "contentTable": "programme",
+          "languageIdColumnName": "",
+          "matchInfo": "FTS4",
+          "notIndexedColumns": [],
+          "prefixSizes": [],
+          "preferredOrder": "ASC"
+        },
+        "contentSyncTriggers": [
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_programme_index_BEFORE_UPDATE BEFORE UPDATE ON `programme` BEGIN DELETE FROM `programme_index` WHERE `docid`=OLD.`rowid`; END",
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_programme_index_BEFORE_DELETE BEFORE DELETE ON `programme` BEGIN DELETE FROM `programme_index` WHERE `docid`=OLD.`rowid`; END",
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_programme_index_AFTER_UPDATE AFTER UPDATE ON `programme` BEGIN INSERT INTO `programme_index`(`docid`, `titre`) VALUES (NEW.`rowid`, NEW.`titre`); END",
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_programme_index_AFTER_INSERT AFTER INSERT ON `programme` BEGIN INSERT INTO `programme_index`(`docid`, `titre`) VALUES (NEW.`rowid`, NEW.`titre`); END"
+        ]
+      },
+      {
+        "tableName": "catalogue",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`liste` INTEGER NOT NULL, `sorte` TEXT NOT NULL, `importee` INTEGER, `tentative` INTEGER, `echec` TEXT, `surplus` INTEGER NOT NULL, PRIMARY KEY(`liste`, `sorte`), FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "liste",
+            "columnName": "liste",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sorte",
+            "columnName": "sorte",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "importee",
+            "columnName": "importee",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "tentative",
+            "columnName": "tentative",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "echec",
+            "columnName": "echec",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "surplus",
+            "columnName": "surplus",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "liste",
+            "sorte"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "liste",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "liste"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "categorie",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `liste` INTEGER NOT NULL, `sorte` TEXT NOT NULL, `cle` TEXT NOT NULL, `nom` TEXT NOT NULL, `verrou` TEXT NOT NULL, `ordre` INTEGER NOT NULL, `generation` INTEGER NOT NULL, `titres` INTEGER NOT NULL, `complete` INTEGER NOT NULL, `importee` INTEGER, `tentative` INTEGER, `echec` TEXT, `ouverte` INTEGER NOT NULL, FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "liste",
+            "columnName": "liste",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sorte",
+            "columnName": "sorte",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cle",
+            "columnName": "cle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nom",
+            "columnName": "nom",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "verrou",
+            "columnName": "verrou",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ordre",
+            "columnName": "ordre",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "generation",
+            "columnName": "generation",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titres",
+            "columnName": "titres",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "complete",
+            "columnName": "complete",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "importee",
+            "columnName": "importee",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "tentative",
+            "columnName": "tentative",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "echec",
+            "columnName": "echec",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "ouverte",
+            "columnName": "ouverte",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_categorie_liste_sorte_cle",
+            "unique": true,
+            "columnNames": [
+              "liste",
+              "sorte",
+              "cle"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_categorie_liste_sorte_cle` ON `${TABLE_NAME}` (`liste`, `sorte`, `cle`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "liste",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "liste"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "titre",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `liste` INTEGER NOT NULL, `categorie` INTEGER NOT NULL, `generation` INTEGER NOT NULL, `ordre` INTEGER NOT NULL, `cle` TEXT NOT NULL, `empreinte` TEXT NOT NULL, `nom` TEXT NOT NULL, `conteneur` TEXT NOT NULL, `adulte` INTEGER NOT NULL, `verrous` TEXT NOT NULL, `annee` TEXT, `note` TEXT, `serie` TEXT NOT NULL, `saison` INTEGER, `episode` INTEGER, `affiche` BLOB, `adresse` BLOB, FOREIGN KEY(`categorie`) REFERENCES `categorie`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "liste",
+            "columnName": "liste",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "categorie",
+            "columnName": "categorie",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "generation",
+            "columnName": "generation",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ordre",
+            "columnName": "ordre",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cle",
+            "columnName": "cle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "empreinte",
+            "columnName": "empreinte",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nom",
+            "columnName": "nom",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "conteneur",
+            "columnName": "conteneur",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "adulte",
+            "columnName": "adulte",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "verrous",
+            "columnName": "verrous",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "annee",
+            "columnName": "annee",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "serie",
+            "columnName": "serie",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "saison",
+            "columnName": "saison",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "episode",
+            "columnName": "episode",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "affiche",
+            "columnName": "affiche",
+            "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "adresse",
+            "columnName": "adresse",
+            "affinity": "BLOB"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_titre_categorie_generation_serie_ordre",
+            "unique": false,
+            "columnNames": [
+              "categorie",
+              "generation",
+              "serie",
+              "ordre"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_titre_categorie_generation_serie_ordre` ON `${TABLE_NAME}` (`categorie`, `generation`, `serie`, `ordre`)"
+          },
+          {
+            "name": "index_titre_liste_cle",
+            "unique": false,
+            "columnNames": [
+              "liste",
+              "cle"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_titre_liste_cle` ON `${TABLE_NAME}` (`liste`, `cle`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "categorie",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "categorie"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6e369c878cf3d021f3b2171a93e9a440')"
+    ]
+  }
+}

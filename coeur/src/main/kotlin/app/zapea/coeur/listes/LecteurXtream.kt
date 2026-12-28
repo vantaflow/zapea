@@ -8,7 +8,7 @@ import java.net.URLEncoder
 
 private const val JOURS_MAX = 365
 private const val GROUPES_MAX = 10_000
-private val IDENTIFIANT = Regex("[A-Za-z0-9._-]{1,64}")
+internal val IDENTIFIANT = Regex("[A-Za-z0-9._-]{1,64}")
 private val FUSEAU = Regex("[A-Za-z0-9_+/-]{1,64}")
 private val ETATS_REFUSES = setOf("expired", "banned", "disabled")
 private val PAGES = listOf("/player_api.php", "/get.php", "/xmltv.php", "/panel_api.php")
@@ -27,7 +27,19 @@ class CompteXtream(
     val compte get() = "$serveur/player_api.php?$identifiants"
     val groupes get() = "$compte&action=get_live_categories"
     val chaines get() = "$compte&action=get_live_streams"
+    val categoriesFilms get() = "$compte&action=get_vod_categories"
+    val categoriesSeries get() = "$compte&action=get_series_categories"
     val guide get() = "$serveur/xmltv.php?$identifiants"
+
+    /** Titres d'une seule catégorie, ou nul si son identifiant n'a pas sa place dans une adresse. */
+    fun titres(
+        sorte: Sorte,
+        categorie: String,
+    ): String? {
+        if (!categorie.matches(IDENTIFIANT)) return null
+        val action = if (sorte == Sorte.FILM) "get_vod_streams" else "get_series"
+        return "$compte&action=$action&category_id=$categorie"
+    }
 
     /** Adresse de lecture en direct de la chaîne [cle], ou nul si ce n'est pas une chaîne de ce genre de compte. */
     fun direct(cle: String): String? {
@@ -73,9 +85,9 @@ private fun lireObjet(flux: InputStream): Map<*, *>? =
         null
     }
 
-private fun Map<*, *>.estInactif() = texte("status")?.lowercase() in ETATS_REFUSES
+internal fun Map<*, *>.estInactif() = texte("status")?.lowercase() in ETATS_REFUSES
 
-private fun Map<*, *>.estRefuse() = texte("auth") in setOf("0", "false") || estInactif()
+internal fun Map<*, *>.estRefuse() = texte("auth") in setOf("0", "false") || estInactif()
 
 enum class EtatCompte { ACTIF, COMPLET, INACTIF }
 
@@ -161,10 +173,10 @@ class LecteurXtream(
     }
 }
 
-private fun estUneImage(adresse: String) =
+internal fun estUneImage(adresse: String) =
     adresse.length <= 8 * 1024 && (adresse.startsWith("http://") || adresse.startsWith("https://"))
 
-private fun Map<*, *>.texte(cle: String): String? = this[cle]?.enTexte()?.ifBlank { null }
+internal fun Map<*, *>.texte(cle: String): String? = this[cle]?.enTexte()?.ifBlank { null }
 
 /** Les serveurs écrivent les nombres tantôt en nombres, tantôt en texte. */
-private fun Any.enTexte(): String = if (this is Double && this % 1.0 == 0.0) toLong().toString() else toString().trim()
+internal fun Any.enTexte(): String = if (this is Double && this % 1.0 == 0.0) toLong().toString() else toString().trim()

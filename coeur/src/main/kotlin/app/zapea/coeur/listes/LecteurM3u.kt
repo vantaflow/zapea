@@ -8,9 +8,14 @@ private const val DEBUT_EXAMINE = 64 * 1024
 private const val ADRESSE_MAX = 8 * 1024
 private const val GUIDES_MAX = 10
 private const val JOURS_MAX = 365
+
+/** Films gardés au plus : en nombre, puis en caractères, car une adresse peut en compter des milliers. */
+private const val FILMS_MAX = 50_000
+private const val CARACTERES_MAX = 16_000_000L
+
 private val LISIBLE = Regex("(?:https?|rtsp|rtp|udp|rtmps?|mms)://\\S.*", RegexOption.IGNORE_CASE)
 private val WEB = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
-private val FILM = Regex("/(?:movie|series)/[^/]+/[^/]+/[^/]+$", RegexOption.IGNORE_CASE)
+private val FILM = Regex("/(movie|series)/[^/]+/[^/]+/[^/]+$", RegexOption.IGNORE_CASE)
 private val ENTRE_GUIDES = Regex(",(?=\\s*https?://)", RegexOption.IGNORE_CASE)
 private val ETIQUETTES_VIDEO = listOf("#EXT-X-TARGETDURATION", "#EXT-X-STREAM-INF", "#EXT-X-MEDIA-SEQUENCE")
 private val MODE = Regex("[a-z0-9-]{1,20}")
@@ -20,11 +25,13 @@ private val ATTRIBUTS_GUIDE = listOf("url-tvg", "x-tvg-url", "tvg-url")
 
 /**
  * Lit une liste M3U au fil de l'eau. [flux] vient de [ouvrirFlux] ; [adresses] sont celles de la liste,
- * redirections comprises. Une entrée illisible est comptée et sautée.
+ * redirections comprises. Une entrée illisible est comptée et sautée. Les films sont comptés, et gardés en mémoire
+ * seulement si [garderFilms].
  */
 class LecteurM3u(
     flux: InputStream,
     private val adresses: List<String> = emptyList(),
+    private val garderFilms: Boolean = false,
 ) {
     private val lignes = Lignes(flux)
     private val guides = linkedSetOf<String>()
@@ -33,6 +40,8 @@ class LecteurM3u(
     private var lues = 0
     private var ignorees = 0
     private var films = 0
+    private val gardes = mutableListOf<TitreImporte>()
+    private var caracteres = 0L
 
     private var attente: Entree? = null
     private var groupeAnnonce: String? = null
@@ -40,6 +49,9 @@ class LecteurM3u(
 
     /** Valable une fois [chaines] entièrement lue. */
     fun infos() = InfosListe(guides.toList(), null, ignorees, films)
+
+    /** Complets une fois [chaines] entièrement lue. */
+    val filmsGardes: List<TitreImporte> get() = gardes
 
     /** Lève [EchecLecture] si ce n'est pas une liste, ou si aucune chaîne n'est lisible. */
     fun chaines(): Sequence<ChaineImportee> =
@@ -119,30 +131,67 @@ class LecteurM3u(
             sauterAdresse = false
             return null
         }
-        if (FILM.containsMatchIn(adresse.substringBefore('?'))) {
+        val attributs = entree?.attributs.orEmpty()
+        val genreFilm = FILM.find(adresse.substringBefore('?'))?.groupValues?.get(1)
+        if (genreFilm != null) {
             films++
+            if (garderFilms) garder(film(adresse, compte, entree, groupe, genreFilm))
             return null
         }
-        val attributs = entree?.attributs.orEmpty()
         val tvg = nettoyerNom(attributs["tvg-id"].orEmpty())
-        val noms = listOf(entree?.nom, attributs["tvg-name"], tvg)
-        val nom = noms.firstNotNullOfOrNull { texte -> nettoyerNom(texte.orEmpty()).ifEmpty { null } }
-        if (nom == null || adresse.length > ADRESSE_MAX || !adresse.matches(LISIBLE)) {
+        val nom = nomDe(entree, tvg)
+        if (nom == null || !estLisible(adresse)) {
             ignorees++
             return null
         }
         lues++
         return ChaineImportee(
             nom = nom,
-            groupe = nettoyerNom(attributs["group-title"]?.ifBlank { null } ?: groupe.orEmpty()),
+            groupe = groupeDe(attributs, groupe),
             cle = cleM3u(tvg, nom),
             repere = repere(adresse, compte),
             adresse = adresse,
             numero = attributs["tvg-chno"]?.trim()?.toIntOrNull(),
-            logo = (attributs["tvg-logo"] ?: attributs["logo"])?.takeIf(::estWeb),
+            logo = logoDe(attributs),
             tvg = tvg,
             relecture = relecture(attributs),
         )
+    }
+
+    private fun film(
+        adresse: String,
+        compte: Pair<String, String>?,
+        entree: Entree?,
+        groupe: String?,
+        genre: String,
+    ): TitreImporte? {
+        val attributs = entree?.attributs.orEmpty()
+        val tvg = nettoyerNom(attributs["tvg-id"].orEmpty())
+        val nom = nomDe(entree, tvg)
+        if (nom == null || !estLisible(adresse)) return null
+        val sorte = if (genre.equals("series", ignoreCase = true)) Sorte.SERIE else Sorte.FILM
+        val fichier = adresse.substringBefore('?').substringBefore('|').substringAfterLast('/')
+        return TitreImporte(
+            cle = cleM3u(tvg, nom),
+            nom = nom,
+            conteneur = conteneurDe(fichier.substringAfterLast('.', "")),
+            affiche = logoDe(attributs),
+            groupe = groupeDe(attributs, groupe),
+            sorte = sorte,
+            repere = repere(adresse, compte),
+            adresse = adresse,
+            episode = if (sorte == Sorte.SERIE) lireNomEpisode(nom) else null,
+        )
+    }
+
+    /** Un film inutilisable ou de trop n'est pas gardé : la différence avec [infos] le dit. */
+    private fun garder(film: TitreImporte?) {
+        if (film == null || gardes.size >= FILMS_MAX) return
+        val textes = listOf(film.cle, film.nom, film.groupe, film.affiche, film.repere, film.adresse)
+        val taille = textes.sumOf { it?.length ?: 0 }
+        if (caracteres + taille > CARACTERES_MAX) return
+        caracteres += taille
+        gardes += film
     }
 
     private fun relecture(attributs: Map<String, String>): Relecture? {
@@ -160,6 +209,23 @@ class LecteurM3u(
 }
 
 private val AVEC_SOURCE = setOf("default", "append")
+
+private fun nomDe(
+    entree: Entree?,
+    tvg: String,
+): String? {
+    val noms = listOf(entree?.nom, entree?.attributs?.get("tvg-name"), tvg)
+    return noms.firstNotNullOfOrNull { texte -> nettoyerNom(texte.orEmpty()).ifEmpty { null } }
+}
+
+private fun groupeDe(
+    attributs: Map<String, String>,
+    annonce: String?,
+) = nettoyerNom(attributs["group-title"]?.ifBlank { null } ?: annonce.orEmpty())
+
+private fun logoDe(attributs: Map<String, String>) = (attributs["tvg-logo"] ?: attributs["logo"])?.takeIf(::estWeb)
+
+private fun estLisible(adresse: String) = adresse.length <= ADRESSE_MAX && adresse.matches(LISIBLE)
 
 private fun estWeb(adresse: String) = adresse.length <= ADRESSE_MAX && adresse.matches(WEB)
 

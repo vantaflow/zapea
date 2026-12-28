@@ -1,5 +1,6 @@
 package app.zapea.coeur.listes
 
+import app.zapea.coeur.essai.FluxFabrique
 import app.zapea.coeur.essai.m3uFabriquee
 import app.zapea.coeur.secrets.ChaineImportee
 import org.junit.Assert.assertEquals
@@ -115,5 +116,60 @@ class LecteurM3uTest {
         assertEquals(10_000, chaines.map { it.cle }.toSet().size)
         assertEquals(10_000, chaines.map { it.repere }.toSet().size)
         assertTrue(chaines.none { it.repere!!.contains("invente") })
+    }
+
+    private fun films(texte: String): List<TitreImporte> {
+        val lecteur = LecteurM3u(ouvrirFlux(texte.toByteArray().inputStream()), garderFilms = true)
+        lecteur.chaines().count()
+        infos = lecteur.infos()
+        return lecteur.filmsGardes
+    }
+
+    private val chaine = "#EXTM3U\n#EXTINF:-1,Une\n$S/1.ts\n"
+
+    @Test
+    fun `les films sont gardes a part avec leur groupe, et les episodes avec leur serie`() {
+        val texte =
+            chaine +
+                "#EXTINF:-1 tvg-logo=\"$S/a.jpg\" group-title=\"Drames\",Film A\n$S/movie/moi/code/7.MKV\n" +
+                "#EXTINF:-1 group-title=\"Séries\",Ma Série S01E02 Le début\n$S/series/moi/code/8.avi?x=1\n" +
+                "#EXTINF:-1 group-title=\"Séries\",Sans numéro\n$S/series/moi/code/9\n" +
+                "#EXTINF:-1,\n$S/movie/moi/code/10.mp4\n#EXTINF:-1,Illisible\nfichier:///movie/a/b/1.mp4\n" +
+                "#EXTINF:-1,Film S01E02\n$S/movie/moi/code/11.mp4\n"
+        val gardes = films(texte)
+        assertEquals(listOf("Film A", "Ma Série S01E02 Le début", "Sans numéro", "Film S01E02"), gardes.map { it.nom })
+        assertEquals(listOf("Drames", "Séries", "Séries", ""), gardes.map { it.groupe })
+        assertEquals(listOf("mkv", "avi", "mp4", "mp4"), gardes.map { it.conteneur })
+        assertEquals(listOf(Sorte.FILM, Sorte.SERIE, Sorte.SERIE, Sorte.FILM), gardes.map { it.sorte })
+        assertEquals(listOf(null, NomEpisode("Ma Série", 1, 2, "Le début"), null, null), gardes.map { it.episode })
+        assertEquals(listOf("m:|Film A", "$S/a.jpg"), listOf(gardes[0].cle, gardes[0].affiche))
+        assertEquals("$S/movie/moi/code/7.MKV", gardes[0].adresse)
+        assertEquals(0 to 6, infos.ignorees to infos.films)
+        assertEquals("TitreImporte(m:|Film A)", gardes[0].toString())
+    }
+
+    @Test
+    fun `au dela du plafond les films sont comptes mais pas gardes`() {
+        fun liste(garder: Boolean): LecteurM3u {
+            val films = (1..50_010).asSequence().map { "#EXTINF:-1,Film $it\n$S/movie/moi/code/$it.mkv\n" }
+            val lecteur = LecteurM3u(ouvrirFlux(FluxFabrique(sequenceOf(chaine) + films)), garderFilms = garder)
+            assertEquals(1, lecteur.chaines().count())
+            assertEquals(50_010, lecteur.infos().films)
+            return lecteur
+        }
+        assertEquals(50_000, liste(garder = true).filmsGardes.size)
+        assertEquals(0, liste(garder = false).filmsGardes.size)
+    }
+
+    @Test
+    fun `des adresses demesurees ne remplissent pas la memoire`() {
+        val longue = "x".repeat(8_000)
+        val films = (1..3_000).asSequence().map { "#EXTINF:-1,Film $it\n$S/movie/moi/$longue/$it.mkv\n" }
+        val lecteur = LecteurM3u(ouvrirFlux(FluxFabrique(sequenceOf(chaine) + films)), garderFilms = true)
+        lecteur.chaines().count()
+        val gardes = lecteur.filmsGardes
+        assertEquals(3_000, lecteur.infos().films)
+        assertTrue("${gardes.size} gardés", gardes.size in 900..1_100)
+        assertTrue(gardes.sumOf { it.adresse!!.length + it.repere!!.length } <= 16_000_000)
     }
 }

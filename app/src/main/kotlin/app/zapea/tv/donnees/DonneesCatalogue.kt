@@ -1,0 +1,311 @@
+package app.zapea.tv.donnees
+
+import android.database.SQLException
+import app.zapea.coeur.guide.simplifier
+import app.zapea.coeur.listes.CauseEchec
+import app.zapea.coeur.listes.EchecLecture
+import app.zapea.coeur.listes.Sorte
+import app.zapea.coeur.listes.TitreImporte
+import app.zapea.coeur.listes.cleGroupe
+import app.zapea.coeur.secrets.Chiffre
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+internal const val AFFICHE = "affiche"
+
+/** Titres gardés au plus pour tous les comptes, et dans une seule catégorie. */
+private const val TITRES_MAX = 50_000
+private const val LOT_TITRES = 100
+private const val LOT_PURGE = 500
+
+/** Aucune génération à garder. */
+private const val AUCUNE = -1
+
+/** Films et séries gardés sur la box, catégorie par catégorie. */
+class DonneesCatalogue internal constructor(
+    private val requetes: RequetesCatalogue,
+    private val coffre: Coffre,
+    private val horloge: () -> Long,
+) {
+    /** Une seule catégorie se remplit à la fois : la place à libérer dépend de toutes les autres. */
+    private val unSeul = Mutex()
+    private val ecritures = MutableStateFlow(0)
+
+    /** Change quand des catégories ou des titres ont changé, une fois l'écriture finie. */
+    val changements: StateFlow<Int> = ecritures
+
+    suspend fun catalogue(
+        liste: Long,
+        sorte: Sorte,
+    ): LigneCatalogue? = requetes.catalogue(liste, sorte)
+
+    /** Films d'une liste M3U comptés mais pas gardés. */
+    suspend fun surplus(liste: Long): Int = requetes.surplus(liste)
+
+    /** Dans l'ordre du fournisseur. */
+    suspend fun categories(
+        liste: Long,
+        sorte: Sorte,
+    ): List<LigneCategorie> = requetes.categories(liste, sorte)
+
+    suspend fun categorie(categorie: Long): LigneCategorie? = requetes.categorie(categorie)
+
+    suspend fun nombre(categorie: Long): Int = requetes.nombre(categorie)
+
+    /** Un titre verrouillé a sa place, mais ni nom, ni année, ni note. */
+    suspend fun page(
+        categorie: Long,
+        depuis: Int,
+        nombre: Int,
+    ): List<Titre> = requetes.page(categorie, depuis, nombre)
+
+    /** [quand] et [echec] nuls : comme si l'essai n'avait pas eu lieu. */
+    suspend fun noterCatalogue(
+        liste: Long,
+        sorte: Sorte,
+        quand: Long?,
+        echec: CauseEchec?,
+    ) = siPossible { requetes.tenterCatalogue(liste, sorte, quand, echec) }
+
+    suspend fun noterCategorie(
+        categorie: Long,
+        quand: Long?,
+        echec: CauseEchec?,
+    ) = siPossible { requetes.tenter(categorie, quand, echec) }
+
+    /** La dernière catégorie ouverte sera la dernière à céder sa place. */
+    suspend fun toucher(categorie: Long) = siPossible { requetes.toucher(categorie, horloge()) }
+
+    /** Catégories d'un compte, nom par identifiant. Celles qui ont disparu partent avec leurs titres. */
+    suspend fun ranger(
+        liste: Long,
+        sorte: Sorte,
+        categories: Map<String, String>,
+    ) = withContext(Dispatchers.IO) {
+        val lignes =
+            categories.entries.mapIndexed { ordre, (cle, nom) ->
+                LigneCategorie(0, liste, sorte, cle, nom.ifEmpty { cle }, verrouDe(sorte, cle), ordre)
+            }
+        requetes.ranger(liste, sorte, lignes, horloge())
+        withContext(NonCancellable) { siPossible { oublierDisparues(liste) } }
+        signaler()
+    }
+
+    /**
+     * Remplit une catégorie d'un compte, par petits lots. Jamais remplie, elle montre chaque lot dès son écriture ;
+     * sinon l'ancienne reste visible jusqu'à la fin. Erreur ou annulation : ce qui est lu n'est gardé, « incomplet »,
+     * que s'il vaut mieux que l'ancienne. Rend le nombre de titres.
+     */
+    suspend fun remplir(
+        categorie: Long,
+        titres: Sequence<TitreImporte>,
+        avancement: (Int) -> Unit = {},
+    ): Int =
+        withContext(Dispatchers.IO) {
+            unSeul.withLock {
+                val ligne = checkNotNull(requetes.categorie(categorie)) { "catégorie absente" }
+                val chiffre = coffre.ecrire()
+                // Restes d'un arrêt brutal : ils se mêleraient aux nouveaux titres.
+                purger(categorie, ligne.generation)
+                val cible = ligne.generation + 1
+                if (ligne.titres == 0) requetes.viser(categorie, cible)
+                var ecrits = 0
+                var fini = false
+                try {
+                    for (lot in titres.chunked(LOT_TITRES)) {
+                        currentCoroutineContext().ensureActive()
+                        val gardes = lot.take(TITRES_MAX - ecrits)
+                        // Chiffré hors de la transaction, pour qu'elle reste très courte.
+                        requetes.ajouterTitres(gardes.map { it.enLigne(ligne, cible, ecrits++, chiffre) })
+                        avancement(ecrits)
+                        if (gardes.size < lot.size) throw EchecLecture(CauseEchec.TROP_GROS)
+                    }
+                    if (ecrits == 0) throw EchecLecture(CauseEchec.VIDE)
+                    val faite = requetes.terminer(categorie, cible, ecrits, true, horloge(), null)
+                    check(faite == 1) { "catégorie retirée" }
+                    fini = true
+                    ecrits
+                } finally {
+                    withContext(NonCancellable) {
+                        siPossible {
+                            if (!fini) garderPartie(ligne, ecrits)
+                            requetes.categorie(categorie)?.let { purger(categorie, it.generation) }
+                            liberer(sauf = categorie)
+                        }
+                    }
+                    signaler()
+                }
+            }
+        }
+
+    private suspend fun garderPartie(
+        ancienne: LigneCategorie,
+        ecrits: Int,
+    ) {
+        val vide = ancienne.titres == 0
+        if (vide || (!ancienne.complete && ecrits > ancienne.titres)) {
+            requetes.terminer(ancienne.id, ancienne.generation + 1, ecrits, false, null, CauseEchec.COUPEE)
+        }
+    }
+
+    /** Les catégories ouvertes il y a le plus longtemps cèdent leur place. */
+    private suspend fun liberer(sauf: Long) {
+        while (requetes.total() > TITRES_MAX) {
+            val ancienne = requetes.aLiberer(sauf).firstOrNull() ?: return
+            requetes.vider(ancienne.id)
+            purger(ancienne.id, AUCUNE)
+        }
+    }
+
+    /**
+     * Films et épisodes d'une liste M3U : une catégorie par groupe, écrite à côté puis montrée d'un coup avec
+     * toutes les autres. Erreur ou annulation : les anciens restent. [surplus] : comptés, mais pas gardés.
+     */
+    suspend fun remplacerM3u(
+        liste: Long,
+        films: List<TitreImporte>,
+        surplus: Int,
+    ) = withContext(Dispatchers.IO) {
+        val chiffre = coffre.ecrire()
+        try {
+            val groupes = films.groupBy { it.sorte to it.groupe }.values
+            val ecrites = groupes.mapIndexed { ordre, titres -> ecrireGroupe(liste, ordre, titres, chiffre) }
+            requetes.basculer(liste, ecrites, horloge(), surplus)
+        } finally {
+            withContext(NonCancellable) { siPossible { nettoyer(liste) } }
+        }
+        signaler()
+    }
+
+    private suspend fun ecrireGroupe(
+        liste: Long,
+        ordre: Int,
+        titres: List<TitreImporte>,
+        chiffre: Chiffre,
+    ): CategorieEcrite {
+        val categorie = categorieM3u(liste, titres.first())
+        purger(categorie.id, categorie.generation)
+        val cible = categorie.generation + 1
+        var montres = 0
+        val lignes = lignesM3u(categorie, cible, titres, chiffre).onEach { if (it.serie.isEmpty()) montres++ }
+        for (lot in lignes.chunked(LOT_TITRES)) {
+            currentCoroutineContext().ensureActive()
+            requetes.ajouterTitres(lot)
+        }
+        return CategorieEcrite(categorie.id, ordre, cible, montres)
+    }
+
+    /** Nouvelle, elle reste cachée jusqu'à la bascule. */
+    private suspend fun categorieM3u(
+        liste: Long,
+        titre: TitreImporte,
+    ): LigneCategorie {
+        val cle = cleGroupe(titre.groupe)
+        val connues = requetes.toutesLesCategories(liste)
+        connues.firstOrNull { it.sorte == titre.sorte && it.cle == cle }?.let { return it }
+        val neuve = LigneCategorie(0, liste, titre.sorte, cle, titre.groupe, cle, ordre = -1)
+        return checkNotNull(requetes.categorie(requetes.ajouterCategorie(neuve))) { "catégorie retirée" }
+    }
+
+    /** La liste va être supprimée : effacer ses titres d'un coup bloquerait la base. */
+    internal suspend fun purgerListe(liste: Long) {
+        requetes.toutesLesCategories(liste).forEach { purger(it.id, AUCUNE) }
+    }
+
+    private suspend fun nettoyer(liste: Long) {
+        oublierDisparues(liste)
+        requetes.toutesLesCategories(liste).forEach { purger(it.id, it.generation) }
+    }
+
+    private suspend fun oublierDisparues(liste: Long) {
+        requetes.toutesLesCategories(liste).filter { it.ordre < 0 }.forEach {
+            purger(it.id, AUCUNE)
+            requetes.effacerCategorie(it.id)
+        }
+    }
+
+    private suspend fun purger(
+        categorie: Long,
+        garder: Int,
+    ) {
+        while (requetes.purger(categorie, garder, LOT_PURGE) == LOT_PURGE) Unit
+    }
+
+    /** Mémoire pleine : la cause est déjà rendue à l'appelant, et le prochain chargement nettoiera. */
+    private inline fun siPossible(action: () -> Unit) {
+        try {
+            action()
+        } catch (_: SQLException) {
+            Unit
+        }
+    }
+
+    private fun signaler() = ecritures.update { it + 1 }
+}
+
+/** Clé de la marque qui verrouille une catégorie d'un compte. */
+private fun verrouDe(
+    sorte: Sorte,
+    categorie: String,
+) = if (sorte == Sorte.FILM) "cf:$categorie" else "cs:$categorie"
+
+private fun TitreImporte.enLigne(
+    categorie: LigneCategorie,
+    generation: Int,
+    ordre: Int,
+    chiffre: Chiffre,
+    serie: String = "",
+) = LigneTitre(
+    id = 0,
+    liste = categorie.liste,
+    categorie = categorie.id,
+    generation = generation,
+    ordre = ordre,
+    cle = cle,
+    empreinte = repere?.let(chiffre::empreinte).orEmpty(),
+    nom = episode?.titre?.ifEmpty { null } ?: nom,
+    conteneur = conteneur,
+    adulte = adulte,
+    verrous =
+        if (categories.isEmpty()) {
+            "|${categorie.verrou}|"
+        } else {
+            categories.joinToString("|", "|", "|") { verrouDe(sorte, it) }
+        },
+    annee = annee,
+    note = note,
+    serie = serie,
+    saison = episode?.saison,
+    episode = episode?.numero,
+    affiche = affiche?.let { chiffre.chiffrer(AFFICHE, it) },
+    adresse = adresse?.let { chiffre.chiffrer(ADRESSE, it) },
+)
+
+/** Avant le premier épisode de chaque série vient la ligne qui la montre, avec la même affiche. */
+private fun lignesM3u(
+    categorie: LigneCategorie,
+    generation: Int,
+    titres: List<TitreImporte>,
+    chiffre: Chiffre,
+): Sequence<LigneTitre> =
+    sequence {
+        val series = mutableSetOf<String>()
+        var ordre = 0
+        for (titre in titres) {
+            val nomSerie = titre.episode?.serie
+            val serie = nomSerie?.let { "sm:" + simplifier(it) }.orEmpty()
+            if (nomSerie != null && series.add(serie)) {
+                val entete = TitreImporte(cle = serie, nom = nomSerie, affiche = titre.affiche, sorte = titre.sorte)
+                yield(entete.enLigne(categorie, generation, ordre++, chiffre))
+            }
+            yield(titre.enLigne(categorie, generation, ordre++, chiffre, serie))
+        }
+    }
