@@ -32,6 +32,14 @@ class Ressources(unittest.TestCase):
         self.assertIn('Version 2.0, January 2004', texte)
         self.assertIn('END OF TERMS AND CONDITIONS', texte)
 
+    def test_chaque_image_video_et_fichier_binaire_a_son_origine(self):
+        origines = (RACINE / 'ressources/ORIGINES.md').read_text(encoding='utf-8')
+        connus = set(re.findall(r'^\| `([^`]+)` \|', origines, re.M))
+        suffixes = {'.png', '.webp', '.jpg', '.svg', '.ts', '.mkv', '.mp4', '.mp3', '.ogg', '.wav', '.ttf', '.otf', '.jar', '.zapea'}
+        presents = {f.relative_to(RACINE).as_posix() for d in ('app/src', 'coeur/src', 'gradle', 'ressources')
+                    for f in (RACINE / d).rglob('*') if f.suffix.lower() in suffixes}
+        self.assertEqual(presents, connus)
+
     def test_dimensions_des_images(self):
         for chemin, taille in (('drawable-xhdpi/banniere.png', (320, 180)), ('mipmap-xxxhdpi/icone.png', (192, 192))):
             with self.subTest(chemin):

@@ -317,4 +317,5 @@
     <string name="sauvegarde_autre_nom">Choose another file</string>
     <string name="sauvegarde_ecraser">Replace this file</string>
     <string name="sauvegarde_incomplete">Backup complete, but without the channels of a file list this TV can no longer read. Add that file again, then start over.</string>
+    <string name="sauvegarde_incomplete_telephone">Backup sent, but without the channels of a file list this TV can no longer read. Add that file again, then start over.</string>
 </resources>

@@ -70,8 +70,11 @@ class LecteurXtreamTest {
 
     @Test
     fun `un compte refuse ou expire est reconnu sous toutes ses formes`() {
-        listOf("\"auth\":0", "\"auth\":\"0\"", "\"auth\":false", "\"auth\":1,\"status\":\"Expired\"").forEach {
+        listOf("\"auth\":0", "\"auth\":\"0\"", "\"auth\":false").forEach {
             assertEquals(it, CauseEchec.REFUSE, cause { lireCompte(flux("{\"user_info\":{$it}}")) })
+        }
+        listOf("\"auth\":1,\"status\":\"Expired\"", "\"auth\":0,\"status\":\"Banned\"").forEach {
+            assertEquals(it, CauseEchec.EXPIRE, cause { lireCompte(flux("{\"user_info\":{$it}}")) })
         }
         val bon = "{\"user_info\":{\"auth\":1,\"status\":\"Active\"},\"server_info\":{\"timezone\":\"Europe\\/Paris\"}}"
         assertEquals("Europe/Paris", lireCompte(flux(bon)))

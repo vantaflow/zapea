@@ -73,8 +73,9 @@ private fun lireObjet(flux: InputStream): Map<*, *>? =
         null
     }
 
-private fun Map<*, *>.estRefuse() =
-    texte("auth") in setOf("0", "false") || texte("status")?.lowercase() in ETATS_REFUSES
+private fun Map<*, *>.estInactif() = texte("status")?.lowercase() in ETATS_REFUSES
+
+private fun Map<*, *>.estRefuse() = texte("auth") in setOf("0", "false") || estInactif()
 
 enum class EtatCompte { ACTIF, COMPLET, INACTIF }
 
@@ -94,6 +95,8 @@ fun lireEtatCompte(flux: InputStream): EtatCompte? {
 fun lireCompte(flux: InputStream): String? {
     val reponse = lireObjet(flux)
     val compte = reponse?.get("user_info") as? Map<*, *> ?: throw EchecLecture(CauseEchec.PAS_UNE_LISTE)
+    // Dit en premier : ressaisir ses identifiants ne rouvre pas un abonnement terminé.
+    if (compte.estInactif()) throw EchecLecture(CauseEchec.EXPIRE)
     if (compte.estRefuse()) throw EchecLecture(CauseEchec.REFUSE)
     return (reponse["server_info"] as? Map<*, *>)?.texte("timezone")?.takeIf { it.matches(FUSEAU) }
 }

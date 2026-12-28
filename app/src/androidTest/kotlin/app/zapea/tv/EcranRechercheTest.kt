@@ -64,6 +64,27 @@ class EcranRechercheTest : EssaiTele() {
     }
 
     @Test
+    fun uneRechercheEnCoursPuisEnErreurSeDit() {
+        ajouter("Une", "Alpha/Info/1")
+        commencer()
+        regle.attendre("chercher").performClick()
+        chercher("al")
+        // Chaque lettre relance la recherche : l'état passe vite, il est donc guetté plusieurs fois.
+        val enCours = phrase(R.string.recherche_en_cours)
+        val vu =
+            (1..20).any {
+                regle.attendre("recherche-saisie").performTextInput("z")
+                runCatching { regle.onNodeWithTag("recherche-etat").assertTextContains(enCours) }.isSuccess
+            }
+        assertTrue(vu)
+
+        executer("DROP TABLE programme_index")
+        regle.attendre("recherche-saisie").performTextInput("z")
+        attendreEtat(phrase(R.string.recherche_erreur))
+        regle.attendre("recherche-reessayer")
+    }
+
+    @Test
     fun unVerrouPosePendantLaRechercheCacheLeNom() {
         val liste = ajouter("Une", "Alpha/Info/1", "Bêta/Info/2")
         runBlocking { services.parental.choisir("0042", null) }

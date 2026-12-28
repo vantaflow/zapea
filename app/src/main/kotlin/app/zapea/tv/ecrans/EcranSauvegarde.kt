@@ -184,7 +184,7 @@ fun EcranSauvegarde(
                     relire = { ouvrirFichier(contexte, adresse) },
                 ) { chaines = it }
             reussi = raison == null
-            quitter(raison?.let(::texteRefus) ?: texteReussite(services))
+            quitter(raison?.let(::texteRefus) ?: texteReussite(services, parTelephone = false))
         } finally {
             // Un document qui existait appartient à l'utilisateur : il n'est jamais effacé.
             if (neuf && !reussi) withContext(Dispatchers.IO + NonCancellable) { effacerFichier(contexte, adresse) }
@@ -294,7 +294,7 @@ fun EcranSauvegarde(
                     chaines = chaines,
                     avancer = { chaines = it },
                     retour = { quitter(null) },
-                    sauvee = { raison -> quitter(raison?.let(::texteRefus) ?: R.string.sauvegarde_faite_telephone) },
+                    sauvee = quitter,
                     lue = { lecture ->
                         // Retenue tout de suite : quitter maintenant doit encore l'effacer.
                         prete = lecture as? Lecture.Prete
@@ -326,9 +326,17 @@ private fun EtapeSauvegarde.prepareUneSauvegarde(): Boolean =
 private fun nomPropose() = "zapea-${SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())}.zapea"
 
 /** Les chaînes d'un fichier que cette télé ne sait plus lire n'ont pas pu partir : le dire. */
-private suspend fun texteReussite(services: Services): Int {
+private suspend fun texteReussite(
+    services: Services,
+    parTelephone: Boolean,
+): Int {
     val perdues = services.donnees.listes().any { it.prete && it.aRessaisir && it.type == TypeListe.FICHIER }
-    return if (perdues) R.string.sauvegarde_incomplete else R.string.sauvegarde_faite
+    return when {
+        perdues && parTelephone -> R.string.sauvegarde_incomplete_telephone
+        perdues -> R.string.sauvegarde_incomplete
+        parTelephone -> R.string.sauvegarde_faite_telephone
+        else -> R.string.sauvegarde_faite
+    }
 }
 
 private fun texteRefus(raison: CauseSauvegarde): Int =
@@ -482,18 +490,21 @@ private fun ParTelephone(
     chaines: Int,
     avancer: (Int) -> Unit,
     retour: () -> Unit,
-    sauvee: (CauseSauvegarde?) -> Unit,
+    sauvee: (Int) -> Unit,
     lue: (Lecture) -> Unit,
 ) {
     val selection = rememberSelection("retour")
     val usage = if (sens == Sens.SAUVER) Usage.SAUVEGARDER else Usage.RESTAURER
-    Page(stringResource(R.string.telephone_titre), selection, retour) {
+    val titre = if (sens == Sens.SAUVER) R.string.sauvegarder else R.string.restaurer
+    Page(stringResource(titre), selection, retour) {
         PageDuTelephone(services, usage, selection) { _, etat, _ ->
             Avancement(chaines)
             Effet(etat) {
                 avancer(0)
                 if (etat is EtatServeur.Remet) {
-                    sauvee(services.sauvegardes.remettre(mot, etat.remise, avancer))
+                    // Lu avant l'envoi : sa fin ferme cette page.
+                    val reussite = texteReussite(services, parTelephone = true)
+                    sauvee(services.sauvegardes.remettre(mot, etat.remise, avancer)?.let(::texteRefus) ?: reussite)
                 } else if (etat is EtatServeur.Recu) {
                     lue(services.sauvegardes.recevoir(mot, etat.envoi, avancer))
                 }

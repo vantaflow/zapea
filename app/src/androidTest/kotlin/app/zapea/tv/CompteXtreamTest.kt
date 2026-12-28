@@ -65,14 +65,14 @@ class CompteXtreamTest : EssaiListes() {
             val liste = comptePret()
             val refus =
                 listOf(
-                    { texte("{\"user_info\":{\"auth\":0}}") },
-                    { texte("{\"user_info\":{\"auth\":1,\"status\":\"Expired\"}}") },
-                    { ReponseEssai("401 Unauthorized") },
+                    CauseEchec.REFUSE to { texte("{\"user_info\":{\"auth\":0}}") },
+                    CauseEchec.EXPIRE to { texte("{\"user_info\":{\"auth\":1,\"status\":\"Expired\"}}") },
+                    CauseEchec.REFUSE to { ReponseEssai("401 Unauthorized") },
                 )
-            refus.forEach { refuse ->
+            refus.forEach { (cause, refuse) ->
                 appels[null] = refuse
-                assertEquals(Bilan.Echec(CauseEchec.REFUSE), importateur.tester(acces))
-                assertEquals(Bilan.Echec(CauseEchec.REFUSE), importateur.importer(liste))
+                assertEquals(Bilan.Echec(cause), importateur.tester(acces))
+                assertEquals(Bilan.Echec(cause), importateur.importer(liste))
                 assertEquals(300, donnees.chaines(liste, 0, 1_000).size)
             }
         }

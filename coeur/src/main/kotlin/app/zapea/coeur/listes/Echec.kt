@@ -10,6 +10,7 @@ enum class CauseEchec {
     ADRESSE_INVALIDE,
     INTROUVABLE,
     REFUSE,
+    EXPIRE,
     PAS_UNE_LISTE,
     SANS_REPONSE,
     SERVEUR,

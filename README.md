@@ -17,6 +17,15 @@ Lecteur de télévision pour Android TV et box Android : gratuit, sans publicit�
 
 Identifiants et adresses sont chiffrés sur l'appareil. L'application ne contacte que les adresses de vos listes.
 
+## Installer
+
+1. Ouvrir la [page des versions](https://github.com/vantaflow/zapea/releases) et prendre le fichier `zapea-….apk` de la version la plus haute.
+2. L'amener sur la box : par son navigateur, ou copié sur une clé USB puis ouvert avec un gestionnaire de fichiers.
+3. À la première installation, Android demande d'autoriser cette source : accepter pour l'application qui ouvre le fichier, puis revenir et choisir « Installer ».
+4. Ouvrir Zapéa, puis ajouter sa liste : adresse M3U, fichier ou compte Xtream.
+
+Pour mettre à jour, installer la nouvelle version par-dessus, sans désinstaller : listes, favoris et réglages sont gardés.
+
 ## Construire
 
 Les APK sont construits par GitHub Actions (`.github/workflows/construction.yml`). Avec un JDK 17 et le SDK Android :

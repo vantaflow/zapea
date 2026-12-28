@@ -318,4 +318,5 @@
     <string name="sauvegarde_autre_nom">Choisir un autre fichier</string>
     <string name="sauvegarde_ecraser">Remplacer ce fichier</string>
     <string name="sauvegarde_incomplete">Sauvegarde terminée, mais sans les chaînes d’une liste par fichier que cette télé ne sait plus lire. Redonnez ce fichier, puis recommencez.</string>
+    <string name="sauvegarde_incomplete_telephone">Sauvegarde envoyée, mais sans les chaînes d’une liste par fichier que cette télé ne sait plus lire. Redonnez ce fichier, puis recommencez.</string>
 </resources>

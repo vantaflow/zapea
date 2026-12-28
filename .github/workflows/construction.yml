@@ -134,6 +134,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       empreintes: ${{ steps.signer.outputs.empreintes }}
+      nom: ${{ steps.signer.outputs.nom }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -171,6 +172,7 @@ jobs:
             echo 'empreintes<<FIN'
             (cd signes && sha256sum -- *.apk)
             echo FIN
+            echo "nom=$(sed -n 's/^nom=//p' version.properties)"
           } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -251,6 +253,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EMPREINTES: ${{ needs.signature.outputs.empreintes }}
+          NOM: ${{ needs.signature.outputs.nom }}
         run: |
           set -euo pipefail
           cd zapea
@@ -258,9 +261,13 @@ jobs:
           printf '%s\n' "$EMPREINTES" > empreintes.txt
           sha256sum --strict -c empreintes.txt
           [ "$(find . -name '*.apk' | wc -l)" = "$(wc -l < empreintes.txt)" ]
+          # Le nom dit la version ; le second fichier ne doit pas passer pour la plus récente.
+          mv zapea-version-1.apk "zapea-$NOM.apk"
+          mv zapea-version-2.apk "essai-de-mise-a-jour-$NOM.apk"
+          sha256sum -- *.apk > empreintes.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
-            --title "Zapéa, version d'essai ($GITHUB_REF_NAME)" \
-            --notes "Première version complète, pas encore essayée sur une vraie box. Installer zapea-version-1.apk ; zapea-version-2.apk, identique mais numérotée au-dessus, sert à vérifier la mise à jour. Aucune chaîne n'est fournie." \
+            --title "Zapéa $NOM, version d'essai" \
+            --notes "Version d'essai. Installer zapea-$NOM.apk. L'autre fichier, identique mais numéroté au-dessus, sert seulement à vérifier la mise à jour. Aucune chaîne n'est fournie." \
             -- *.apk empreintes.txt
 
   compte-rendu:

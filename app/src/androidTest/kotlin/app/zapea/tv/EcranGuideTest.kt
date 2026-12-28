@@ -107,6 +107,14 @@ class EcranGuideTest : EssaiGuide() {
         attendreTexte("grille", "A")
         attendreTexte("grille", phrase(R.string.guide_non_communique))
 
+        reponses["/lent.xml"] = { ReponseEssai(corps = Lent()) }
+        val lent = runBlocking { donnees.guides.ajouter("http://localhost:${http.port}/lent.xml") }
+        guides.lancer(lent)
+        attendreTexte("guide-etat", phrase(R.string.guide_chargement))
+        runBlocking { guides.annuler(lent) }
+        attendreTexte("guide-etat", phrase(R.string.guide_absent))
+        runBlocking { donnees.guides.retirer(lent) }
+
         val guide = guide("a")
         attendreTexte("grille", "Émission")
         regle.waitUntil(20_000) { !regle.onAllNodesPresent("guide-etat") }

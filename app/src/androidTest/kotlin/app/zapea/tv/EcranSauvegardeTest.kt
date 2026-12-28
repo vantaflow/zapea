@@ -2,6 +2,8 @@ package app.zapea.tv
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
+import android.system.Os
+import android.system.OsConstants
 import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -244,6 +246,34 @@ class EcranSauvegardeTest : EssaiTele() {
         regle.attendre("chaines")
         assertEquals(listOf("Une"), noms())
         verifierAucuneTrace(contexte, MOT)
+    }
+
+    @Test
+    fun uneListeIllisibleSeDitAussiParLeTelephone() {
+        val liste = ajouter("Une", "A/Info/1")
+        executer("UPDATE liste SET acces = x'00' WHERE id = $liste")
+        commencer()
+        ouvrir()
+        regle.cliquer("sauvegarder")
+        regle.cliquer("voie-telephone")
+        motDePasse()
+        regle.attendre("qr")
+        assertEquals(200, recu(telephone("/sauvegarde")).first)
+        attendreLu("message", phrase(R.string.sauvegarde_incomplete_telephone))
+    }
+
+    @Test
+    fun uneOperationEnCoursSeDit() {
+        commencer()
+        ouvrir()
+        // Un tube : la lecture attend tant que rien n'y est écrit.
+        fichier.delete()
+        Os.mkfifo(fichier.path, OsConstants.S_IRUSR or OsConstants.S_IWUSR)
+        restaurer()
+        attendreLu("avancement", phrase(R.string.sauvegarde_preparation))
+        regle.attendre("annuler")
+        fil.submit { fichier.outputStream().use { it.write("#EXTM3U\n".repeat(20).toByteArray()) } }
+        attendreLu("message", phrase(R.string.sauvegarde_etranger))
     }
 
     @Test

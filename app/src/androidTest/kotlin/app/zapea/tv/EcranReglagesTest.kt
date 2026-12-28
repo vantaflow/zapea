@@ -2,6 +2,7 @@ package app.zapea.tv
 
 import android.view.KeyEvent
 import android.view.WindowManager
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
@@ -27,6 +28,11 @@ class EcranReglagesTest : EssaiTele() {
         texte: String,
     ) = regle.waitUntil(20_000) {
         runCatching { regle.onNodeWithTag(nom).assertTextContains(texte, substring = true) }.isSuccess
+    }
+
+    private fun lireEtat(liste: Long): String {
+        val noeud = regle.onNodeWithTag("etat-liste-$liste").fetchSemanticsNode()
+        return noeud.config[SemanticsProperties.Text].joinToString { it.text }
     }
 
     @Test
@@ -132,6 +138,21 @@ class EcranReglagesTest : EssaiTele() {
         lue("parental", phrase(R.string.controle_parental))
         remplir(liste, "B/Info/2")
         lue("parental", phrase(R.string.controle_a_revoir, 1))
+    }
+
+    @Test
+    fun uneMiseAJourEnCoursSeDitDansLesReglages() {
+        reponses["/lent"] = { ReponseEssai(corps = Lent()) }
+        val liste = runBlocking { donnees.ajouterListe("Lente", Acces.M3u("http://localhost:${http.port}/lent")) }
+        remplir(liste, "A/Info/1")
+        commencer()
+        regle.allerAuxReglages()
+        val enCours = phrase(R.string.etat_en_cours_gardee, 0, "").substringBefore(';').trim()
+        misesAJour.lancer(liste)
+        lue("etat-liste-$liste", enCours)
+        runBlocking { misesAJour.annuler(liste) }
+        // Annulée, elle ne se dit plus.
+        regle.waitUntil(20_000) { !runCatching { lireEtat(liste) }.getOrDefault(enCours).contains(enCours) }
     }
 
     @Test

@@ -13,6 +13,7 @@ fun texteEchec(raison: CauseEchec): Int =
         CauseEchec.HORS_LIGNE -> R.string.echec_hors_ligne
         CauseEchec.ADRESSE_INVALIDE, CauseEchec.INTROUVABLE -> R.string.echec_introuvable
         CauseEchec.REFUSE -> R.string.echec_refuse
+        CauseEchec.EXPIRE -> R.string.arret_expire
         CauseEchec.PAS_UNE_LISTE -> R.string.echec_pas_une_liste
         CauseEchec.SANS_REPONSE -> R.string.echec_sans_reponse
         CauseEchec.SERVEUR -> R.string.echec_serveur
