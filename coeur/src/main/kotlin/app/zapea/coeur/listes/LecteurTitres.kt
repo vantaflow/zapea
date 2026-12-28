@@ -92,13 +92,6 @@ class LecteurTitres(
             verifierFin()
         }
 
-    /** Un compte refusé répond par son état, au lieu d'une liste. */
-    private fun verifierCompte(objet: Map<String, Any?>) {
-        if ("auth" !in objet) return
-        if (objet.estInactif()) throw EchecLecture(CauseEchec.EXPIRE)
-        if (objet.estRefuse()) throw EchecLecture(CauseEchec.REFUSE)
-    }
-
     private fun verifierFin() {
         if (ignores > lus || (lus == 0 && etrangers > 0)) throw EchecLecture(CauseEchec.PAS_UNE_LISTE)
         if (lus == 0) throw EchecLecture(CauseEchec.VIDE)
@@ -125,12 +118,22 @@ class LecteurTitres(
             adulte = film && objet.texte("is_adult")?.lowercase() in VRAI,
             categories = categories.ifEmpty { listOf(categorie) },
             affiche = objet.texte(if (film) "stream_icon" else "cover")?.takeIf(::estUneImage),
-            annee = objet.texte("releaseDate")?.take(4)?.takeIf { it.matches(ANNEE) },
+            annee = anneeDe(objet.texte("releaseDate")),
             note = objet.texte("rating")?.takeIf(::estUneNote),
             sorte = sorte,
         )
     }
 }
 
+/** Un compte refusé répond par son état, au lieu de ce qui est demandé. */
+internal fun verifierCompte(objet: Map<*, *>) {
+    if ("auth" !in objet) return
+    if (objet.estInactif()) throw EchecLecture(CauseEchec.EXPIRE)
+    if (objet.estRefuse()) throw EchecLecture(CauseEchec.REFUSE)
+}
+
+/** Les quatre chiffres du début d'une date. */
+internal fun anneeDe(date: String?): String? = date?.take(4)?.takeIf { it.matches(ANNEE) }
+
 /** « 0 » veut dire que personne n'a noté. */
-private fun estUneNote(texte: String) = texte.matches(NOTE) && texte.any { it in '1'..'9' }
+internal fun estUneNote(texte: String) = texte.matches(NOTE) && texte.any { it in '1'..'9' }

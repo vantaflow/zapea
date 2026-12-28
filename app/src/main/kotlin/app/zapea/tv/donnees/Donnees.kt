@@ -111,7 +111,7 @@ class Donnees(
     private val coffre = Coffre(requetes, enveloppe)
     private val unSeulImport = Mutex()
     val guides = DonneesGuide(base.requetesGuide(), coffre, this, horloge)
-    val films = DonneesCatalogue(requetesCatalogue, coffre, horloge)
+    val films = DonneesCatalogue(requetesCatalogue, coffre, this, horloge)
     val sauvegarde = DonneesSauvegarde(base, coffre, unSeulImport, this, horloge)
     private val ecritures = MutableStateFlow(0)
 
@@ -208,7 +208,11 @@ class Donnees(
     ) {
         withContext(Dispatchers.IO) {
             // Avant le changement : une coupure entre les deux ne coûte qu'un rechargement.
-            if (!memeCatalogue(requetes.liste(liste)?.type, acces(liste), acces)) films.oublier(liste)
+            if (!memeCatalogue(requetes.liste(liste)?.type, acces(liste), acces)) {
+                films.oublier(liste)
+                // Les mêmes numéros désignent maintenant d'autres catégories.
+                if (requetesCatalogue.verrousDeCategories(liste) > 0) regler(VERROUS_A_REVOIR, "oui")
+            }
             // Choisir un fichier ne redonne aucun identifiant : la clé des autres listes doit survivre.
             val chiffre = coffre.ecrire(ressaisie = acces !is Acces.Fichier)
             requetes.changerAcces(liste, acces.type, chiffre.chiffrer(ACCES, acces.enTexte()))
@@ -508,6 +512,18 @@ class Donnees(
 
     private suspend fun sansChaine(liste: LigneListe): List<LigneMarque> =
         if (liste.generation <= 0) emptyList() else requetes.verrousSansChaine(liste.id, liste.generation)
+
+    /** Vrai après un changement de compte, tant que des verrous de catégorie posés avant n'ont pas été revus. */
+    suspend fun verrousARevoir(): Boolean =
+        requetes.reglage(VERROUS_A_REVOIR) != null && requetesCatalogue.verrousDeCategories(null) > 0
+
+    /** Seulement avec le code : un enfant ne doit pas pouvoir faire taire cet avis. */
+    suspend fun verrousRevus(
+        @Suppress("UNUSED_PARAMETER") accord: Accord,
+    ) {
+        regler(VERROUS_A_REVOIR, null)
+        marques.update { it + 1 }
+    }
 
     /** Avec leurs vrais noms. */
     suspend fun verrous(

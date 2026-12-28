@@ -5,18 +5,24 @@ import android.os.SystemClock
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.CompteXtream
 import app.zapea.coeur.listes.EchecLecture
+import app.zapea.coeur.listes.FicheFilm
+import app.zapea.coeur.listes.FicheSerie
 import app.zapea.coeur.listes.HEURE_MS
 import app.zapea.coeur.listes.Historique
 import app.zapea.coeur.listes.LecteurTitres
 import app.zapea.coeur.listes.Sorte
 import app.zapea.coeur.listes.estEchue
+import app.zapea.coeur.listes.lireFicheFilm
+import app.zapea.coeur.listes.lireFicheSerie
 import app.zapea.coeur.listes.lireGroupes
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
+import app.zapea.tv.donnees.Accord
 import app.zapea.tv.donnees.CoffreIndisponible
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.LigneCategorie
 import app.zapea.tv.donnees.Liste
+import app.zapea.tv.donnees.Titre
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -35,6 +41,23 @@ import java.io.IOException
 
 /** Âge à partir duquel une catégorie est reprise à son ouverture. */
 private const val DELAI_CATALOGUE_MS = 24 * HEURE_MS
+
+sealed interface BilanFiche {
+    class Film(
+        val fiche: FicheFilm,
+    ) : BilanFiche
+
+    class Serie(
+        val fiche: FicheSerie,
+    ) : BilanFiche
+
+    /** Rien n'a été demandé au fournisseur. */
+    data object Verrouillee : BilanFiche
+
+    data class Echec(
+        val raison: CauseEchec,
+    ) : BilanFiche
+}
 
 /**
  * Films et séries des comptes Xtream, demandés une catégorie à la fois, à son ouverture. Ne lève jamais d'erreur :
@@ -154,6 +177,45 @@ class Catalogues(
         }
     }
 
+    /** Fiche d'un film ou d'une série. Le verrou est relu avant toute demande. Rien n'est gardé sur l'appareil. */
+    suspend fun fiche(
+        titre: Titre,
+        accord: Accord? = null,
+    ): BilanFiche {
+        val actuel = films.actuel(titre, accord) ?: return BilanFiche.Echec(CauseEchec.INTROUVABLE)
+        if (actuel.verrouille && accord == null) return BilanFiche.Verrouillee
+        val serie = actuel.cle.startsWith("s:")
+        if (!serie && !actuel.cle.startsWith("f:")) return ficheM3u(actuel, accord)
+        // Liste en train de changer, ou demande arrêtée par ce changement.
+        var bilan: BilanFiche = BilanFiche.Echec(CauseEchec.COUPEE)
+        demander(actuel.liste) {
+            val echec =
+                essayer {
+                    val adresse = compte(actuel.liste).fiche(actuel.cle) ?: throw EchecLecture(CauseEchec.INTROUVABLE)
+                    bilan =
+                        telechargement.lire(adresse) {
+                            if (serie) {
+                                BilanFiche.Serie(lireFicheSerie(it.flux))
+                            } else {
+                                BilanFiche.Film(lireFicheFilm(it.flux))
+                            }
+                        }
+                }
+            if (echec != null) bilan = BilanFiche.Echec(noterCause("Fiche", echec))
+        }
+        return bilan
+    }
+
+    private suspend fun ficheM3u(
+        titre: Titre,
+        accord: Accord?,
+    ): BilanFiche =
+        if (titre.cle.startsWith("sm:")) {
+            BilanFiche.Serie(FicheSerie(null, null, titre.annee, films.episodes(titre, accord)))
+        } else {
+            BilanFiche.Film(FicheFilm(null, null, titre.annee, titre.note, 0, titre.conteneur))
+        }
+
     /** L'écran se ferme : aucune connexion ne reste ouverte. */
     @Synchronized
     fun arreter() {
@@ -177,7 +239,7 @@ class Catalogues(
         liste: Long,
         sorte: Sorte,
         avant: Historique,
-    ) = essayer(avant, { historique(liste, sorte) }, { films.noterCatalogue(liste, sorte, it.tentative, it.echec) }) {
+    ) = suivre(avant, { historique(liste, sorte) }, { films.noterCatalogue(liste, sorte, it.tentative, it.echec) }) {
         val compte = compte(liste)
         val adresse = if (sorte == Sorte.FILM) compte.categoriesFilms else compte.categoriesSeries
         val categories = telechargement.lire(adresse) { lireGroupes(it.flux) }
@@ -199,7 +261,7 @@ class Catalogues(
         if (!forcer && !estEchue(horloge(), historique, DELAI_CATALOGUE_MS)) return
         lus.update { it + (categorie to 0) }
         try {
-            essayer(
+            suivre(
                 avant = historique,
                 relire = { historique(categorie) },
                 noterEssai = { films.noterCategorie(categorie, it.tentative, it.echec) },
@@ -229,7 +291,7 @@ class Catalogues(
      * [action] rend ce qu'il faut écrire au journal : des nombres, jamais un nom ni une adresse. Annulée, elle ne
      * compte pas : l'attente qui suivait l'essai précédent, un refus peut-être, reste celle d'[avant].
      */
-    private suspend fun essayer(
+    private suspend fun suivre(
         avant: Historique,
         relire: suspend () -> Historique,
         noterEssai: suspend (Historique) -> Unit,
@@ -240,30 +302,42 @@ class Catalogues(
             // Noté d'avance : même un arrêt brutal fait attendre avant de recommencer.
             noterEssai(Historique(null, horloge(), CauseEchec.COUPEE))
             val echec =
-                try {
+                essayer {
                     val fait = action()
                     noter("Catalogue : $fait, ${(SystemClock.elapsedRealtime() - debut) / 1_000} s", null)
-                    null
-                } catch (e: IOException) {
-                    e
-                } catch (e: SQLException) {
-                    e
-                } catch (e: CoffreIndisponible) {
-                    e
-                } catch (e: IllegalStateException) {
-                    e
                 }
-            if (echec != null) {
-                val raison = causeDe(echec, enLigne)
-                noter("Catalogue : échec $raison", echec.takeIf { it !is EchecLecture })
-                noterEssai(Historique(null, horloge(), raison))
-            }
+            if (echec != null) noterEssai(Historique(null, horloge(), noterCause("Catalogue", echec)))
         } catch (e: CancellationException) {
             // Annulée juste après avoir réussi, elle garde sa réussite.
             withContext(NonCancellable) { if (relire().importee == avant.importee) noterEssai(avant) }
             throw e
         }
     }
+
+    /** Seule la cause s'écrit au journal : jamais une adresse, un nom ou une clé. */
+    private suspend fun noterCause(
+        quoi: String,
+        erreur: Exception,
+    ): CauseEchec {
+        val raison = causeDe(erreur, enLigne)
+        noter("$quoi : échec $raison", erreur.takeIf { it !is EchecLecture })
+        return raison
+    }
 }
+
+/** Rend l'erreur au lieu de la lever, ou nul si tout s'est bien passé. */
+private inline fun essayer(action: () -> Unit): Exception? =
+    try {
+        action()
+        null
+    } catch (e: IOException) {
+        e
+    } catch (e: SQLException) {
+        e
+    } catch (e: CoffreIndisponible) {
+        e
+    } catch (e: IllegalStateException) {
+        e
+    }
 
 private fun Liste.estUnCompteOuvert() = type == TypeListe.XTREAM && prete && active

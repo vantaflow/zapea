@@ -151,4 +151,17 @@ class LecteurXtreamTest {
         assertFalse(compte.memeCompte(CompteXtream(Acces.Xtream("tele.invalid:80", "autre", "a"))))
         assertFalse(compte.memeCompte(CompteXtream(Acces.Xtream("autre.invalid:80", "moi", "a"))))
     }
+
+    @Test
+    fun `fiches et videos n'acceptent que leur genre de cle et un conteneur connu`() {
+        val compte = CompteXtream(Acces.Xtream("tele.invalid:80", "a b", "c/d"))
+        val base = compte.compte
+        assertEquals("$base&action=get_vod_info&vod_id=12", compte.fiche("f:12"))
+        assertEquals("$base&action=get_series_info&series_id=9", compte.fiche("s:9"))
+        assertEquals("http://tele.invalid:80/movie/a%20b/c%2Fd/12.mkv", compte.video("f:12", "mkv"))
+        assertEquals("http://tele.invalid:80/series/a%20b/c%2Fd/7.avi", compte.video("e:7", "AVI"))
+        assertEquals("http://tele.invalid:80/movie/a%20b/c%2Fd/12.mp4", compte.video("f:12", "../a"))
+        listOf("12", "x:12", "e:7", "f:../a", "f:", "m:|Film").forEach { assertNull(it, compte.fiche(it)) }
+        listOf("12", "x:12", "s:9", "e:1&a=2", "f:", "sm:une").forEach { assertNull(it, compte.video(it, "mkv")) }
+    }
 }

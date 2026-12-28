@@ -10,8 +10,11 @@ private const val NOMBRE_MAX = 40
 
 class JsonInvalide : Exception()
 
-/** Petite réponse lue en entier. */
-fun lireJson(flux: InputStream): Any? {
+/** Réponse lue en entier, de [limite] caractères au plus. */
+fun lireJson(
+    flux: InputStream,
+    limite: Int = BLOC_MAX,
+): Any? {
     val texte = StringBuilder()
     val lecteur = InputStreamReader(flux, Charsets.UTF_8)
     val tampon = CharArray(8 * 1024)
@@ -19,7 +22,7 @@ fun lireJson(flux: InputStream): Any? {
         val lus = lecteur.read(tampon)
         if (lus < 0) break
         texte.append(tampon, 0, lus)
-        if (texte.length > BLOC_MAX) throw EchecLecture(CauseEchec.PAS_UNE_LISTE)
+        if (texte.length > limite) throw EchecLecture(CauseEchec.PAS_UNE_LISTE)
     }
     if (texte.isBlank()) throw EchecLecture(CauseEchec.VIDE)
     return analyserJson(texte.toString().removePrefix("\uFEFF"))

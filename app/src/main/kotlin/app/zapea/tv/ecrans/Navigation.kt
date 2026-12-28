@@ -36,6 +36,8 @@ import app.zapea.tv.donnees.LANGUE
 import app.zapea.tv.donnees.Parental
 import app.zapea.tv.essai.EcranEssai
 import app.zapea.tv.lecture.Lecteur
+import app.zapea.tv.listes.Affiches
+import app.zapea.tv.listes.Catalogues
 import app.zapea.tv.listes.Guides
 import app.zapea.tv.listes.Importateur
 import app.zapea.tv.listes.Logos
@@ -62,6 +64,8 @@ class Services(
     val logos: Logos,
     val guides: Guides,
     val sauvegardes: Sauvegardes,
+    val films: Catalogues,
+    val affiches: Affiches,
     val enLigne: StateFlow<Boolean>,
     /** État du compte d'une liste chez son fournisseur, ou nul s'il ne le dit pas. */
     val compte: suspend (Long) -> EtatCompte?,
@@ -93,6 +97,7 @@ enum class Ecran {
     LICENCES,
     JOURNAL,
     SAUVEGARDE,
+    FILMS,
 }
 
 /** [liste] à 0 : nouvelle liste. Ne contient jamais de secret : Android garde la pile hors de l'application. */
@@ -260,6 +265,7 @@ private fun Pile(
             Ecran.A_PROPOS -> EcranAPropos(ouvrir, retour)
             Ecran.LICENCES -> EcranLicences(retour)
             Ecran.JOURNAL -> EcranJournal(services, retour)
+            Ecran.FILMS -> EcranFilms(services, ouvrir, retour)
             Ecran.SAUVEGARDE ->
                 EcranSauvegarde(services, retour) {
                     restaure()

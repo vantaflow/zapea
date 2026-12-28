@@ -125,6 +125,45 @@ data class Titre(
     override fun toString(): String = "Titre($id)"
 }
 
+/** Catégorie à montrer, de quelque liste active que ce soit. */
+data class Categorie(
+    val id: Long,
+    val liste: Long,
+    @ColumnInfo(name = "nom_liste") val nomListe: String,
+    val nom: String,
+    val titres: Int,
+    val complete: Boolean,
+    val importee: Long?,
+    val echec: CauseEchec?,
+    val verrouillee: Boolean,
+)
+
+/** Ce qui se lit : un film, ou l'[episode] d'une série. Celui d'une liste M3U est lui-même un titre, [episode] nul. */
+data class Video(
+    val liste: Long,
+    val titre: Trace,
+    val conteneur: String,
+    val episode: String? = null,
+)
+
+/** Adresses encore chiffrées d'un titre, avec son verrou tel qu'il est maintenant. */
+class LigneSources(
+    val adresse: ByteArray?,
+    val affiche: ByteArray?,
+    val conteneur: String,
+    val verrouille: Boolean,
+)
+
+class LigneEpisode(
+    val cle: String,
+    val empreinte: String,
+    val nom: String,
+    val conteneur: String,
+    val saison: Int,
+    val episode: Int,
+    val verrouille: Boolean,
+)
+
 /** Titre d'une liste M3U, le temps de lui rendre ses verrous. */
 class LigneVerrous(
     val id: Long,
@@ -166,6 +205,10 @@ internal const val TITRE_VERROUILLE =
 internal const val TITRES_VISIBLES =
     "FROM titre t JOIN categorie k ON k.id = t.categorie AND k.generation = t.generation " +
         "JOIN liste l ON l.id = t.liste WHERE l.generation > 0 AND l.active = 1"
+
+private const val CE_TITRE =
+    "$TITRES_VISIBLES AND t.liste = :liste AND t.cle = :cle AND (:empreinte = '' OR t.empreinte = :empreinte)"
+private const val DE_LA_GRILLE = "$TITRES_VISIBLES AND t.categorie = :categorie AND t.serie = ''"
 
 /** Titres montrés d'une liste, avant une bascule, qui portent un de ces verrous. */
 private const val VERROUILLES =
@@ -424,8 +467,80 @@ interface RequetesCatalogue {
     @Query("SELECT COUNT(*) FROM titre")
     suspend fun compter(): Int
 
-    @Query("SELECT COUNT(*) $TITRES_VISIBLES AND t.categorie = :categorie AND t.serie = ''")
+    @Query("SELECT COUNT(*) $DE_LA_GRILLE")
     suspend fun nombre(categorie: Long): Int
+
+    /** Liste après liste, dans l'ordre du fournisseur. Le verrou se lit ici, jamais dans un écran. */
+    @Query(
+        "SELECT k.id, k.liste, l.nom AS nom_liste, k.nom, k.titres, k.complete, k.importee, k.echec, " +
+            "EXISTS (SELECT 1 FROM marque m WHERE m.liste = k.liste AND m.genre = 'VERROU' AND m.cle = k.verrou) " +
+            "AS verrouillee FROM categorie k JOIN liste l ON l.id = k.liste " +
+            "WHERE l.generation > 0 AND l.active = 1 AND k.sorte = :sorte AND k.ordre >= 0 ORDER BY k.liste, k.ordre",
+    )
+    suspend fun montrees(sorte: Sorte): List<Categorie>
+
+    @Query(
+        "SELECT c.echec FROM catalogue c JOIN liste l ON l.id = c.liste WHERE l.generation > 0 AND l.active = 1 " +
+            "AND c.sorte = :sorte AND c.echec IS NOT NULL ORDER BY c.liste LIMIT 1",
+    )
+    suspend fun cause(sorte: Sorte): CauseEchec?
+
+    @Query("SELECT EXISTS (SELECT 1 $TITRES_VISIBLES AND t.liste = :liste AND t.adulte = 1)")
+    suspend fun marqueDesAdultes(liste: Long): Boolean
+
+    /** [liste] nulle : toutes. */
+    @Query(
+        "SELECT COUNT(*) FROM marque m JOIN liste l ON l.id = m.liste WHERE l.generation >= 0 " +
+            "AND (:liste IS NULL OR m.liste = :liste) AND m.genre = 'VERROU' " +
+            "AND substr(m.cle, 1, 3) IN ('cf:', 'cs:')",
+    )
+    suspend fun verrousDeCategories(liste: Long?): Int
+
+    @Query("SELECT t.ordre $DE_LA_GRILLE AND t.cle = :cle AND t.empreinte = :empreinte ORDER BY t.ordre LIMIT 1")
+    suspend fun ordre(
+        categorie: Long,
+        cle: String,
+        empreinte: String,
+    ): Int?
+
+    @Query("SELECT COUNT(*) $DE_LA_GRILLE AND t.ordre < :ordre")
+    suspend fun nombreAvant(
+        categorie: Long,
+        ordre: Int,
+    ): Int
+
+    @Query("SELECT t.adresse, t.affiche, t.conteneur, $TITRE_VERROUILLE AS verrouille $CE_TITRE")
+    suspend fun sources(
+        liste: Long,
+        cle: String,
+        empreinte: String,
+    ): List<LigneSources>
+
+    /** Le vrai nom ne sort que si le titre est libre, ou si le code vient d'être donné ([permis]). */
+    @Query(
+        "SELECT v.id, v.liste, v.cle, v.empreinte, v.conteneur, v.ordre, v.verrouille, " +
+            "CASE WHEN v.verrouille AND NOT :permis THEN '' ELSE v.nom END AS nom, " +
+            "CASE WHEN v.verrouille AND NOT :permis THEN NULL ELSE v.annee END AS annee, " +
+            "CASE WHEN v.verrouille AND NOT :permis THEN NULL ELSE v.note END AS note " +
+            "FROM (SELECT t.*, $TITRE_VERROUILLE AS verrouille $CE_TITRE LIMIT 1) v",
+    )
+    suspend fun actuel(
+        liste: Long,
+        cle: String,
+        empreinte: String,
+        permis: Boolean,
+    ): Titre?
+
+    /** Une série peut avoir des épisodes dans plusieurs groupes. */
+    @Query(
+        "SELECT t.cle, t.empreinte, t.nom, t.conteneur, COALESCE(t.saison, 0) AS saison, " +
+            "COALESCE(t.episode, 0) AS episode, $TITRE_VERROUILLE AS verrouille " +
+            "$TITRES_VISIBLES AND k.liste = :liste AND t.serie = :serie ORDER BY k.ordre, t.ordre",
+    )
+    suspend fun episodes(
+        liste: Long,
+        serie: String,
+    ): List<LigneEpisode>
 
     /** La page d'abord, le verrou ensuite : il n'est calculé que pour les titres rendus. */
     @Query(

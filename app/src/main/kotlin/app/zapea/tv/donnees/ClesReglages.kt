@@ -11,5 +11,8 @@ const val REPRISE = "reprise"
 /** Dernières chaînes vues : propre à cette télé, et sans objet une fois les listes remplacées. */
 const val VUES = "vues"
 
+/** Compte changé sous des verrous de catégorie : propre à cette télé, et sans objet une fois les listes remplacées. */
+const val VERROUS_A_REVOIR = "verrous_a_revoir"
+
 /** Un réglage inconnu d'une sauvegarde est ignoré. */
 internal val EMPORTES = listOf(LANGUE, DELAI_LISTES, REPRISE)

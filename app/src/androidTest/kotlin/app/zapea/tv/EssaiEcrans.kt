@@ -34,6 +34,8 @@ import app.zapea.tv.donnees.Parental
 import app.zapea.tv.ecrans.AppZapea
 import app.zapea.tv.ecrans.Services
 import app.zapea.tv.lecture.Lecteur
+import app.zapea.tv.listes.Affiches
+import app.zapea.tv.listes.Catalogues
 import app.zapea.tv.listes.Comptes
 import app.zapea.tv.listes.Delais
 import app.zapea.tv.listes.Guides
@@ -98,7 +100,8 @@ abstract class EssaiEcrans : EssaiListes() {
         val telechargement = Telechargement(journal::noter, delais = Delais(5_000, 10_000))
         guides =
             Guides(donnees, telechargement, journal::noter, { reseau.value }, portee, { PLACE_LIBRE }) { maintenant }
-        misesAJour = MisesAJour(donnees, importateur, portee, guides) { maintenant }
+        val catalogues = Catalogues(donnees, telechargement, journal::noter, { reseau.value }, portee)
+        misesAJour = MisesAJour(donnees, importateur, portee, guides, catalogues) { maintenant }
         services =
             Services(
                 donnees = donnees,
@@ -120,6 +123,8 @@ abstract class EssaiEcrans : EssaiListes() {
                         // Le minimum permis : la clé se calcule assez vite pour un émulateur.
                         iterations = 100_000,
                     ),
+                films = catalogues,
+                affiches = Affiches(donnees),
                 enLigne = reseau,
                 compte = Comptes(donnees, journal::noter)::etat,
                 rythme = rythme,

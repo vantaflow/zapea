@@ -12,6 +12,7 @@ import app.zapea.tv.donnees.ouvrirBase
 import app.zapea.tv.ecrans.Services
 import app.zapea.tv.lecture.LecteurMedia3
 import app.zapea.tv.lecture.suivreReseau
+import app.zapea.tv.listes.Affiches
 import app.zapea.tv.listes.Catalogues
 import app.zapea.tv.listes.Comptes
 import app.zapea.tv.listes.Delais
@@ -83,6 +84,8 @@ class Zapea : Application() {
                     portee = portee,
                     noter = journal::noter,
                 ),
+            films = catalogues,
+            affiches = Affiches(donnees),
             enLigne = enLigne,
             journal = journal::lire,
             compte = Comptes(donnees, journal::noter)::etat,

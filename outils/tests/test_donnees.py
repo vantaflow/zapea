@@ -6,7 +6,7 @@ from pathlib import Path
 RACINE = Path(__file__).resolve().parents[2]
 SCHEMAS = RACINE / 'app/schemas/app.zapea.tv.donnees.Base'
 # Écrans, sélection, place dans la liste, bouton de sortie. Un ajout se relit avant d'être inscrit ici.
-ATTENDUS = {'EcranEssai.kt': 2, 'Navigation.kt': 2, 'EcranTele.kt': 4, 'Composants.kt': 1}
+ATTENDUS = {'EcranEssai.kt': 2, 'Navigation.kt': 2, 'EcranTele.kt': 4, 'Composants.kt': 1, 'EcranFilms.kt': 1}
 INTERDITS = ('fallbackToDestructiveMigration', 'android.util.Log', 'println(', 'printStackTrace')
 
 
@@ -17,7 +17,7 @@ class Donnees(unittest.TestCase):
                 texte = f.read_text(encoding='utf-8')
                 self.assertEqual([i for i in INTERDITS if i in texte], [], f)
 
-    def test_android_ne_garde_que_neuf_valeurs_sans_secret(self):
+    def test_android_ne_garde_que_dix_valeurs_sans_secret(self):
         """Ce qui est « saveable » sort de l'application : jamais un mot de passe, un code ou une adresse."""
         gardes = {}
         for f in (RACINE / 'app/src/main').rglob('*.kt'):
@@ -56,6 +56,23 @@ class Donnees(unittest.TestCase):
             else:
                 self.assertIn('$DU_GUIDE', requete)
                 self.assertIn('c.verrouillee = 0', requete)
+
+    def test_films_et_series_passent_par_un_seul_verrou(self):
+        donnees = RACINE / 'app/src/main/kotlin/app/zapea/tv/donnees'
+        requetes = (donnees / 'BaseCatalogue.kt').read_text(encoding='utf-8').split('@Query(')
+        # Ce qui sort du nom, de l'affiche ou de l'adresse d'un titre calcule son verrou dans la même requête.
+        sensibles = [r for r in requetes[1:] if re.search(r'SELECT[^;]*\b[tv]\.(nom|affiche|adresse)\b', r)]
+        self.assertEqual(len(sensibles), 4)
+        for requete in sensibles:
+            self.assertIn('$TITRE_VERROUILLE AS verrouille', requete)
+        acces = (donnees / 'DonneesCatalogue.kt').read_text(encoding='utf-8')
+        self.assertEqual(acces.count('adresseDe('), 2)
+        self.assertEqual(acces.count('requetes.sources('), 2)
+        for f in (RACINE / 'app/src/main/kotlin/app/zapea/tv/ecrans').rglob('*.kt'):
+            texte = f.read_text(encoding='utf-8')
+            for ligne in texte.splitlines():
+                if 'testTag(' in ligne or 'selection.de(' in ligne or 'noter(' in ligne:
+                    self.assertNotRegex(ligne, r'\.cle\b|\btitre\.nom|\$titre\b', f)
 
     def test_les_secrets_sont_des_blocs_chiffres(self):
         schema = json.loads(max(SCHEMAS.glob('*.json'), key=lambda f: int(f.stem)).read_text(encoding='utf-8'))

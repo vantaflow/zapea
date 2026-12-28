@@ -58,10 +58,21 @@ private fun ColumnScope.Verrous(
     val portee = rememberPortee()
     val changement by donnees.marquages.collectAsState()
     var verrous by remember { mutableStateOf<List<Verrou>?>(null) }
+    var aRevoir by remember { mutableStateOf(false) }
+    Effet(changement) { aRevoir = donnees.verrousARevoir() }
     Effet(changement) { verrous = donnees.verrous(accord).sortedByDescending { it.sansChaine } }
     Effet(Unit) { selection.viser("changer-code") }
     Bouton(stringResource(R.string.code_changer), selection.de("changer-code"), action = changerCode)
     Texte(stringResource(R.string.code_aide), Modifier.testTag("code-aide"))
+    if (aRevoir) {
+        Texte(stringResource(R.string.verrous_a_revoir), Modifier.testTag("verrous-a-revoir"))
+        Bouton(stringResource(R.string.verrous_revus), selection.de("verrous-revus")) {
+            portee.launch {
+                donnees.verrousRevus(accord)
+                selection.viser("changer-code")
+            }
+        }
+    }
     if (verrous?.isEmpty() == true) Texte(stringResource(R.string.aucun_verrou), Modifier.testTag("aucun-verrou"))
     verrous.orEmpty().take(VERROUS_MAX).forEachIndexed { i, verrou ->
         val nom = if (verrou.groupe) stringResource(R.string.groupe_entier, verrou.nom) else verrou.nom

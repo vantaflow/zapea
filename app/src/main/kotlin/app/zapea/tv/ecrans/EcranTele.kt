@@ -466,6 +466,10 @@ private fun Liste(
                 sortir("chercher")
                 chercher()
             }
+            Bouton(stringResource(R.string.films_et_series), selection.de("films")) {
+                sortir("films")
+                ouvrir(Route(Ecran.FILMS))
+            }
             if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
         }
         if (vide) {

@@ -52,8 +52,36 @@ class CompteXtream(
         return "$serveur/live/$chemin/$numero.ts"
     }
 
-    /** Seul contrôle de ce qui entre dans une adresse. */
-    private fun numeroDe(cle: String): String? = cle.removePrefix("x:").takeIf { it != cle && it.matches(IDENTIFIANT) }
+    /** Seul contrôle de ce qui entre dans une adresse. [genre] : « x: » chaîne, « f: » film, « s: » série, « e: ». */
+    private fun numeroDe(
+        cle: String,
+        genre: String = "x:",
+    ): String? = cle.removePrefix(genre).takeIf { it != cle && it.matches(IDENTIFIANT) }
+
+    /** Fiche du film ou de la série [cle], ou nul si ce n'est ni l'un ni l'autre. */
+    fun fiche(cle: String): String? {
+        val film = numeroDe(cle, "f:")
+        val serie = numeroDe(cle, "s:")
+        return when {
+            film != null -> "$compte&action=get_vod_info&vod_id=$film"
+            serie != null -> "$compte&action=get_series_info&series_id=$serie"
+            else -> null
+        }
+    }
+
+    /** Adresse de lecture du film ou de l'épisode [cle], ou nul. */
+    fun video(
+        cle: String,
+        conteneur: String,
+    ): String? {
+        val film = numeroDe(cle, "f:")
+        val episode = numeroDe(cle, "e:")
+        return when {
+            film != null -> "$serveur/movie/$chemin/$film.${conteneurDe(conteneur)}"
+            episode != null -> "$serveur/series/$chemin/$episode.${conteneurDe(conteneur)}"
+            else -> null
+        }
+    }
 
     /** Adresse pour revoir la chaîne [cle]. Les heures sont dans le [fuseau] annoncé par le serveur. */
     fun relecture(

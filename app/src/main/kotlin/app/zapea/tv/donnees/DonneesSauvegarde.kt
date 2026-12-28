@@ -164,7 +164,7 @@ class DonneesSauvegarde internal constructor(
                     listes = preparee.listes,
                     guides = guides,
                     reglages = reglages.map { LigneReglage(it.key, it.value) },
-                    oublies = EMPORTES + CODE_PARENTAL + VUES,
+                    oublies = EMPORTES + CODE_PARENTAL + VUES + VERROUS_A_REVOIR,
                     permis = accord != null,
                     nouveauCode = nouveauCode != null,
                 )

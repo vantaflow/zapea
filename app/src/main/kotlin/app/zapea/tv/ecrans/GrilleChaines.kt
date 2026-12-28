@@ -266,7 +266,8 @@ fun GrilleChaines(
             etat.viserRayon(it)
             options(false)
         }
-        Colonne(etat.gauche, !etat.dansChaines, Modifier.weight(1f), "groupe", etat::viserRayon, longGroupe) { index ->
+        val tiers = Modifier.weight(1f)
+        ColonneChoix(etat.gauche, !etat.dansChaines, tiers, "groupe", etat::viserRayon, longGroupe) { index ->
             etat.rayons.getOrNull(index)?.let { Etiquette(it.titre(etat.rayons), Modifier.weight(1f)) }
         }
         val clic: (Int) -> Unit = {
@@ -281,7 +282,7 @@ fun GrilleChaines(
             val vide = if (etat.rayon?.favoris == true) R.string.favoris_vides else R.string.aucune_chaine
             Texte(stringResource(vide), Modifier.weight(2f).testTag("colonne-vide"))
         } else {
-            Colonne(etat.droite, etat.dansChaines, Modifier.weight(2f), "chaine", clic, longChaine) { rang ->
+            ColonneChoix(etat.droite, etat.dansChaines, Modifier.weight(2f), "chaine", clic, longChaine) { rang ->
                 val chaine = etat.chaine(rang)
                 if (chaine == null) {
                     Etiquette("…")
@@ -334,14 +335,15 @@ internal fun Chaine.titre(): String {
     return if (favorite) stringResource(R.string.favori_marque, titre) else titre
 }
 
+/** Colonne où le parent reçoit les flèches. [appuyer] : appui long, ou « ⋮ » ; nul s'il n'y a pas d'actions. */
 @Composable
-private fun Colonne(
+internal fun ColonneChoix(
     fenetre: Fenetre,
     active: Boolean,
     modifier: Modifier,
     nom: String,
     choisir: (Int) -> Unit,
-    appuyer: (Int) -> Unit,
+    appuyer: ((Int) -> Unit)?,
     contenu: @Composable RowScope.(Int) -> Unit,
 ) {
     Column(modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -357,13 +359,13 @@ private fun Colonne(
                             .background(if (choisie) FondChoisi else FondBouton)
                             .border(3.dp, if (choisie && active) Accent else Color.Transparent, Forme)
                             .focusProperties { canFocus = false }
-                            .combinedClickable(onLongClick = { appuyer(rang) }) { choisir(rang) }
+                            .combinedClickable(onLongClick = appuyer?.let { { it(rang) } }) { choisir(rang) }
                             .testTag(if (choisie) "$nom-choisi" else nom),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     contenu(rang)
                     // Pour une souris ou une télécommande sans appui long.
-                    if (choisie && active) Options { appuyer(rang) }
+                    if (choisie && active && appuyer != null) Options { appuyer(rang) }
                 }
             }
         }

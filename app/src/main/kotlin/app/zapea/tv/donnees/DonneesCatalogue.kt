@@ -3,10 +3,14 @@ package app.zapea.tv.donnees
 import android.database.SQLException
 import app.zapea.coeur.guide.simplifier
 import app.zapea.coeur.listes.CauseEchec
+import app.zapea.coeur.listes.CompteXtream
 import app.zapea.coeur.listes.EchecLecture
+import app.zapea.coeur.listes.Episode
 import app.zapea.coeur.listes.Sorte
 import app.zapea.coeur.listes.TitreImporte
 import app.zapea.coeur.listes.cleGroupe
+import app.zapea.coeur.listes.ranger
+import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.Chiffre
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -36,6 +40,7 @@ private const val AUCUNE = -1
 class DonneesCatalogue internal constructor(
     private val requetes: RequetesCatalogue,
     private val coffre: Coffre,
+    private val donnees: Donnees,
     private val horloge: () -> Long,
 ) {
     /** Une seule catégorie se remplit à la fois : la place à libérer dépend de toutes les autres. */
@@ -70,19 +75,96 @@ class DonneesCatalogue internal constructor(
         nombre: Int,
     ): List<Titre> = requetes.page(categorie, depuis, nombre)
 
+    /** Catégories des listes actives. */
+    suspend fun montrees(sorte: Sorte): List<Categorie> = requetes.montrees(sorte)
+
+    /** Pourquoi la liste des catégories n'est pas à jour, ou nul. */
+    suspend fun cause(sorte: Sorte): CauseEchec? = requetes.cause(sorte)
+
+    /** Faux si aucun titre gardé de cette liste ne porte la marque : le code seul n'y protège alors rien. */
+    suspend fun marqueDesAdultes(liste: Long): Boolean = requetes.marqueDesAdultes(liste)
+
+    /** Place du titre dans la grille de sa catégorie, ou nulle s'il n'y est plus. */
+    suspend fun rang(
+        categorie: Long,
+        titre: Titre,
+    ): Int? = requetes.ordre(categorie, titre.cle, titre.empreinte)?.let { requetes.nombreAvant(categorie, it) }
+
+    /** Le titre tel qu'il est maintenant, verrou compris ; nul s'il n'existe plus. [accord] : avec son vrai nom. */
+    suspend fun actuel(
+        titre: Titre,
+        accord: Accord? = null,
+    ): Titre? = requetes.actuel(titre.liste, titre.cle, titre.empreinte, accord != null)
+
+    /**
+     * Seule porte vers l'adresse d'un film ou d'un épisode : le verrou est relu à chaque fois, et rien ne sort sans
+     * [accord]. L'adresse d'un compte est construite ici, jamais enregistrée.
+     */
+    suspend fun passage(
+        video: Video,
+        accord: Accord? = null,
+    ): Passage =
+        withContext(Dispatchers.IO) {
+            val lignes = requetes.sources(video.liste, video.titre.cle, video.titre.empreinte)
+            if (accord == null && lignes.any { it.verrouille }) return@withContext Passage.Verrouille
+            val adresse = lignes.firstOrNull()?.let { adresseDe(it, video) }
+            if (adresse == null) Passage.Illisible else Passage.Libre(adresse)
+        }
+
+    private suspend fun adresseDe(
+        ligne: LigneSources,
+        video: Video,
+    ): String? {
+        if (ligne.adresse != null) {
+            // Certaines listes ajoutent des options après « | », inconnues du lecteur.
+            return coffre.lire()?.dechiffrer(ADRESSE, ligne.adresse)?.substringBefore('|')
+        }
+        val compte = CompteXtream(donnees.acces(video.liste) as? Acces.Xtream ?: return null)
+        if (video.episode == null) return compte.video(video.titre.cle, ligne.conteneur)
+        // Le verrou lu est celui de la série : un film ne peut pas servir de laissez-passer à un épisode.
+        return if (video.titre.cle.startsWith("s:")) compte.video(video.episode, video.conteneur) else null
+    }
+
+    /** Nulle s'il n'y en a pas, ou si le titre est verrouillé et que l'[accord] manque. */
+    suspend fun affiche(
+        titre: Titre,
+        accord: Accord? = null,
+    ): String? =
+        withContext(Dispatchers.IO) {
+            val lignes = requetes.sources(titre.liste, titre.cle, titre.empreinte)
+            val permise = accord != null || lignes.none { it.verrouille }
+            val secret = lignes.firstNotNullOfOrNull { it.affiche }?.takeIf { permise }
+            secret?.let { coffre.lire()?.dechiffrer(AFFICHE, it) }
+        }
+
+    /** Épisodes d'une série M3U, dans l'ordre. Aucun s'ils sont verrouillés et que l'[accord] manque. */
+    suspend fun episodes(
+        serie: Titre,
+        accord: Accord? = null,
+    ): List<Episode> {
+        val lignes = requetes.episodes(serie.liste, serie.cle).filter { accord != null || !it.verrouille }
+        return ranger(lignes.map { Episode(it.cle, it.saison, it.episode, it.nom, it.conteneur, 0, it.empreinte) })
+    }
+
     /** [quand] et [echec] nuls : comme si l'essai n'avait pas eu lieu. */
     suspend fun noterCatalogue(
         liste: Long,
         sorte: Sorte,
         quand: Long?,
         echec: CauseEchec?,
-    ) = siPossible { requetes.tenterCatalogue(liste, sorte, quand, echec) }
+    ) {
+        siPossible { requetes.tenterCatalogue(liste, sorte, quand, echec) }
+        signaler()
+    }
 
     suspend fun noterCategorie(
         categorie: Long,
         quand: Long?,
         echec: CauseEchec?,
-    ) = siPossible { requetes.tenter(categorie, quand, echec) }
+    ) {
+        siPossible { requetes.tenter(categorie, quand, echec) }
+        signaler()
+    }
 
     /** La dernière catégorie ouverte sera la dernière à céder sa place. */
     suspend fun toucher(categorie: Long) = siPossible { requetes.toucher(categorie, horloge()) }

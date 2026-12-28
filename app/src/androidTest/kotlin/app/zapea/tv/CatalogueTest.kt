@@ -534,6 +534,7 @@ class CatalogueTest : EssaiListes() {
             assertTrue(misesAJour.ressaisir(liste, Acces.Xtream(serveur, UTILISATEUR, "neuf"), accord = accord))
             assertEquals(3, donnees.films.nombre(drames.id))
             assertEquals(null, donnees.films.catalogue(liste, Sorte.FILM)!!.echec)
+            assertFalse(donnees.verrousARevoir())
 
             // Un chargement est en route avec l'ancien compte : il s'arrête avant le changement.
             appels["get_vod_streams&category_id=5"] = { ReponseEssai(corps = Lent()) }
@@ -547,6 +548,8 @@ class CatalogueTest : EssaiListes() {
             assertNull(donnees.films.catalogue(liste, Sorte.FILM))
             assertEquals(0, gardes())
             assertEquals(1, donnees.nombreVerrous())
+            // Ce verrou vise maintenant une autre catégorie : l'avis reste jusqu'à ce que le code soit donné.
+            assertTrue(donnees.verrousARevoir())
 
             // Rien n'attend : le nouveau compte est lu aussitôt, et le verrou y vaut encore.
             appels["get_vod_streams&category_id=5"] = { texte(films(1..3, "5")) }
@@ -554,6 +557,8 @@ class CatalogueTest : EssaiListes() {
             val neuve = donnees.films.categories(liste, Sorte.FILM).first()
             ouvrir(neuve)
             assertEquals(listOf("", "", ""), noms(neuve))
+            donnees.verrousRevus(accord)
+            assertFalse(donnees.verrousARevoir())
         }
 
     @Test

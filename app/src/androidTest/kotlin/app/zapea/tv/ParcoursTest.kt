@@ -12,6 +12,10 @@ class ParcoursTest : EssaiGuide() {
     private val pages =
         listOf("vos-listes", "guides", "lecture", "masquees", "parental", "sauvegarde", "langue", "a-propos")
 
+    /** Boutons du haut de l'accueil, et l'écran que chacun ouvre. */
+    private val hauts =
+        listOf("guide" to "ecran-guide", "chercher" to "ecran-recherche", "films" to "ecran-films")
+
     private fun preparer() {
         ajouter("Une", "A/Info/1/a", "B/Info/2/b", "C/Sport/2")
         guide("a", "b")
@@ -46,7 +50,7 @@ class ParcoursTest : EssaiGuide() {
         appuyer(KeyEvent.KEYCODE_BACK)
         regle.attendre("ouvrir-reglages").assertIsFocused()
 
-        listOf("guide" to "ecran-guide", "chercher" to "ecran-recherche").forEach { (bouton, ecran) ->
+        hauts.forEach { (bouton, ecran) ->
             aller(bouton)
             valider()
             regle.attendre(ecran)
@@ -70,7 +74,7 @@ class ParcoursTest : EssaiGuide() {
         regle.souris("retour")
         regle.attendre("chaines")
 
-        listOf("guide" to "ecran-guide", "chercher" to "ecran-recherche").forEach { (bouton, ecran) ->
+        hauts.forEach { (bouton, ecran) ->
             regle.souris(bouton)
             regle.attendre(ecran)
             regle.souris("fermer")
