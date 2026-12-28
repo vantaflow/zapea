@@ -109,7 +109,9 @@ class EcranRelectureTest : EssaiGuide() {
         regle.attendre("programme-revoir").assertTextContains(phrase(R.string.revoir_moment)).performClick()
         attendreTexte("message-lecture", phrase(R.string.lecture_verrou))
         assertTrue("${lecteur.ouvertes}", lecteur.ouvertes.isEmpty())
-        assertFalse(regle.onAllNodesPresent("revue-titre"))
+        // Le bandeau dit qu'un moment est à revoir, jamais lequel.
+        attendreTexte("revue-titre", phrase(R.string.revoir_marque))
+        assertFalse(lue("revue-titre").contains("Émission"))
 
         appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
         regle.attendre("code-1").assertIsFocused()
