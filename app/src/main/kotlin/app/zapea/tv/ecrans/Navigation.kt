@@ -4,12 +4,14 @@ import android.content.Context
 import android.database.SQLException
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +28,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import app.zapea.coeur.lecture.Rythme
 import app.zapea.coeur.listes.EtatCompte
 import app.zapea.coeur.listes.Sorte
@@ -33,11 +38,11 @@ import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.R
 import app.zapea.tv.donnees.Accord
-import app.zapea.tv.donnees.Commence
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.DonneesGuide
 import app.zapea.tv.donnees.LANGUE
 import app.zapea.tv.donnees.Parental
+import app.zapea.tv.enregistrement.Enregistreur
 import app.zapea.tv.essai.EcranEssai
 import app.zapea.tv.lecture.Gardien
 import app.zapea.tv.lecture.Lecteur
@@ -80,6 +85,7 @@ class Services(
     val rythme: Rythme,
     /** Toute connexion vidéo lui demande une place. */
     val gardien: Gardien,
+    val enregistreur: Enregistreur,
     val lecteur: (Context) -> Lecteur,
     val horloge: () -> Long = System::currentTimeMillis,
     /** Temps depuis le démarrage de l'appareil : mesure ce qui a vraiment été regardé d'un film. */
@@ -177,6 +183,7 @@ fun AppZapea(
         delay(AVIS_PANNE_MS)
         avis = false
     }
+    AvancerLaRechercheDevant(services)
     AvecLangue(langue) {
         val largeur = LocalConfiguration.current.screenWidthDp
         val apparence = remember(largeur) { Apparence(mesures = mesuresPour(largeur)) }
@@ -200,6 +207,25 @@ fun AppZapea(
     }
 }
 
+/** La recherche complète ne se prépare que devant la personne. Déjà à l'écran, Android le redit à qui s'inscrit. */
+@Composable
+private fun AvancerLaRechercheDevant(services: Services) {
+    val activite = LocalActivity.current as? LifecycleOwner ?: return
+    val indexeur = services.indexeur
+    DisposableEffect(activite, indexeur) {
+        val suivi =
+            LifecycleEventObserver { _, evenement ->
+                if (evenement == Lifecycle.Event.ON_START) indexeur.devant(true)
+                if (evenement == Lifecycle.Event.ON_STOP) indexeur.devant(false)
+            }
+        activite.lifecycle.addObserver(suivi)
+        onDispose {
+            activite.lifecycle.removeObserver(suivi)
+            indexeur.devant(false)
+        }
+    }
+}
+
 @Composable
 private fun Pile(
     pile: SnapshotStateList<Route>,
@@ -218,7 +244,9 @@ private fun Pile(
     var lieu by rememberSaveable { mutableStateOf(Principal.ACCUEIL) }
     var retrouver by remember { mutableStateOf<Retrouver?>(null) }
     var sorte by remember { mutableStateOf(Sorte.FILM) }
-    var vise by remember { mutableStateOf<Commence?>(null) }
+    var vise by remember { mutableStateOf<Vise?>(null) }
+    // Le texte cherché reste le temps d'ouvrir un titre trouvé. Changer d'écran l'oublie, fermer l'application aussi.
+    val recherche = remember { EtatRecherche() }
     val menu = remember { EtatMenu(services.donnees.films) }
     val route = pile.last()
     val retour: () -> Unit = {
@@ -240,6 +268,7 @@ private fun Pile(
     }
     val aller: (Principal) -> Unit = { voulu ->
         vise = null
+        if (voulu != Principal.RECHERCHE || route.ecran != Ecran.CHAINES) recherche.oublier()
         when (voulu) {
             Principal.FILMS, Principal.SERIES -> {
                 sorte = if (voulu == Principal.FILMS) Sorte.FILM else Sorte.SERIE
@@ -253,11 +282,12 @@ private fun Pile(
             }
         }
     }
-    val versFilm: (Commence) -> Unit = {
-        sorte = if (it.serie) Sorte.SERIE else Sorte.FILM
-        vise = it
-        lieu = Principal.ACCUEIL
-        retrouver = Retrouver.UnFilm(it)
+    // Retour ramène là d'où l'on vient : sur la même carte de l'accueil, ou sur la même ligne de la recherche.
+    val versTitre: (Vise, Principal) -> Unit = { voulu, depuis ->
+        sorte = if (voulu.serie) Sorte.SERIE else Sorte.FILM
+        vise = voulu
+        lieu = depuis
+        retrouver = if (depuis == Principal.ACCUEIL) Retrouver.UnFilm(voulu) else null
         ouvrir(Route(Ecran.FILMS))
     }
     BackHandler(enabled = pile.size > 1, onBack = retour)
@@ -281,12 +311,13 @@ private fun Pile(
                     retrouver = retrouver,
                     reprendre = aReprendre,
                     repris = { aReprendre = false },
+                    recherche = recherche,
                     aller = aller,
                     ouvrir = {
                         retrouver = null
                         ouvrir(it)
                     },
-                    film = versFilm,
+                    versTitre = versTitre,
                 )
             Ecran.LISTES -> EcranListes(services, ouvrir, retour)
             Ecran.LISTE -> EcranListe(route.liste, services, ouvrir, retour)

@@ -308,32 +308,43 @@ class EcranLectureFilmTest : EssaiLecture() {
 
     /** Le fournisseur range le film ailleurs pendant qu'il se regarde, ou que sa fiche est ouverte. */
     @Test
-    fun uneMiseAJourQuiVerrouilleLeTitreLeFerme() {
-        val liste = listeAvecNuit()
-        listOf(false, true).forEach { enLecture ->
-            ranger("Drames")
-            runBlocking { importateur.importer(liste) }
-            ouvrirFilms()
-            attendreGrille("Drames (1)")
-            appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
-            attendreGrille("Film A")
-            appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
-            attendreChoisi("film-lire")
-            if (enLecture) {
-                appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
-                attendreOuvertures(1)
-                // Une mise à jour qui ne change rien pour lui ne le coupe pas.
-                runBlocking { importateur.importer(liste) }
-                regle.waitForIdle()
-                assertTrue(lecteur.ouvert)
-            }
-            ranger("Nuit")
-            runBlocking { importateur.importer(liste) }
-            regle.attendre("grille-films")
-            assertFalse(lecteur.ouvert)
-            regle.waitUntil(20_000) { "Film A" !in toutLu() }
-        }
+    fun uneMiseAJourQuiVerrouilleLeTitreFermeSaFiche() {
+        val liste = ouvrirLaFicheDeFilmA()
+        verrouillerParUneMiseAJour(liste)
+        assertTrue(lecteur.ouvertes.isEmpty())
+    }
+
+    @Test
+    fun uneMiseAJourQuiVerrouilleLeTitreFermeSaLecture() {
+        val liste = ouvrirLaFicheDeFilmA()
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
         attendreOuvertures(1)
+        // Une mise à jour qui ne change rien pour lui ne le coupe pas.
+        runBlocking { importateur.importer(liste) }
+        regle.waitForIdle()
+        assertTrue(lecteur.ouvert)
+        verrouillerParUneMiseAJour(liste)
+        assertEquals(1, lecteur.ouvertes.size)
+    }
+
+    private fun ouvrirLaFicheDeFilmA(): Long {
+        val liste = listeAvecNuit()
+        ouvrirFilms()
+        attendreGrille("Drames (1)")
+        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        attendreGrille("Film A")
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        attendreChoisi("film-lire")
+        return liste
+    }
+
+    /** Un titre passé une fois sous un verrou le garde : chaque essai part donc d'une liste neuve. */
+    private fun verrouillerParUneMiseAJour(liste: Long) {
+        ranger("Nuit")
+        runBlocking { importateur.importer(liste) }
+        regle.attendre("grille-films")
+        assertFalse(lecteur.ouvert)
+        regle.waitUntil(20_000) { "Film A" !in toutLu() }
     }
 
     @Test

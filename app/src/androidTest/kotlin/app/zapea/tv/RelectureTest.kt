@@ -19,10 +19,12 @@ import app.zapea.coeur.secrets.Relecture
 import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.Passage
+import app.zapea.tv.lecture.EnCours
 import app.zapea.tv.lecture.EtatLecture
 import app.zapea.tv.lecture.Gardien
 import app.zapea.tv.lecture.Regard
 import app.zapea.tv.lecture.Zappeur
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,6 +49,7 @@ class RelectureTest : EssaiBase() {
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val lecteur = FauxLecteur()
     private val gardien = Gardien({ donnees.abonnement(it) }, { _, _ -> })
+    private val enCours = MutableStateFlow<EnCours?>(null)
 
     /** Une heure ronde ; les programmes durent une heure et commencent à l'heure. */
     private var maintenant = System.currentTimeMillis() / HEURE * HEURE + 30 * MINUTE
@@ -82,6 +85,7 @@ class RelectureTest : EssaiBase() {
                     portee = portee,
                     enLigne = MutableStateFlow(true),
                     gardien = gardien,
+                    enCours = enCours,
                     rythme = Rythme(listOf(100, 100, 100), refusMs = 100, stableMs = 400, silenceMs = 1_000),
                     horloge = { maintenant },
                 )
@@ -302,16 +306,41 @@ class RelectureTest : EssaiBase() {
                 donnees.importer(liste, sequenceOf(une)) { InfosListe(fuseau = "UTC") }
                 chaine = donnees.chaines(liste, 0, 1).single()
                 lecteur.panne = { if ("streaming" in it) null else panne }
-                val rythme = Rythme(listOf(100, 100, 100), refusMs = 100)
-                val enLigne = MutableStateFlow(true)
-                val surface = SurfaceView(contexte)
-                zappeur = Zappeur(donnees, lecteur, surface, portee, enLigne, gardien, { null }, rythme) { maintenant }
+                zappeur =
+                    Zappeur(
+                        donnees = donnees,
+                        lecteur = lecteur,
+                        surface = SurfaceView(contexte),
+                        portee = portee,
+                        enLigne = MutableStateFlow(true),
+                        gardien = gardien,
+                        enCours = enCours,
+                        rythme = Rythme(listOf(100, 100, 100), refusMs = 100),
+                        horloge = { maintenant },
+                    )
                 revoir(-3)
                 attendreOuvertures(2)
                 assertTrue(lecteur.ouvertes[0].contains("/timeshift/a/b/"))
                 assertTrue(lecteur.ouvertes[1].contains("/streaming/timeshift.php?"))
                 assertTrue(donnees.passage(chaine.id) is Passage.Libre)
             }
+        }
+
+    /** Ce qui s'enregistre est le direct : une relecture de la même chaîne n'a rien à y voir. */
+    @Test
+    fun enregistrerLaChaineRevueCedeLaPlaceEtLeDit() =
+        essai {
+            revoir(-3)
+            attendreImage()
+            enCours.value = EnCours(1, chaine.liste, chaine.trace, MutableStateFlow(false), CompletableDeferred())
+            delay(500)
+            assertTrue(lecteur.ouvert)
+            val film = FauxEnregistrement(gardien, chaine.liste)
+            assertTrue(film.accorde())
+            attendre { it == EtatLecture.Echec(CauseArret.ENREGISTREMENT_EN_COURS) }
+            assertTrue(lecteur.suivies.isEmpty())
+            assertEquals(1, lecteur.ouvertes.size)
+            film.finir()
         }
 
     /** Un flux qui avance à la seconde ne doit pas être ramené à la minute. */

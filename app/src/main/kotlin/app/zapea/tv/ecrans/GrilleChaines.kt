@@ -720,8 +720,8 @@ internal fun Chaine.titre(): String {
 
 /**
  * Colonne où le parent reçoit les flèches. [active] : elles agissent ici, et la ligne choisie est corail, comme dans la
- * liste des chaînes. [appuyer] : appui long, ou « ⋮ » ; nul s'il n'y a pas d'actions. [contenu] reçoit l'encre, et si
- * la ligne est choisie.
+ * liste des chaînes. [appuyer] : appui long, ou « ⋮ » ; nul s'il n'y a pas d'actions. [avecActions] : faux pour une
+ * ligne qui n'en a pas. [contenu] reçoit l'encre, et si la ligne est choisie.
  */
 @Composable
 internal fun ColonneChoix(
@@ -731,6 +731,7 @@ internal fun ColonneChoix(
     nom: String,
     choisir: (Int) -> Unit,
     appuyer: ((Int) -> Unit)?,
+    avecActions: (Int) -> Boolean = { true },
     contenu: @Composable RowScope.(rang: Int, encre: Color, choisie: Boolean) -> Unit,
 ) {
     val couleurs = LesCouleurs
@@ -738,6 +739,7 @@ internal fun ColonneChoix(
         for (rang in fenetre.visibles) {
             key(rang) {
                 val choisie = rang == fenetre.choisie
+                val agir = appuyer?.takeIf { avecActions(rang) }
                 val (fond, encre) =
                     when {
                         !choisie -> Color.Transparent to couleurs.texteDoux
@@ -752,12 +754,12 @@ internal fun ColonneChoix(
                             .clip(Forme)
                             .background(fond)
                             .focusProperties { canFocus = false }
-                            .combinedClickable(onLongClick = appuyer?.let { { it(rang) } }) { choisir(rang) }
+                            .combinedClickable(onLongClick = agir?.let { { it(rang) } }) { choisir(rang) }
                             .testTag(if (choisie) "$nom-choisi" else nom),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     contenu(rang, encre, choisie)
-                    if (choisie && active && appuyer != null) Options(encre) { appuyer(rang) }
+                    if (choisie && active && agir != null) Options(encre) { agir(rang) }
                 }
             }
         }

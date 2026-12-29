@@ -224,12 +224,16 @@ internal const val CODE_CHOISI = "EXISTS (SELECT 1 FROM reglage r WHERE r.cle = 
 
 /**
  * Exemplaire [x] marqué adulte ou sans verrou connu, dès qu'un code existe, ou rangé dans une catégorie verrouillée.
- * Les bornes gardent « cf: », « cs: » et « g: ». Le code n'est lu qu'une fois.
+ * Presque tous n'ont qu'une catégorie : son verrou se cherche par l'index. Seuls les autres sont comparés à chaque
+ * verrou posé ; les bornes gardent alors « cf: », « cs: » et « g: ». Le code n'est lu qu'une fois.
  */
 internal const val PORTE_UN_VERROU =
-    "(((x.adulte = 1 OR x.verrous = '') AND $CODE_CHOISI) OR EXISTS (SELECT 1 FROM marque m " +
+    "(((x.adulte = 1 OR x.verrous = '') AND $CODE_CHOISI) " +
+        "OR EXISTS (SELECT 1 FROM marque m WHERE m.liste = x.liste AND m.genre = 'VERROU' " +
+        "AND m.cle = substr(x.verrous, 2, length(x.verrous) - 2)) " +
+        "OR (instr(substr(x.verrous, 2), char(31)) < length(x.verrous) - 1 AND EXISTS (SELECT 1 FROM marque m " +
         "WHERE m.liste = x.liste AND m.genre = 'VERROU' AND m.cle >= 'c' AND m.cle < 'h' " +
-        "AND instr(x.verrous, char(31) || m.cle || char(31)) > 0))"
+        "AND instr(x.verrous, char(31) || m.cle || char(31)) > 0)))"
 
 /** Exemplaire montré qui porte un verrou. */
 internal const val PROTEGE = "y.id = x.categorie AND y.generation = x.generation AND $PORTE_UN_VERROU"

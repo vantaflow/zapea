@@ -7,17 +7,28 @@ private const val MOTS_MAX = 8
 class Recherche internal constructor(
     val mots: List<String>,
 ) {
+    private val longs = mots.filter { it.length > 1 }
+
+    /** « rocky 2 » n'est pas « rocky » : un chiffre seul compte. Pas une lettre seule, comme dans « l'ami ». */
+    private val precis = mots.filter { it.length > 1 || it.single().isDigit() }
+
     /**
      * Demandes pour l'index des titres. « coeur » cherche aussi « cœur », que l'index garde tel quel.
      * Les mots ne contiennent que des lettres et des chiffres : aucun signe spécial de l'index ne passe.
      */
-    val demandes: List<String>
-        get() {
-            val longs = mots.filter { it.length > 1 }
-            // « a* » ramènerait presque tout : une lettre seule est cherchée telle quelle, et seulement faute de mieux.
-            val simple = longs.ifEmpty { mots }.joinToString(" ") { if (it.length > 1) "$it*" else it }
-            return listOf(simple, simple.replace("oe", "œ").replace("ae", "æ")).distinct()
-        }
+    val demandes: List<String> get() = demander(if (longs.isEmpty()) mots else precis)
+
+    /**
+     * À demander si [demandes] ne trouve rien : les mêmes sans leurs chiffres seuls. « matrix 1 », tapé avant
+     * « matrix 1999 », ne vide pas la liste. Vide s'il n'y a rien de plus large.
+     */
+    val repli: List<String> get() = if (longs.isEmpty() || precis.size == longs.size) emptyList() else demander(longs)
+
+    /** « a* » ramènerait presque tout : un signe seul est cherché tel quel. */
+    private fun demander(voulus: List<String>): List<String> {
+        val simple = voulus.joinToString(" ") { if (it.length > 1) "$it*" else it }
+        return listOf(simple, simple.replace("oe", "œ").replace("ae", "æ")).distinct()
+    }
 }
 
 /** Nulle s'il y a moins de deux lettres ou chiffres. */

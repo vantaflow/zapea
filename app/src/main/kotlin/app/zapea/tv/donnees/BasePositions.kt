@@ -153,11 +153,14 @@ class AGarder(
     val quand: Long,
 )
 
-/** Verrou qu'une position ou un favori [p] a gardé. Sans aucun verrou connu, il se ferme dès qu'un code existe. */
+/** Verrou qu'une position ou un favori [p] a gardé : même calcul que [PORTE_UN_VERROU]. */
 internal const val GARDE_UN_VERROU =
-    "(((p.adulte = 1 OR p.verrous = '') AND $CODE_CHOISI) OR EXISTS (SELECT 1 FROM marque m " +
+    "(((p.adulte = 1 OR p.verrous = '') AND $CODE_CHOISI) " +
+        "OR EXISTS (SELECT 1 FROM marque m WHERE m.liste = p.liste AND m.genre = 'VERROU' " +
+        "AND m.cle = substr(p.verrous, 2, length(p.verrous) - 2)) " +
+        "OR (instr(substr(p.verrous, 2), char(31)) < length(p.verrous) - 1 AND EXISTS (SELECT 1 FROM marque m " +
         "WHERE m.liste = p.liste AND m.genre = 'VERROU' AND m.cle >= 'c' AND m.cle < 'h' " +
-        "AND instr(p.verrous, char(31) || m.cle || char(31)) > 0))"
+        "AND instr(p.verrous, char(31) || m.cle || char(31)) > 0)))"
 
 /**
  * Verrou d'une position ou d'un favori : celui qu'il a gardé, ou celui d'un exemplaire encore au catalogue ou au
@@ -351,6 +354,19 @@ interface RequetesPositions {
         depuis: Int,
         nombre: Int,
     ): List<Titre>
+
+    /** Place de ce favori dans [pageFavoris] : ceux qui passent avant lui. Nulle s'il n'est plus favori. */
+    @Query(
+        "SELECT (SELECT COUNT(*) $FAVORIS_MONTRES AND (f.quand > q.quand OR (f.quand = q.quand " +
+            "AND f.rowid > q.rowid))) FROM favori_titre q " +
+            "WHERE q.liste = :liste AND q.cle = :cle AND q.empreinte = :empreinte",
+    )
+    suspend fun rangFavori(
+        serie: Boolean?,
+        liste: Long,
+        cle: String,
+        empreinte: String,
+    ): Int?
 
     @Query(
         "SELECT p.affiche, $POSITION_VERROUILLEE AS verrouille FROM $FAVORIS p " +

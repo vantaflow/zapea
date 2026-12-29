@@ -1,5 +1,8 @@
 package app.zapea.tv
 
+import android.os.Environment
+import android.system.Os
+import android.system.OsConstants
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.zapea.coeur.enregistrement.nomEnregistrement
@@ -22,7 +25,7 @@ import java.io.IOException
 import java.util.Date
 import kotlin.math.abs
 
-/** Le vrai fichier d'Android, sur la mémoire partagée de l'appareil. */
+/** Le vrai fichier d'Android, dans la mémoire de l'appareil. */
 @RunWith(AndroidJUnit4::class)
 class DossierAppTest {
     private val contexte = InstrumentationRegistry.getInstrumentation().targetContext
@@ -98,9 +101,50 @@ class DossierAppTest {
         assertNull(parti.rouvrir(nom))
     }
 
+    /** Sans cela, un explorateur de fichiers lirait sans code l'enregistrement d'une chaîne verrouillée. */
+    @Test
+    fun surLaBoxAucuneAutreApplicationNeLitUnEnregistrement() {
+        assertEquals(File(contexte.filesDir, "enregistrements").path, dossier.repere)
+        dossier.creer(nom).use { it.ecrire(octets, 0, 100) }
+        // Ni le fichier, ni son dossier ne s'ouvrent à un autre programme.
+        listOf(File(dossier.repere, nom).path, dossier.repere).forEach {
+            assertEquals(it, 0, Os.stat(it).st_mode and (OsConstants.S_IRWXG or OsConstants.S_IRWXO))
+        }
+
+        // Le reste de la liste ne contient que de vraies clés, jamais la mémoire partagée.
+        val partagee = contexte.getExternalFilesDir(null)!!
+        dossiersApp(contexte).drop(1).forEach {
+            val lieu = File(it.repere)
+            assertTrue(it.repere, Environment.isExternalStorageRemovable(lieu))
+            assertFalse(it.repere, Environment.isExternalStorageEmulated(lieu))
+        }
+        if (Environment.isExternalStorageEmulated(partagee)) {
+            assertTrue(dossiersApp(contexte).none { it.repere.startsWith(partagee.path) })
+        }
+    }
+
+    /** Une clé peut porter un lien préparé ailleurs : le suivre toucherait un autre fichier de l'application. */
+    @Test
+    fun unLienNEstNiEcritNiSuivi() {
+        val cible = File(contexte.filesDir, "cible.ts").apply { writeText("à garder") }
+        try {
+            File(dossier.repere).mkdirs()
+            Os.symlink(cible.path, File(dossier.repere, nom).path)
+            assertThrows(IOException::class.java) { dossier.creer(nom) }
+            assertThrows(IOException::class.java) { dossier.rouvrir(nom) }
+            // L'effacer n'efface que le lien.
+            dossier.effacer(nom)
+            assertEquals("à garder", cible.readText())
+            dossier.creer(nom).use { it.ecrire(octets, 0, 10) }
+            assertEquals("à garder", cible.readText())
+        } finally {
+            cible.delete()
+        }
+    }
+
     @Test
     fun unNomEtrangerNEstNiCreeNiOuvertNiEfface() {
-        val voisin = File(contexte.getExternalFilesDir(null), "voisin.ts").apply { writeText("à garder") }
+        val voisin = File(contexte.filesDir, "voisin.ts").apply { writeText("à garder") }
         try {
             listOf("../voisin.ts", "voisin.ts", voisin.path, "", "../$nom").forEach {
                 assertThrows(it, IOException::class.java) { dossier.creer(it) }

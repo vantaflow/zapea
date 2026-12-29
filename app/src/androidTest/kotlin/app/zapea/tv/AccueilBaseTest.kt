@@ -14,6 +14,7 @@ import app.zapea.coeur.listes.TitreImporte
 import app.zapea.coeur.listes.Trace
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
+import app.zapea.tv.donnees.Commence
 import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.VUES
 import app.zapea.tv.donnees.video
@@ -80,6 +81,8 @@ class AccueilBaseTest : EssaiBase() {
         val lecteur = LecteurXmltv(flux, Connues(donnees.guides.connues(null), depart))
         donnees.guides.importer(guide, 10_000_000, lecteur.programmes(), lecteur::bilan)
     }
+
+    private suspend fun titreDe(film: Commence) = donnees.films.titre(film.liste, Trace(film.titre, ""))
 
     private fun grande() = etat.vedette?.chaine?.nom
 
@@ -210,7 +213,7 @@ class AccueilBaseTest : EssaiBase() {
             val passe = etat.fiche!!.actuel!!
             assertEquals("Émission 2 de Secrète", passe.programme.titre)
             assertEquals(listOf("Film 1", "Film 0"), etat.films.map { it.nom })
-            assertNotNull(donnees.films.titreDe(etat.films.last()))
+            assertNotNull(titreDe(etat.films.last()))
 
             Parental(donnees).choisir("0042", null)
             marquer(liste, "Secrète", Genre.VERROU)
@@ -227,8 +230,48 @@ class AccueilBaseTest : EssaiBase() {
             assertNull(Logos(donnees).charger(verrouillee, grand = true))
             assertNull(donnees.positions.affiche(etat.films.last()))
             assertNull(Affiches(donnees).charger(etat.films.last()))
-            assertEquals("", donnees.films.titreDe(etat.films.last())!!.nom)
+            assertEquals("", titreDe(etat.films.last())!!.nom)
         }
+
+    @Test
+    fun lesFavorisSuiventLesFilmsCommences() =
+        runBlocking {
+            val liste = liste("A")
+            donnees.films.ranger(liste, Sorte.FILM, mapOf("1" to "Drames"))
+            val drames = donnees.films.categories(liste, Sorte.FILM).single()
+            val lus = (0..24).asSequence().map { TitreImporte("f:$it", "Film $it", "mkv") }
+            donnees.films.remplir(drames.id, lus)
+            val titres = donnees.films.page(drames.id, 0, 25)
+            titres.take(3).forEach { donnees.favoris.poser(it) }
+            donnees.positions.garder(titres[1].video(), 30 * MINUTE, HEURE, false)
+            etat.rafraichir(null)
+            // Commencé, il n'est pas une seconde fois parmi les favoris.
+            assertEquals(listOf("Film 1") to listOf("Film 2", "Film 0"), etat.films.map { it.nom } to nomsFavoris())
+            assertEquals("Film 1" to null, etat.film?.nom to etat.favori)
+            etat.viserFilm(2)
+            assertEquals(null to "Film 0", etat.film to etat.favori?.nom)
+
+            // La carte choisie le reste, même déplacée ; un favori que l'on vient de commencer aussi.
+            donnees.positions.garder(titres[4].video(), 30 * MINUTE, HEURE, false)
+            etat.rafraichir(null)
+            assertEquals("Film 0", etat.favori?.nom)
+            donnees.positions.garder(titres[0].video(), 30 * MINUTE, HEURE, false)
+            etat.rafraichir(null)
+            assertEquals("Film 0" to listOf("Film 2"), etat.film?.nom to nomsFavoris())
+
+            // Verrouillé, il garde sa place, sans son nom.
+            Parental(donnees).choisir("0042", null)
+            donnees.verrouillerCategorie(drames.id)
+            etat.rafraichir(null)
+            assertEquals(listOf("") to true, nomsFavoris() to etat.favoris.single().verrouille)
+
+            // Vingt cartes au plus, les commencés d'abord.
+            titres.drop(4).forEach { donnees.positions.garder(it.video(), 30 * MINUTE, HEURE, false) }
+            etat.rafraichir(null)
+            assertEquals(20 to 0, etat.films.size to etat.favoris.size)
+        }
+
+    private fun nomsFavoris() = etat.favoris.map { it.nom }
 
     @Test
     fun filmsEtSeriesNeSontRetiresQueSiLOnSaitQuIlNYEnAPas() =

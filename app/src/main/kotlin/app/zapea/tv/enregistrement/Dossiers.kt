@@ -1,10 +1,14 @@
 package app.zapea.tv.enregistrement
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Environment
-import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
 import android.system.Os
+import android.system.OsConstants
 import app.zapea.coeur.enregistrement.estNomDePartie
 import java.io.Closeable
 import java.io.File
@@ -15,6 +19,9 @@ import kotlin.concurrent.read
 import kotlin.concurrent.write
 
 private const val SOUS_DOSSIER = "enregistrements"
+
+/** Lue et écrite par l'application, par personne d'autre. Une clé en FAT32 n'en tient pas compte. */
+private const val POUR_ELLE_SEULE = 0b110_000_000
 
 /** Sa présence évite que la galerie d'Android montre les vidéos du dossier. */
 private const val SANS_GALERIE = ".nomedia"
@@ -63,16 +70,83 @@ interface Dossier {
     fun effacer(nom: String)
 }
 
-/** Dossiers de l'application, sur chaque mémoire présente. Android les efface avec elle. */
+/** La mémoire de la box, puis chaque clé ou disque présent. Android efface ces dossiers avec l'application. */
 fun dossiersApp(contexte: Context): List<DossierApp> =
-    contexte.getExternalFilesDirs(null).filterNotNull().map { DossierApp(File(it, SOUS_DOSSIER)) }
+    dossiers(
+        prive = contexte.filesDir,
+        externes = contexte.getExternalFilesDirs(null).filterNotNull(),
+        retirable = Environment::isExternalStorageRemovable,
+        emulee = Environment::isExternalStorageEmulated,
+    )
 
+/**
+ * Sur la box, dans [prive] : ailleurs, un explorateur de fichiers lirait sans code une chaîne verrouillée (DC-26). La
+ * mémoire partagée de la box est émulée, ou fixe, même quand Android l'a mise sur une carte : jamais proposée.
+ */
+internal fun dossiers(
+    prive: File,
+    externes: List<File>,
+    retirable: (File) -> Boolean,
+    emulee: (File) -> Boolean,
+): List<DossierApp> {
+    val cles =
+        externes.filter {
+            try {
+                retirable(it) && !emulee(it)
+            } catch (_: IllegalArgumentException) {
+                // Parti juste avant la question.
+                false
+            }
+        }
+    val surLaBox = DossierApp(File(prive, SOUS_DOSSIER), surCle = false)
+    return listOf(surLaBox) + cles.map { DossierApp(File(it, SOUS_DOSSIER)) }
+}
+
+/** Le support part, est parti, ou a été arraché. */
+private val DEPARTS =
+    listOf(
+        Intent.ACTION_MEDIA_EJECT,
+        Intent.ACTION_MEDIA_UNMOUNTED,
+        Intent.ACTION_MEDIA_BAD_REMOVAL,
+        Intent.ACTION_MEDIA_REMOVED,
+    )
+
+/**
+ * Tant que l'application vit, donne à [partir] l'endroit où était monté chaque support qui s'en va. Android laisse
+ * ensuite quelques secondes pour fermer les fichiers.
+ */
+fun ecouterSupports(
+    contexte: Context,
+    partir: (String) -> Unit,
+) {
+    val ecoute =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                contexte: Context,
+                intent: Intent,
+            ) {
+                intent.data?.path?.let(partir)
+            }
+        }
+    val annonces = IntentFilter().apply { DEPARTS.forEach(::addAction) }
+    annonces.addDataScheme("file")
+    // Seul Android envoie ces annonces.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        contexte.registerReceiver(ecoute, annonces, Context.RECEIVER_NOT_EXPORTED)
+    } else {
+        contexte.registerReceiver(ecoute, annonces)
+    }
+}
+
+/** [surCle] : sur un support qui peut partir. */
 class DossierApp(
     private val racine: File,
+    private val surCle: Boolean = true,
 ) : Dossier {
     override val repere: String get() = racine.path
 
-    override fun present(): Boolean = Environment.getExternalStorageState(racine) == Environment.MEDIA_MOUNTED
+    override fun present(): Boolean =
+        !surCle || Environment.getExternalStorageState(racine) == Environment.MEDIA_MOUNTED
 
     /** Android crée le dossier qui contient celui-ci. Plus haut, ce serait déjà un autre support. */
     override fun placeLibre(): Long = (racine.takeIf { it.isDirectory } ?: racine.parentFile)?.usableSpace ?: 0
@@ -81,15 +155,25 @@ class DossierApp(
         val fichier = fichier(nom)
         racine.mkdirs()
         File(racine, SANS_GALERIE).createNewFile()
-        if (!fichier.createNewFile()) throw IOException("fichier déjà présent")
-        return PartieFichier(ParcelFileDescriptor.open(fichier, ParcelFileDescriptor.MODE_READ_WRITE))
+        // Créé et gardé d'un seul geste : rouvert par son nom, il pourrait être devenu un lien vers un autre fichier.
+        return ouvrir(fichier, OsConstants.O_RDWR or OsConstants.O_CREAT or OsConstants.O_EXCL)
     }
 
     override fun rouvrir(nom: String): Partie? {
         val fichier = fichier(nom)
         if (!fichier.isFile) return null
-        return PartieFichier(ParcelFileDescriptor.open(fichier, ParcelFileDescriptor.MODE_READ_ONLY))
+        return ouvrir(fichier, OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW)
     }
+
+    private fun ouvrir(
+        fichier: File,
+        mode: Int,
+    ): Partie =
+        try {
+            PartieFichier(Os.open(fichier.path, mode, POUR_ELLE_SEULE))
+        } catch (e: ErrnoException) {
+            throw IOException(e)
+        }
 
     override fun effacer(nom: String) {
         val fichier = fichier(nom)
@@ -105,15 +189,25 @@ class DossierApp(
 
 /** Pas de `FileChannel` : arrêter le fil du lecteur fermerait aussi le fichier de l'écriture. */
 private class PartieFichier(
-    private val fichier: ParcelFileDescriptor,
+    private val fichier: FileDescriptor,
 ) : Partie {
     /** Partagé par tous les usages, seul pour fermer : un numéro de fichier fermé peut resservir ailleurs. */
     private val usage = ReentrantReadWriteLock()
     private var fermee = false
 
     @Volatile
-    override var taille = fichier.statSize
+    override var taille = 0L
         private set
+
+    init {
+        try {
+            taille = Os.fstat(fichier).st_size
+        } catch (e: ErrnoException) {
+            // Resté ouvert, il ferait fermer l'application au départ de la clé.
+            close()
+            throw e
+        }
+    }
 
     override fun ecrire(
         octets: ByteArray,
@@ -138,15 +232,20 @@ private class PartieFichier(
 
     override fun close() =
         usage.write {
+            if (fermee) return@write
             fermee = true
-            fichier.close()
+            try {
+                Os.close(fichier)
+            } catch (_: ErrnoException) {
+                // Clé partie : il est fermé quand même, et les autres parties doivent l'être aussi.
+            }
         }
 
     private fun <T> avec(action: (FileDescriptor) -> T): T =
         usage.read {
             if (fermee) throw IOException("fichier fermé")
             try {
-                action(fichier.fileDescriptor)
+                action(fichier)
             } catch (e: ErrnoException) {
                 throw IOException(e)
             }

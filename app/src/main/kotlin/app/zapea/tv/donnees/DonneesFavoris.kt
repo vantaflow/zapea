@@ -1,5 +1,6 @@
 package app.zapea.tv.donnees
 
+import app.zapea.coeur.listes.Trace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +37,12 @@ class DonneesFavoris internal constructor(
         nombre: Int,
     ): List<Titre> = requetes.pageFavoris(serie, depuis, nombre)
 
+    /** Place de [titre] dans [page], ou nulle s'il n'est plus favori. */
+    suspend fun rang(
+        serie: Boolean?,
+        titre: Titre,
+    ): Int? = requetes.rangFavori(serie, titre.liste, titre.cle, titre.empreinte)
+
     /** Vrai aussi pour un film M3U renommé ou déplacé depuis. */
     suspend fun est(titre: Titre): Boolean = requetes.favori(titre.liste, titre.cle, titre.empreinte) != null
 
@@ -63,6 +70,8 @@ class DonneesFavoris internal constructor(
         }
 
     /** Où recharger ce titre quand le catalogue ne le garde plus ; aucune si sa catégorie a disparu. */
-    suspend fun categories(titre: Titre): List<Long> =
-        requetes.categoriesFavori(titre.liste, titre.cle, titre.empreinte, CATEGORIES_MAX)
+    suspend fun categories(
+        liste: Long,
+        trace: Trace,
+    ): List<Long> = requetes.categoriesFavori(liste, trace.cle, trace.empreinte, CATEGORIES_MAX)
 }

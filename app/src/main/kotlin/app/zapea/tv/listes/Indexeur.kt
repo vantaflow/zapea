@@ -67,6 +67,8 @@ data class EtatIndex(
     val marche: Marche = Marche.ARRETEE,
     /** Ce qui a arrêté la préparation. [CauseEchec.ENREGISTREMENT] : plus assez de place. */
     val cause: CauseEchec? = null,
+    /** Arrêtée avant la fin depuis l'ouverture de l'application, par la personne ou par [cause]. */
+    val interrompue: Boolean = false,
 ) {
     /** Vrai si tout ce que les comptes actifs proposent peut se chercher. */
     val complet: Boolean get() = categories in 1..connues
@@ -138,7 +140,7 @@ class Indexeur(
      */
     suspend fun preparer() {
         if (voulue.value) return
-        if (libre() < INDEX_LIBRE_DEPART) return dire(CauseEchec.ENREGISTREMENT)
+        if (libre() < INDEX_LIBRE_DEPART) return dire(CauseEchec.ENREGISTREMENT, interrompue = false)
         val maintenant = horloge()
         val hier = maintenant - FRAICHE_MS
         val fraiches = donnees.repertoire.avancement(hier).run { categories > 0 && faites == categories }
@@ -148,7 +150,7 @@ class Indexeur(
         // Une liste de catégories en échec attendrait sinon jusqu'au lendemain.
         forcer = causeDesListes() != null
         donnees.regler(INDEX_DEPUIS, "${if (fraiches) maintenant else hier}")
-        dire(null)
+        dire(null, interrompue = false)
         relire()
         voulue.value = true
     }
@@ -259,13 +261,16 @@ class Indexeur(
         relire()
         val secondes = (SystemClock.elapsedRealtime() - debutMs) / 1_000
         noter("Recherche : ${lu.value.connues} catégories, ${lu.value.titres} titres, $secondes s", null)
-        cesser(null)
+        cesser(null, finie = true)
     }
 
     /** Jusqu'à ce que la personne redemande : après un refus, insister ferait bloquer le compte. */
-    private suspend fun cesser(cause: CauseEchec?) {
+    private suspend fun cesser(
+        cause: CauseEchec?,
+        finie: Boolean = false,
+    ) {
         withContext(NonCancellable) {
-            dire(cause)
+            dire(cause, interrompue = !finie)
             try {
                 donnees.regler(INDEX_DEPUIS, null)
                 relire()
@@ -277,7 +282,10 @@ class Indexeur(
         }
     }
 
-    private fun dire(cause: CauseEchec?) = lu.update { it.copy(cause = cause) }
+    private fun dire(
+        cause: CauseEchec?,
+        interrompue: Boolean,
+    ) = lu.update { it.copy(cause = cause, interrompue = interrompue) }
 }
 
 private val REFUS = setOf(CauseEchec.REFUSE, CauseEchec.EXPIRE, CauseEchec.A_RESSAISIR, CauseEchec.CERTIFICAT)

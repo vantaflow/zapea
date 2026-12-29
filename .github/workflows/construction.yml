@@ -186,13 +186,15 @@ jobs:
       !cancelled() && needs.controle.result == 'success' &&
       (github.ref_type == 'branch' || needs.signature.result == 'success')
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { nom: tele, api: 34, cible: android-tv, profil: tv_1080p, puce: x86 }
-          - { nom: classique, api: 25, cible: default, profil: pixel, puce: x86_64 }
+          - { nom: tele, part: 0, api: 34, cible: android-tv, profil: tv_1080p, puce: x86 }
+          - { nom: tele-suite, part: 1, api: 34, cible: android-tv, profil: tv_1080p, puce: x86 }
+          - { nom: classique, part: 0, api: 25, cible: default, profil: pixel, puce: x86_64 }
+          - { nom: classique-suite, part: 1, api: 25, cible: default, profil: pixel, puce: x86_64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -222,6 +224,25 @@ jobs:
       - name: Certificats d'essai, propres à cette fabrication
         run: bash outils/fabriquer_certificats.sh app/src/main
       - name: Tests sur l'émulateur
+        id: essais
+        continue-on-error: true
+        env:
+          PART: ${{ matrix.part }}
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.cible }}
+          arch: ${{ matrix.puce }}
+          profile: ${{ matrix.profil }}
+          disable-animations: true
+          script: bash outils/tester-emulateur.sh
+      - name: Un essai qui échoue reste un échec
+        if: steps.essais.outcome == 'failure' && hashFiles('machine-figee') == ''
+        run: exit 1
+      - name: Une seconde fois, seulement si la machine s'est figée
+        if: steps.essais.outcome == 'failure' && hashFiles('machine-figee') != ''
+        env:
+          PART: ${{ matrix.part }}
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api }}

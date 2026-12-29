@@ -104,15 +104,9 @@ class DonneesCatalogue internal constructor(
         accord: Accord? = null,
     ): Titre? = requetes.actuel(titre.liste, titre.cle, titre.empreinte, accord != null)
 
-    /** Le film, ou la série de l'épisode, qui a été commencé ; nul si sa catégorie n'est plus gardée. */
-    suspend fun titreDe(commence: Commence): Titre? {
-        val empreinte = if (commence.titre == commence.cle) commence.empreinte else ""
-        return requetes.actuel(commence.liste, commence.titre, empreinte, false)
-    }
-
     /**
-     * Titre d'un favori ou d'un résultat de recherche, tel qu'il est maintenant au catalogue, verrou compris ; nul si
-     * sa catégorie n'y est plus. Un film M3U renommé se retrouve par son adresse ; déplacé, par son nom (D-6).
+     * Favori, film commencé ou résultat de recherche, tel qu'il est maintenant au catalogue, verrou compris ; nul si sa
+     * catégorie n'y est plus. Un film M3U renommé se retrouve par son adresse ; déplacé, par son nom (D-6).
      */
     suspend fun titre(
         liste: Long,

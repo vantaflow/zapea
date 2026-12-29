@@ -66,7 +66,7 @@ class VerrouTest : EssaiBase() {
         }
 
     private fun nouveauZappeur() {
-        zappeur = Zappeur(donnees, lecteur, SurfaceView(contexte), portee, enLigne, gardien)
+        zappeur = Zappeur(donnees, lecteur, SurfaceView(contexte), portee, enLigne, gardien, MutableStateFlow(null))
     }
 
     private suspend fun lue(rang: Int): Chaine = donnees.chaines(liste, rang, 1).single()

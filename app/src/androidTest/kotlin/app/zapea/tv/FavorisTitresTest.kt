@@ -68,6 +68,8 @@ class FavorisTitresTest : EssaiBase() {
             assertEquals(listOf("Film 2", "Une série", "Film 1"), noms())
             assertEquals(listOf("Film 2", "Film 1") to listOf("Une série"), noms(serie = false) to noms(serie = true))
             assertEquals(listOf(3, 2, 1), listOf(null, false, true).map { donnees.favoris.nombre(it) })
+            assertEquals(listOf(2, 1, 0), listOf(un, feuilleton, deux).map { donnees.favoris.rang(null, it) })
+            assertEquals(1 to 0, donnees.favoris.rang(false, un) to donnees.favoris.rang(true, feuilleton))
 
             // Rechargée, puis partie avec ses titres : nom, année, note et affiche restent.
             remplir(liste, Sorte.FILM, listOf(film(2), film(1)))
@@ -78,16 +80,17 @@ class FavorisTitresTest : EssaiBase() {
             val lus = listOf(garde.nom, garde.annee, garde.note, garde.conteneur, garde.trace, garde.verrouille)
             assertEquals(listOf("Film 1", "2019", "7.1", "mkv", un.trace, false), lus)
             assertEquals(AFFICHE, donnees.films.affiche(garde))
-            assertTrue(donnees.favoris.categories(garde).isEmpty())
+            assertTrue(donnees.favoris.categories(garde.liste, garde.trace).isEmpty())
             // Sa catégorie revient, encore vide : c'est elle qu'il faut recharger.
             donnees.films.ranger(liste, Sorte.FILM, mapOf("9" to "Neuve", "1" to "Catégorie 1"))
-            assertEquals(categories(liste).takeLast(1), donnees.favoris.categories(garde))
+            assertEquals(categories(liste).takeLast(1), donnees.favoris.categories(garde.liste, garde.trace))
 
             donnees.activer(liste, false)
             assertTrue(noms().isEmpty())
             donnees.activer(liste, true)
             donnees.favoris.retirer(garde)
             assertEquals(listOf("Film 2", "Une série"), noms())
+            assertNull(donnees.favoris.rang(false, garde))
         }
 
     @Test

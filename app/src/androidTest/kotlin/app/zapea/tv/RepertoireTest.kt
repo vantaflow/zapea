@@ -217,6 +217,36 @@ class RepertoireTest : EssaiBase() {
             assertEquals(listOf("Film 237"), trouves("film 237"))
         }
 
+    /** Le tri vient après la limite : sans le chiffre dans la demande, « Rocky 2 » n'aurait pas été lu. */
+    @Test
+    fun unChiffreSeulCompteMemeDerriereDesCentainesDeTitres() =
+        runBlocking {
+            val drames = rangees(compte(), "Drames").single()
+            remplir(drames, *Array(600) { "Rocky ${it + 100}" }, "Rocky 2", "Matrix", "Matrix 1999")
+            assertTrue(chercher("rocky").partiel)
+            val lus = chercher("rocky 2")
+            assertEquals(listOf("Rocky 2"), lus.films.map { it.nom })
+            assertFalse(lus.partiel)
+            // Une lettre seule reste écartée, et une frappe en cours ne vide pas la liste.
+            assertTrue(chercher("rocky b").partiel)
+            assertEquals(listOf("Matrix 1999", "Matrix"), trouves("matrix 1"))
+            assertEquals(listOf("Matrix 1999"), trouves("matrix 19"))
+        }
+
+    /** Un titre verrouillé qui porte le chiffre laisse la même liste qu'un titre qui n'existe pas. */
+    @Test
+    fun leChiffreDUnTitreVerrouilleNeSeDevinePas() =
+        runBlocking {
+            val (nuit, drames) = rangees(compte(), "Nuit", "Drames")
+            remplir(nuit, "Zébulon 2")
+            remplir(drames, "Zébulon 5", "Zébulon rit", premier = 10)
+            code()
+            assertEquals(listOf("Zébulon 2"), trouves("zebulon 2"))
+            donnees.verrouillerCategorie(nuit.id)
+            assertEquals(listOf("Zébulon 5", "Zébulon rit"), trouves("zebulon 2"))
+            assertEquals(trouves("zebulon 9"), trouves("zebulon 2"))
+        }
+
     @Test
     fun unAdulteDisparaitDesQueLeCodeExiste() =
         runBlocking {

@@ -77,7 +77,7 @@ internal class ActionsAccueil(
     val depuisLeDebut: (Regard, Programme) -> Unit,
     /** Vrai si la touche OK est encore maintenue. */
     val options: (Cible, clavier: Boolean) -> Unit,
-    val film: (Commence) -> Unit,
+    val film: (Vise) -> Unit,
     val ouvrir: (Ecran) -> Unit,
     val aller: (Principal) -> Unit,
 )
@@ -111,7 +111,7 @@ internal fun EcranAccueil(
             premier,
             DEPUIS_DEBUT.takeIf { aRevoir != null },
             CHAINES.takeIf { etat.chaines.isNotEmpty() },
-            FILMS.takeIf { etat.films.isNotEmpty() },
+            FILMS.takeIf { etat.nombreDeFilms > 0 },
         )
     val selection = rememberSelection(premier)
     Effet(Unit) {
@@ -120,7 +120,7 @@ internal fun EcranAccueil(
         when (retrouver) {
             null -> selection.viser(premier)
             Retrouver.LaChaine -> selection.viser(CHAINES.takeIf { it in presents } ?: premier)
-            is Retrouver.UnFilm -> selection.viser(if (etat.viserFilm(retrouver.film)) FILMS else premier)
+            is Retrouver.UnFilm -> selection.viser(if (etat.viserFilm(retrouver.vise)) FILMS else premier)
             is Retrouver.DansLeMenu -> menu.viser(retrouver.ecran)
         }
     }
@@ -169,8 +169,9 @@ internal fun EcranAccueil(
                     val place = selection.de(CHAINES).then(sorties).focusProperties { up = haut }
                     RangeeDeChaines(etat, services.logos, maintenant, actions, place)
                 }
-                if (etat.films.isNotEmpty()) {
-                    TitreDeRangee(R.string.reprendre_film, Modifier.padding(top = ENTRE_RANGEES))
+                if (etat.nombreDeFilms > 0) {
+                    val titre = if (etat.favoris.isEmpty()) R.string.reprendre_film else R.string.vos_films
+                    TitreDeRangee(titre, Modifier.padding(top = ENTRE_RANGEES).testTag("titre-films"))
                     val dessus = if (etat.chaines.isEmpty()) haut else selection.demandeur(CHAINES)
                     val place = selection.de(FILMS).then(sorties).focusProperties { up = dessus }
                     RangeeDeFilms(etat, services.affiches, actions, place)
@@ -187,7 +188,7 @@ private fun hauteurDesRangees(
 ): Dp {
     val contours = mesures.contour * 2
     val chaines = if (etat.chaines.isEmpty()) 0.dp else TITRE_DE_RANGEE + mesures.hauteurChaine + contours
-    val films = if (etat.films.isEmpty()) 0.dp else TITRE_DE_RANGEE + mesures.hauteurFilm + contours + ENTRE_RANGEES
+    val films = if (etat.nombreDeFilms == 0) 0.dp else TITRE_DE_RANGEE + mesures.hauteurFilm + contours + ENTRE_RANGEES
     return chaines + films
 }
 
@@ -245,7 +246,7 @@ private fun EnGrand(
         val resume = passe?.resume
         if (resume != null) {
             // Sans rangée de films, la place rendue sert à en lire plus.
-            val lignes = (if (deux) 1 else 2) + if (etat.films.isEmpty()) 2 else 0
+            val lignes = (if (deux) 1 else 2) + if (etat.nombreDeFilms == 0) 2 else 0
             Texte(
                 resume,
                 Modifier.padding(top = 8.dp).testTag("vedette-resume"),
@@ -455,35 +456,51 @@ private fun RangeeDeFilms(
     RangeeCartes(
         nom = "carte-film",
         fenetre = etat.placeFilms,
-        annonce = etat.film?.nomLisible().orEmpty(),
+        annonce = etat.film?.nomLisible() ?: etat.favori?.enClair().orEmpty(),
         largeur = mesures.largeurFilm,
         hauteur = mesures.hauteurFilm,
         deplacer = etat::deplacerFilms,
-        valider = { etat.film?.let(actions.film) },
+        valider = { etat.titreChoisi?.let(actions.film) },
         viser = { rang -> etat.viserFilm(rang) },
         options = null,
         modifier = modifier,
-    ) { rang -> etat.films.getOrNull(rang)?.let { UnFilm(it, affiches) } }
+    ) { rang ->
+        val film = etat.films.getOrNull(rang)
+        val favori = etat.favoris.getOrNull(rang - etat.films.size)
+        if (film != null) {
+            val part = if (film.duree > 0) film.position.toFloat() / film.duree else null
+            UnTitre(film.nom, film.nomLisible(), rememberAffiche(film, affiches), film.verrouille, part)
+        } else if (favori != null) {
+            val image = rememberAffiche(favori, null, affiches)
+            UnTitre(favori.nom, favori.enClair(), image, favori.verrouille, part = null, favori = true)
+        }
+    }
 }
 
 @Composable
 private fun Commence.nomLisible(): String =
     if (verrouille && nom.isEmpty()) stringResource(R.string.titre_verrouille) else nom
 
-/** Haut de l'affiche, et titre en bas ; sans affiche, le titre sur sa teinte. Verrouillé : un cadenas, rien de plus. */
+/**
+ * Haut de l'affiche, et titre en bas ; sans affiche, le titre sur sa teinte. Verrouillé : un cadenas, rien de plus.
+ * [teinte] : le nom d'où la tirer, vide s'il est caché. [part] : ce qui est déjà vu. Un [favori] a un cœur, là où il ne
+ * gêne pas le titre.
+ */
 @Composable
-private fun UnFilm(
-    film: Commence,
-    affiches: Affiches,
+private fun UnTitre(
+    teinte: String,
+    nom: String,
+    affiche: ImageBitmap?,
+    verrouille: Boolean,
+    part: Float?,
+    favori: Boolean = false,
 ) {
     val couleurs = LesCouleurs
-    val nom = film.nomLisible()
-    val affiche = rememberAffiche(film, affiches)
-    val teinte = couleurs.teinte(film.nom)
+    val haut = couleurs.teinte(teinte)
     Box(
         Modifier.fillMaxSize().drawWithCache {
             // Comme une affiche au crépuscule : la teinte en haut, le fond en bas.
-            val fond = Brush.verticalGradient(listOf(teinte, couleurs.carte(film.nom)))
+            val fond = Brush.verticalGradient(listOf(haut, couleurs.carte(teinte)))
             onDrawBehind { drawRect(fond) }
         },
     ) {
@@ -491,7 +508,11 @@ private fun UnFilm(
         if (affiche == null) {
             Column(marges.padding(top = 9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Texte(nom, taille = 15, lignes = 3, gras = true, interligne = 1.12f)
-                if (film.verrouille) Dessin(Icone.CADENAS, couleurs.texteDoux, cote = 18.dp)
+                if (verrouille) Dessin(Icone.CADENAS, couleurs.texteDoux, cote = 18.dp)
+            }
+            if (favori && !verrouille) {
+                val place = marges.align(Alignment.BottomStart).padding(bottom = 10.dp)
+                Dessin(Icone.FAVORI, couleurs.accent, place, cote = 14.dp, plein = true)
             }
         } else {
             Image(
@@ -509,11 +530,13 @@ private fun UnFilm(
             )
             val place = marges.align(Alignment.BottomStart).padding(bottom = 16.dp)
             Texte(nom, place, taille = 13, lignes = 1, gras = true)
+            if (favori) {
+                val coin = Modifier.align(Alignment.TopEnd).padding(7.dp)
+                val rond = coin.clip(FormeRonde).background(couleurs.pastille).padding(5.dp)
+                Dessin(Icone.FAVORI, couleurs.accent, rond, cote = 12.dp, plein = true)
+            }
         }
-        if (!film.verrouille && film.duree > 0) {
-            val place = marges.align(Alignment.BottomCenter).padding(bottom = 9.dp)
-            Barre(film.position.toFloat() / film.duree, place)
-        }
+        if (part != null && !verrouille) Barre(part, marges.align(Alignment.BottomCenter).padding(bottom = 9.dp))
     }
 }
 

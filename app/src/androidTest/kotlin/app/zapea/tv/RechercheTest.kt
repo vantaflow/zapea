@@ -117,8 +117,32 @@ class RechercheTest : EssaiBase() {
             assertTrue(titres("titre").isEmpty())
         }
 
+    /** Pour les chaînes, chaque mot comptait déjà. Un programme verrouillé répond comme s'il n'existait pas. */
     @Test
-    fun masqueeRienVerrouilleeAucunDetail() =
+    fun unChiffreSeulCompteAussi() =
+        runBlocking {
+            val liste = liste("TF 1/Jour/a", "TF 2/Jour/b", "Nuit/Nuit/c")
+            assertEquals(listOf("TF 1"), chaines("tf 1"))
+            val guide = guide("Top 5" to 1, "Top 7" to 2, "Top des tops" to 3)
+            assertEquals(listOf("Top 7"), titres("top 7"))
+            assertEquals(listOf("Top 5", "Top 7", "Top des tops"), titres("top 1"))
+            donnees.marquerGroupe(liste, "Jour", Genre.VERROU, true)
+            assertTrue(titres("top 7").isEmpty() && chaines("tf 1").isEmpty())
+
+            // Le 7 ne passe plus que sur une chaîne verrouillée : même réponse que pour un chiffre inventé.
+            val debut = maintenant + HEURE
+            val lus =
+                sequenceOf("i:a" to "Top 7", "i:c" to "Top 5").map { (cle, titre) ->
+                    ProgrammeLu(Canal(setOf(cle), Periode(0, Long.MAX_VALUE)), debut, debut + HEURE, titre, null)
+                }
+            donnees.guides.importer(guide, 10_000_000, lus, { BilanGuide(2, 0, true) })
+            assertEquals(listOf("Top 5"), titres("top 7"))
+            assertEquals(titres("top 9"), titres("top 7"))
+        }
+
+    /** Une ligne « Chaîne verrouillée » qui vient et part au fil des lettres livrerait le nom (DC-28). */
+    @Test
+    fun masqueeOuVerrouilleeElleNExistePasPourLaRecherche() =
         runBlocking {
             val liste = liste("Alpha/G/a", "Alpha deux/H/a")
             guide("Secret" to 1)
@@ -130,12 +154,22 @@ class RechercheTest : EssaiBase() {
             assertEquals("Alpha deux", visible.chaine.nom)
 
             donnees.marquerGroupe(liste, "H", Genre.VERROU, true)
-            val trouvee = donnees.chercher(recherche("alpha")!!).single()
-            assertEquals(listOf("", "", null), listOf(trouvee.nom, trouvee.groupe, trouvee.numero))
-            val cachee = trouvailles("secret").lus.single()
-            assertEquals("" to null, cachee.chaine.nom to cachee.programme)
-            donnees.marquerGroupe(liste, "H", Genre.MASQUE, true)
-            assertTrue(trouvailles("secret").lus.isEmpty() && chaines("alpha").isEmpty())
+            listOf("al", "alpha", "alpha deux", "introuvable").forEach { assertTrue(it, chaines(it).isEmpty()) }
+            listOf("se", "secret", "introuvable").forEach {
+                val lues = trouvailles(it)
+                assertTrue(it, lues.lus.isEmpty() && !lues.partiel)
+            }
+        }
+
+    /** La limite s'applique aux chaînes libres : les verrouillées, plus nombreuses, prendraient toute la place. */
+    @Test
+    fun desCentainesDeVerrouilleesNeCachentPasUneChaineLibre() =
+        runBlocking {
+            val liste = liste(*Array(200) { "Sport $it/Nuit/a" }, "Sport libre/Jour/b")
+            guide("Match" to 1)
+            donnees.marquerGroupe(liste, "Nuit", Genre.VERROU, true)
+            assertEquals(listOf("Sport libre"), chaines("sport"))
+            assertTrue(titres("match").isEmpty())
         }
 
     @Test

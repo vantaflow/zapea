@@ -397,11 +397,10 @@ class Donnees(
         return trouvees
     }
 
-    /** Une chaîne verrouillée est trouvée, mais sans son nom ni son numéro : elle passe en dernier. */
+    /** Une chaîne verrouillée n'est pas trouvée, et rien ne le dit (DC-28). */
     suspend fun chercher(recherche: Recherche): List<Chaine> {
         val mots = List(MOTS_CHAINE) { recherche.mots.getOrNull(it).orEmpty() }
-        val trouvees = requetes.chercher(mots[0], mots[1], mots[2], mots[3], RESULTATS_MAX)
-        return trouvees.map { if (it.verrouillee) it.copy(numero = null, groupe = "") else it }
+        return requetes.chercher(mots[0], mots[1], mots[2], mots[3], RESULTATS_MAX)
     }
 
     suspend fun parNumero(numero: Int): List<Chaine> = requetes.parNumero(numero)

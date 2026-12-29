@@ -659,14 +659,18 @@ interface Requetes {
         empreintes: List<String>,
     ): List<Chaine>
 
-    /** Chaînes dont le nom contient chaque mot ; un mot vide ne compte pas. La sous-requête ne lit que l'index. */
+    /**
+     * Chaînes libres dont le nom contient chaque mot ; un mot vide ne compte pas. Verrouillée, elle n'y est pas même
+     * sans son nom : au fil des lettres, sa ligne le livrerait. Son verrou se lit en dernier, hors de l'index, pour les
+     * seules chaînes qui répondent.
+     */
     @Query(
         "$COLONNES $MONTREES AND l.active = 1 AND c.id IN (SELECT x.id FROM liste m CROSS JOIN chaine x " +
             "WHERE m.active = 1 AND x.liste = m.id AND x.generation = m.generation AND x.masquee = 0 " +
             "AND instr(x.nom_simple, :un) > 0 AND instr(x.nom_simple, :deux) > 0 " +
-            "AND instr(x.nom_simple, :trois) > 0 AND instr(x.nom_simple, :quatre) > 0 " +
+            "AND instr(x.nom_simple, :trois) > 0 AND instr(x.nom_simple, :quatre) > 0 AND x.verrouillee = 0 " +
             "ORDER BY instr(' ' || x.nom_simple, ' ' || :un) = 0, x.liste, x.ordre LIMIT :nombre) " +
-            "ORDER BY c.verrouillee, instr(' ' || c.nom_simple, ' ' || :un) = 0, c.liste, c.ordre",
+            "ORDER BY instr(' ' || c.nom_simple, ' ' || :un) = 0, c.liste, c.ordre",
     )
     suspend fun chercher(
         un: String,

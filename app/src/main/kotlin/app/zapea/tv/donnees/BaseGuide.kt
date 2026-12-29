@@ -75,7 +75,7 @@ class IndexProgramme(
     val titre: String,
 )
 
-/** Chaîne et programme trouvés ; [titre] vide si la chaîne est verrouillée. */
+/** Programme trouvé, et la chaîne libre qui le passe. */
 class LigneTrouvee(
     @Embedded val chaine: Chaine,
     val programme: Long,
@@ -105,14 +105,13 @@ class LigneFiche(
     val resume: String?,
 )
 
-/** Chaîne à montrer pour chaque programme trouvé ; `MIN` fait garder à SQLite l'identifiant de la même ligne. */
+/** Chaîne libre à montrer pour chaque programme trouvé ; `MIN` fait garder à SQLite l'identifiant de la même ligne. */
 private const val PREMIERES =
-    "SELECT k.numero AS numero, c.id AS chaine, " +
-        "MIN(c.verrouillee * 1000000000000 + c.liste * 1000000 + c.ordre) AS rang " +
+    "SELECT k.numero AS numero, c.id AS chaine, MIN(c.liste * 1000000 + c.ordre) AS rang " +
         "FROM canal k CROSS JOIN guide g CROSS JOIN chaine c CROSS JOIN liste l " +
         "WHERE k.numero IN (SELECT numero FROM programme WHERE id IN (:ids)) " +
         "AND g.id = k.guide AND g.generation = k.generation " +
-        "AND c.canal = k.cle AND c.masquee = 0 AND (g.liste IS NULL OR g.liste = c.liste) " +
+        "AND c.canal = k.cle AND c.masquee = 0 AND c.verrouillee = 0 AND (g.liste IS NULL OR g.liste = c.liste) " +
         "AND l.id = c.liste AND l.generation = c.generation AND l.active = 1 GROUP BY k.numero"
 
 /** Seul chemin d'une chaîne vers ses programmes. L'ordre des tables est imposé : SQLite se tromperait d'index. */
@@ -246,13 +245,14 @@ interface RequetesGuide {
     ): List<Place>
 
     /**
-     * Une ligne par programme, même si des milliers de chaînes partagent le même identifiant de guide :
-     * la première chaîne libre, sinon la première verrouillée.
+     * Une ligne par programme, même si des milliers de chaînes partagent le même identifiant de guide : la première
+     * chaîne libre. Aucune ligne s'il n'y en a pas : un programme qui ne passe que sur une chaîne verrouillée n'existe
+     * pas pour la recherche.
      */
     @Query(
-        "$COLONNES, p.id AS programme, p.debut, p.fin, CASE WHEN c.verrouillee THEN '' ELSE p.titre END AS titre " +
-            "FROM ($PREMIERES) v CROSS JOIN programme p CROSS JOIN chaine c " +
-            "WHERE p.id IN (:ids) AND p.numero = v.numero AND c.id = v.chaine AND c.masquee = 0",
+        "$COLONNES, p.id AS programme, p.debut, p.fin, p.titre " +
+            "FROM ($PREMIERES) v CROSS JOIN programme p CROSS JOIN chaine c WHERE p.id IN (:ids) " +
+            "AND p.numero = v.numero AND c.id = v.chaine AND c.masquee = 0 AND c.verrouillee = 0",
     )
     suspend fun trouvees(ids: List<Long>): List<LigneTrouvee>
 

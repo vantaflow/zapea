@@ -52,6 +52,27 @@ class Manifeste(unittest.TestCase):
         self.assertEqual(v.controler_manifeste(manifeste(enfants=service.format('false'))), [])
         self.assertIn('ouvert', ' '.join(v.controler_manifeste(manifeste(enfants=service.format('true')))))
 
+    def test_les_quatre_autorisations_d_un_enregistrement_et_pas_les_voisines(self):
+        permission = '<uses-permission android:name="android.permission.{}"/>'
+        permises = ('FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_DATA_SYNC', 'POST_NOTIFICATIONS', 'WAKE_LOCK')
+        self.assertEqual(v.controler_manifeste(manifeste(racine=''.join(map(permission.format, permises)))), [])
+        for autre in ('FOREGROUND_SERVICE_SPECIAL_USE', 'FOREGROUND_SERVICE_MICROPHONE', 'WRITE_EXTERNAL_STORAGE',
+                      'MANAGE_EXTERNAL_STORAGE', 'RECEIVE_BOOT_COMPLETED', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'):
+            with self.subTest(autre):
+                self.assertIn(autre, ' '.join(v.controler_manifeste(manifeste(racine=permission.format(autre)))))
+
+    def test_un_seul_service_reste_devant_et_pour_un_transfert_seulement(self):
+        service = ('<service android:name="app.zapea.tv.{}" android:exported="{}" '
+                   'android:foregroundServiceType="{}"/>')
+        enregistrer = 'enregistrement.ServiceEnregistrement'
+        for genre in ('dataSync', '0x1'):
+            with self.subTest(genre):
+                self.assertEqual(v.controler_manifeste(manifeste(enfants=service.format(enregistrer, 'false', genre))), [])
+        for refuse in ((enregistrer, 'true', 'dataSync'), (enregistrer, 'false', 'dataSync|microphone'),
+                       (enregistrer, 'false', '0x81'), ('listes.ServiceMiseAJour', 'false', 'dataSync')):
+            with self.subTest(refuse):
+                self.assertEqual(len(v.controler_manifeste(manifeste(enfants=service.format(*refuse)))), 1)
+
     def test_sauvegarde_automatique_refusee(self):
         self.assertTrue(v.controler_manifeste(manifeste(sauvegarde='true')))
 

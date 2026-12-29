@@ -270,12 +270,12 @@ class SauvegardeBaseTest : EssaiBase() {
             assertEquals("Film 1" to "Film 1", garde.nom to commence.nom)
             // Ni adresse, ni catégorie où la chercher ; mais on sait déjà que le code n'est pas demandé.
             assertEquals(Passage.Illisible, donnees.films.passage(garde.video()))
-            assertTrue(donnees.favoris.categories(garde).isEmpty())
+            assertTrue(donnees.favoris.categories(garde.liste, garde.trace).isEmpty())
             assertFalse(donnees.films.ferme(liste, garde.trace))
 
             donnees.films.ranger(liste, Sorte.FILM, mapOf("5" to "Drames", "6" to "Nuit"))
             val drames = donnees.films.categories(liste, Sorte.FILM).first()
-            assertEquals(listOf(drames.id), donnees.favoris.categories(garde))
+            assertEquals(listOf(drames.id), donnees.favoris.categories(garde.liste, garde.trace))
             assertEquals(listOf(drames.id), donnees.positions.categories(commence))
             donnees.films.remplir(drames.id, sequenceOf(film(1), film(2, adulte = true)))
             val retrouve = donnees.films.titre(liste, garde.trace)!!

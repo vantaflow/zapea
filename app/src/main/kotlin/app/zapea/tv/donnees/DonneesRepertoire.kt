@@ -12,8 +12,8 @@ import kotlinx.coroutines.withContext
 /** Lignes du répertoire, toutes listes comprises. Au-delà, la place prise n'a plus de borne. */
 private const val LIGNES_MAX = 400_000
 
-/** Réponses lues par demande, puis montrées, films et séries à part. */
-private const val CANDIDATS = 400
+/** Réponses lues par demande, puis montrées, films et séries à part. Le verrou de chacune se calcule. */
+private const val CANDIDATS = 200
 private const val MONTRES = 30
 
 /** Moins que les 999 valeurs permises par requête sur les anciens Android. */
@@ -37,7 +37,10 @@ class DonneesRepertoire internal constructor(
      */
     suspend fun chercher(recherche: Recherche): TitresTrouves =
         withContext(Dispatchers.Default) {
-            val lues = recherche.demandes.map { requetes.chercher(it, CANDIDATS) }
+            val precises = recherche.demandes.map { requetes.chercher(it, CANDIDATS) }
+            // Un titre verrouillé n'y est déjà plus : il ne décide pas de la suite.
+            val rien = precises.all { it.isEmpty() }
+            val lues = if (rien) recherche.repli.map { requetes.chercher(it, CANDIDATS) } else precises
             val texte = recherche.mots.joinToString(" ")
             val rangs = lues.flatten().distinctBy { it.liste to it.cle }.map { simplifier(it.nom) to it }
             val ordre = compareBy<Pair<String, TitreTrouve>> { !it.first.startsWith(texte) }.thenBy { it.first }

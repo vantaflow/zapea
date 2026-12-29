@@ -393,12 +393,15 @@ class ProjecteurTest : EssaiBase() {
             delay(500)
             assertEquals(0, lecteur.ouvertes.size)
             regarder(accord = accord)
+            // Toujours en panne : il retente de lui-même avant de s'arrêter.
+            lecteur.panne = { Panne.FORMAT }
             lecteur.emettre(Constat(panne = Panne.FORMAT))
             attendreArret(CauseArret.FORMAT)
+            val ouvertes = lecteur.ouvertes.size
             devant = false
             projecteur.reessayer()
             delay(500)
-            assertEquals(null to 1, projecteur.etat.value to lecteur.ouvertes.size)
+            assertEquals(null to ouvertes, projecteur.etat.value to lecteur.ouvertes.size)
             assertFalse(lecteur.ouvert)
         }
 
@@ -428,7 +431,8 @@ class ProjecteurTest : EssaiBase() {
     fun leFilmFermeLaChaineAvantDeSOuvrir() =
         essai {
             val tele = FauxLecteur()
-            val zappeur = Zappeur(donnees, tele, SurfaceView(contexte), portee, reseau, gardien)
+            val surface = SurfaceView(contexte)
+            val zappeur = Zappeur(donnees, tele, surface, portee, reseau, gardien, MutableStateFlow(null))
             zappeur.regarder(donnees.chaines(liste, 0, 1).single(), null)
             attendre { zappeur.etat.value?.etat is EtatLecture.Image }
             val coupure = Job()

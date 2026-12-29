@@ -305,7 +305,7 @@
     <string name="sauvegarde_faite_telephone">Sauvegarde envoyée. Vérifiez que le fichier est bien sur le téléphone.</string>
     <string name="sauvegarde_du">Sauvegarde du %1$s : %2$s</string>
     <string name="sauvegarde_remplace">Seront remplacés, avec vos réglages : %1$s</string>
-    <string name="sauvegarde_contenu">listes %1$d, favoris %2$d, masqués %3$d, verrous %4$d, guides ajoutés %5$d</string>
+    <string name="sauvegarde_contenu">listes %1$d, favoris %2$d, masqués %3$d, verrous %4$d, guides ajoutés %5$d, films et séries favoris %6$d, commencés %7$d</string>
     <string name="sauvegarde_remplacer">Tout remplacer</string>
     <string name="sauvegarde_avec_code">Cette sauvegarde contient un code parental.</string>
     <string name="sauvegarde_garder_code">Garder le code de la sauvegarde</string>
@@ -367,6 +367,32 @@
     <string name="ensuite">Ensuite : %1$s</string>
     <string name="plus">Plus</string>
     <string name="et_plus">%1$s · OK long : plus</string>
+
+    <!-- S-35 -->
+    <string name="enregistrement_canal">Enregistrement en cours</string>
+    <string name="enregistrement_canal_fin">Fin d’un enregistrement</string>
+    <string name="enregistrement_en_cours">Enregistrement en cours</string>
+    <string name="enregistrement_de">Enregistrement : %1$s</string>
+    <string name="enregistrement_arreter">Arrêter</string>
+    <string name="enregistrement_fini">Enregistrement arrêté</string>
+    <string name="enregistrement_garde">Ce qui était déjà enregistré est gardé.</string>
+    <string name="fin_arrete">Vous l’avez arrêté.</string>
+    <string name="fin_terminee">La chaîne a cessé d’émettre.</string>
+    <string name="fin_duree">La durée la plus longue est atteinte.</string>
+    <string name="fin_place">Il n’y a plus assez de place.</string>
+    <string name="fin_support">La clé ou le disque a été retiré.</string>
+    <string name="fin_ecriture">L’enregistrement n’a pas pu s’écrire. La clé ou le disque est peut-être abîmé.</string>
+    <string name="fin_connexion">La connexion avec la chaîne a été perdue.</string>
+    <string name="fin_refus">Votre fournisseur a refusé l’accès, ou trop d’appareils sont connectés.</string>
+    <string name="fin_protege">Cette chaîne est protégée contre la copie.</string>
+    <string name="fin_fmp4">Cette chaîne utilise un format qui ne s’enregistre pas (fMP4).</string>
+    <string name="fin_son_separe">Le son de cette chaîne arrive à part : elle ne s’enregistre pas.</string>
+    <string name="fin_format">Le format de cette chaîne ne s’enregistre pas.</string>
+    <string name="fin_verrouillee">La chaîne a été verrouillée. Il faut le code pour l’enregistrer.</string>
+    <string name="fin_absente">La chaîne n’est plus dans votre liste, ou ses identifiants sont à saisir de nouveau.</string>
+    <string name="fin_deja_en_cours">Un autre enregistrement est déjà en cours.</string>
+    <string name="fin_android">Android n’a pas permis d’enregistrer maintenant.</string>
+    <string name="fin_interrompu">L’application s’est fermée pendant l’enregistrement.</string>
     <!-- S-49 -->
     <string name="avec_point">%1$s · %2$s</string>
     <string name="un_film">Film</string>
@@ -392,4 +418,22 @@
     <string name="film_recharge">Recherche de ce titre chez votre fournisseur…</string>
     <string name="toujours_la">Toujours là ?</string>
     <string name="suite_arreter">Arrêter</string>
+    <!-- S-29 -->
+    <string name="recherche_verrous">Ce qui est verrouillé n’apparaît pas ici.</string>
+    <string name="vos_films">Vos films</string>
+    <string name="voir_la_fiche">Voir la fiche</string>
+    <string name="films_et_series">Films et séries</string>
+    <string name="titres_partiels">Beaucoup de titres : précisez</string>
+    <string name="index_limite">Films et séries : recherche limitée aux catégories déjà ouvertes (%1$d sur %2$d)</string>
+    <string name="index_limite_vide">Films et séries : recherche limitée aux catégories déjà ouvertes</string>
+    <string name="index_preparer">Préparer la recherche complète</string>
+    <string name="index_avant">Zapéa lit la liste des films et des séries, une catégorie à la fois. Comptez un quart d’heure, et jusqu’à 100 Mo sur cet appareil. La préparation s’arrête pendant une vidéo, puis reprend.</string>
+    <string name="index_commencer">Commencer</string>
+    <string name="index_avance">%1$d catégories lues sur %2$d</string>
+    <string name="index_pause">En pause tant qu’une vidéo est ouverte, %1$d sur %2$d</string>
+    <string name="index_attente">En attente du réseau, %1$d sur %2$d</string>
+    <string name="index_reprendre">Reprendre</string>
+    <string name="index_place">Place insuffisante : il faut 300 Mo libres</string>
+    <string name="index_complete">Recherche complète du %1$s, %2$s titres</string>
+    <string name="index_sauf">Recherche complète. Catégories illisibles : %1$d</string>
 </resources>
