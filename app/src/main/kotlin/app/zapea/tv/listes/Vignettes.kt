@@ -43,9 +43,6 @@ internal class Vignettes(
     private val echecs = LruCache<String, Long>(ECHECS_MAX)
     private val file = Semaphore(EN_MEME_TEMPS)
 
-    /** Sans rien demander. */
-    fun gardee(adresse: String): Bitmap? = images.get(adresse)
-
     /** Nul si l'image ne peut pas être lue. */
     suspend fun charger(
         liste: Long,

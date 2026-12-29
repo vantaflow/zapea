@@ -36,12 +36,10 @@ fun EcranMasquees(
     }
     Page(stringResource(R.string.chaines_masquees), selection, retour) {
         val masquees = lues.orEmpty()
-        if (lues?.isEmpty() == true) {
-            TexteDePage(stringResource(R.string.rien_de_masque), Modifier.testTag("rien-de-masque"), taille = 18)
-        }
+        if (lues?.isEmpty() == true) Texte(stringResource(R.string.rien_de_masque), Modifier.testTag("rien-de-masque"))
         masquees.take(PAR_PAGE).forEachIndexed { i, masquee ->
             val texte = stringResource(R.string.retablir, masquee.titre(), masquee.nomListe)
-            Ligne(texte, selection.de("retablir-$i")) { portee.launch { donnees.retablir(masquee) } }
+            Bouton(texte, selection.de("retablir-$i")) { portee.launch { donnees.retablir(masquee) } }
         }
         if (page > 0) Bouton(stringResource(R.string.page_avant), selection.de("page-avant")) { page-- }
         if (masquees.size > PAR_PAGE) Bouton(stringResource(R.string.page_apres), selection.de("page-apres")) { page++ }

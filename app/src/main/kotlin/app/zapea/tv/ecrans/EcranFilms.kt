@@ -4,16 +4,13 @@ import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -30,7 +27,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -49,14 +45,6 @@ import kotlinx.coroutines.launch
 
 /** Une catégorie seulement traversée n'est pas demandée au fournisseur. */
 private const val REPOS_CATEGORIE_MS = 400L
-private const val SANS_LISTE = "aucune-liste"
-
-/** Rang de la teinte du halo : films et séries se distinguent d'un coup d'œil. */
-private const val HALO_DES_FILMS = 5
-private const val HALO_DES_SERIES = 6
-
-/** À côté des onglets, avec « Réessayer » : au-delà, il passerait à la ligne. */
-private val LARGEUR_DU_MESSAGE = 260.dp
 private val VALIDER = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
 private val GardeFilms =
@@ -178,10 +166,8 @@ internal fun EcranFilms(
                 // Une fiche par titre : ce qui a été lu pour l'un ne paraît jamais sous le nom d'un autre.
                 key(titre.liste, titre.trace) { FicheTitre(titre, porte.accord, presence.retours, services, revenir) }
             porte.mode == ModeFilms.CODE && titre != null ->
-                Panneau {
-                    DemanderCode(services.parental, revenir) { donne ->
-                        portee.launch { porte.autoriser(titre, donne) }
-                    }
+                DemanderCode(services.parental, revenir) { donne ->
+                    portee.launch { porte.autoriser(titre, donne) }
                 }
             porte.mode == ModeFilms.ACTIONS ->
                 visee?.let { PanneauCategorie(it, protection, services, porte::revenir) }
@@ -280,7 +266,7 @@ private fun messageDe(
     val categorie = etat.categorie
     val echec = categorie?.echec
     return when {
-        sansListe -> MessageFilms(SANS_LISTE, R.string.aucune_liste)
+        sansListe -> MessageFilms("aucune-liste", R.string.aucune_liste)
         categories == null -> null
         categorie == null ->
             when {
@@ -331,7 +317,7 @@ private fun Accueil(
     val focus = remember { FocusRequester() }
     val selection = rememberSelection("fermer")
     val avecGrille = etat.categorie != null
-    val sansListe = message?.nom == SANS_LISTE
+    val sansListe = message?.nom == "aucune-liste"
     var demandes by remember { mutableIntStateOf(0) }
     Effet(avecGrille, sansListe, demandes) {
         withFrameNanos { }
@@ -352,95 +338,59 @@ private fun Accueil(
         menu = menu,
         aller = { if (it in FILMS_ET_SERIES) montrer(it) else aller(it) },
         versContenu = { if (avecGrille) focus.demander() else selection.demander() },
+        fond = Modifier.background(Fond),
     ) {
-        val enFilms = etat.sorte == Sorte.FILM
-        Halo(LesCouleurs.teintes[if (enFilms) HALO_DES_FILMS else HALO_DES_SERIES])
         Column(
-            modifier = Modifier.fillMaxSize().padding(LesMesures.bordsDePage),
+            modifier = Modifier.fillMaxSize().padding(LesMesures.bords),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val nomDeFermer = stringResource(R.string.fermer)
-            LigneDuHaut(services.horloge, enLigne, selection.de("fermer"), nomDeFermer, fermer) {
-                Onglet(stringResource(R.string.films), enFilms, selection.de("sorte-films")) {
+            Boutons {
+                Onglet(R.string.films, etat.sorte == Sorte.FILM, selection.de("sorte-films")) {
                     montrer(Principal.FILMS)
                 }
-                Onglet(stringResource(R.string.series), !enFilms, selection.de("sorte-series")) {
+                Onglet(R.string.series, etat.sorte == Sorte.SERIE, selection.de("sorte-series")) {
                     montrer(Principal.SERIES)
                 }
-                if (avecGrille && message != null) {
-                    // Ici et non au-dessus des affiches : elles descendraient, puis remonteraient à chaque chargement.
-                    val place = Modifier.widthIn(max = LARGEUR_DU_MESSAGE).testTag(message.nom)
-                    Texte(message.enClair(), place, taille = 15, lignes = 2, gras = true)
-                    if (message.reessayer != null) {
-                        Reessayer(selection, 16) {
-                            demandes++
-                            reessayer(message.reessayer)
-                        }
+                Bouton(stringResource(R.string.fermer), selection.de("fermer"), action = fermer)
+                if (message?.reessayer != null) {
+                    Bouton(stringResource(R.string.reessayer), selection.de("films-reessayer")) {
+                        // Le bouton va disparaître : la sélection part avant lui.
+                        demandes++
+                        reessayer(message.reessayer)
                     }
                 }
+                if (sansListe) Bouton(stringResource(R.string.ajouter_liste), selection.de("ajouter"), action = ajouter)
+                if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
             }
-            avis.forEach { Avis(it) }
+            if (message != null) Texte(message.enClair(), Modifier.testTag(message.nom))
+            avis.forEach { texte ->
+                val nom =
+                    when (texte) {
+                        R.string.film_absent -> "film-absent"
+                        R.string.verrous_a_revoir -> "verrous-a-revoir"
+                        else -> "protection"
+                    }
+                Texte(stringResource(texte), Modifier.testTag(nom), taille = 16, lignes = 2)
+            }
             if (avecGrille) {
-                // Les fonds des catégories s'alignent sur celui de l'onglet ouvert.
-                val onglet = selection.demandeur(if (enFilms) "sorte-films" else "sorte-series")
-                val reste =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(start = LesMesures.contour)
-                        .focusProperties { up = onglet }
+                val reste = Modifier.weight(1f).fillMaxWidth()
                 GrilleFilms(etat, plusieursListes, services.affiches, focus, actions, reste)
-            } else if (message != null) {
-                SansGrille(message, selection, ajouter) {
-                    demandes++
-                    reessayer(message.reessayer == true)
-                }
             }
         }
     }
 }
 
-/** Rien à parcourir : ce que l'écran a à dire se lit en grand, comme sur l'accueil, avec quoi faire. */
+/** L'onglet ouvert se reconnaît aussi sans la couleur. */
 @Composable
-private fun ColumnScope.SansGrille(
-    message: MessageFilms,
-    selection: Selection,
-    ajouter: () -> Unit,
-    reessayer: () -> Unit,
-) {
-    Spacer(Modifier.weight(1f))
-    val place = Modifier.widthIn(max = LesMesures.texte).padding(start = LesMesures.contour).testTag(message.nom)
-    Texte(message.enClair(), place, taille = 28, lignes = 4, gras = true, interligne = 1.2f)
-    Spacer(Modifier.height(6.dp))
-    when {
-        message.nom == SANS_LISTE ->
-            Bouton(stringResource(R.string.ajouter_liste), selection.de("ajouter"), principal = true, action = ajouter)
-        message.reessayer != null -> Reessayer(selection, 18, reessayer)
-    }
-    Spacer(Modifier.weight(1.4f))
-}
-
-/** Le bouton va disparaître : la sélection doit partir avant lui. */
-@Composable
-private fun Reessayer(
-    selection: Selection,
-    taille: Int,
-    action: () -> Unit,
-) = Bouton(stringResource(R.string.reessayer), selection.de("films-reessayer"), taille, action = action)
-
-/** Ce que le code ne protège pas, un verrou à revoir, un titre parti : à savoir, sans prendre la place des affiches. */
-@Composable
-private fun Avis(
+private fun Onglet(
     @StringRes texte: Int,
+    ouvert: Boolean,
+    modifier: Modifier,
+    action: () -> Unit,
 ) {
-    val nom =
-        when (texte) {
-            R.string.film_absent -> "film-absent"
-            R.string.verrous_a_revoir -> "verrous-a-revoir"
-            else -> "protection"
-        }
-    val place = Modifier.padding(start = LesMesures.contour).testTag(nom)
-    Texte(stringResource(texte), place, taille = 14, lignes = 2, couleur = LesCouleurs.texteDoux)
+    val nom = stringResource(texte)
+    // « • » et non « ● » : celui-ci vient d'une autre police et rendait le bouton plus haut que ses voisins.
+    Bouton(if (ouvert) "• $nom" else nom, modifier, action = action)
 }
 
 @Composable

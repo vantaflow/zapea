@@ -41,19 +41,15 @@ fun EcranAjouter(
 ) {
     val selection = rememberSelection("telephone")
     Page(stringResource(R.string.ajouter_liste), selection, retour) {
-        LigneDeReglage(Icone.TELEPHONE, stringResource(R.string.avec_telephone), selection.de("telephone")) {
-            ouvrir(Route(Ecran.TELEPHONE))
-        }
+        Bouton(stringResource(R.string.avec_telephone), selection.de("telephone")) { ouvrir(Route(Ecran.TELEPHONE)) }
         val types =
             listOf(
-                Triple(TypeListe.M3U, R.string.type_m3u, Icone.LISTE),
-                Triple(TypeListe.FICHIER, R.string.type_fichier, Icone.FICHIER),
-                Triple(TypeListe.XTREAM, R.string.type_xtream, Icone.COMPTE),
+                TypeListe.M3U to R.string.type_m3u,
+                TypeListe.FICHIER to R.string.type_fichier,
+                TypeListe.XTREAM to R.string.type_xtream,
             )
-        types.forEach { (type, texte, icone) ->
-            LigneDeReglage(icone, stringResource(texte), selection.de("type-$type")) {
-                ouvrir(Route(Ecran.SAISIE, type = type))
-            }
+        types.forEach { (type, texte) ->
+            Bouton(stringResource(texte), selection.de("type-$type")) { ouvrir(Route(Ecran.SAISIE, type = type)) }
         }
     }
 }

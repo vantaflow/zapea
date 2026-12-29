@@ -73,6 +73,7 @@
     <string name="champ_utilisateur">Identifiant</string>
     <string name="champ_code">Mot de passe</string>
     <string name="champ_nom">Nom de la liste</string>
+    <string name="champ">%1$s : %2$s</string>
     <string name="exemple_adresse">http://exemple.invalid/liste.m3u</string>
     <string name="exemple_serveur">http://exemple.invalid:8080</string>
     <string name="nom_propose">Liste %1$d</string>
@@ -264,6 +265,7 @@
     <string name="recherche_vide">Rien trouvé pour « %1$s »</string>
     <string name="recherche_erreur">Recherche impossible, réessayez</string>
     <string name="recherche_partielle">Beaucoup de programmes : précisez</string>
+    <string name="recherche_programme">%1$s — %2$s — %3$s</string>
     <string name="guide_a_revoir">‹ %1$s</string>
     <string name="reglages">Réglages</string>
     <string name="lecture">Lecture</string>
@@ -367,8 +369,30 @@
     <string name="ensuite">Ensuite : %1$s</string>
     <string name="plus">Plus</string>
     <string name="et_plus">%1$s · OK long : plus</string>
-    <!-- S-49 -->
-    <string name="avec_point">%1$s · %2$s</string>
-    <string name="un_film">Film</string>
-    <string name="une_serie">Série</string>
+
+    <!-- S-35 -->
+    <string name="enregistrement_canal">Enregistrement en cours</string>
+    <string name="enregistrement_canal_fin">Fin d’un enregistrement</string>
+    <string name="enregistrement_en_cours">Enregistrement en cours</string>
+    <string name="enregistrement_de">Enregistrement : %1$s</string>
+    <string name="enregistrement_arreter">Arrêter</string>
+    <string name="enregistrement_fini">Enregistrement arrêté</string>
+    <string name="enregistrement_garde">Ce qui était déjà enregistré est gardé.</string>
+    <string name="fin_arrete">Vous l’avez arrêté.</string>
+    <string name="fin_terminee">La chaîne a cessé d’émettre.</string>
+    <string name="fin_duree">La durée la plus longue est atteinte.</string>
+    <string name="fin_place">Il n’y a plus assez de place.</string>
+    <string name="fin_support">La clé ou le disque a été retiré.</string>
+    <string name="fin_ecriture">L’enregistrement n’a pas pu s’écrire. La clé ou le disque est peut-être abîmé.</string>
+    <string name="fin_connexion">La connexion avec la chaîne a été perdue.</string>
+    <string name="fin_refus">Votre fournisseur a refusé l’accès, ou trop d’appareils sont connectés.</string>
+    <string name="fin_protege">Cette chaîne est protégée contre la copie.</string>
+    <string name="fin_fmp4">Cette chaîne utilise un format qui ne s’enregistre pas (fMP4).</string>
+    <string name="fin_son_separe">Le son de cette chaîne arrive à part : elle ne s’enregistre pas.</string>
+    <string name="fin_format">Le format de cette chaîne ne s’enregistre pas.</string>
+    <string name="fin_verrouillee">La chaîne a été verrouillée. Il faut le code pour l’enregistrer.</string>
+    <string name="fin_absente">La chaîne n’est plus dans votre liste, ou ses identifiants sont à saisir de nouveau.</string>
+    <string name="fin_deja_en_cours">Un autre enregistrement est déjà en cours.</string>
+    <string name="fin_android">Android n’a pas permis d’enregistrer maintenant.</string>
+    <string name="fin_interrompu">L’application s’est fermée pendant l’enregistrement.</string>
 </resources>

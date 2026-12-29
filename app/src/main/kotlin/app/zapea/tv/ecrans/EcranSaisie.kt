@@ -12,12 +12,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.accesM3u
 import app.zapea.coeur.listes.accesXtream
@@ -112,7 +110,7 @@ fun EcranSaisie(
     Page(stringResource(titre(route.type)), selection, retour) {
         val encours = etat as? Etat.EnCours
         if (encours != null) {
-            MessageDePage(stringResource(R.string.lecture_en_cours, encours.chaines))
+            Texte(stringResource(R.string.lecture_en_cours, encours.chaines), taille = 22)
             Bouton(stringResource(R.string.annuler), selection.de("annuler")) {
                 // Réponse immédiate : la connexion se ferme derrière.
                 travail?.cancel()
@@ -138,7 +136,7 @@ fun EcranSaisie(
             Bouton(stringResource(R.string.tester), selection.de(TESTER)) {
                 lancer { acces, contenu -> services.importateur.tester(acces, contenu, avancement).enEtat() }
             }
-            Bouton(stringResource(R.string.enregistrer), selection.de(ENREGISTRER), principal = true) {
+            Bouton(stringResource(R.string.enregistrer), selection.de(ENREGISTRER)) {
                 lancer { acces, contenu ->
                     if (nouvelle) {
                         val nom = valeurs[NOM]?.ifBlank { null } ?: nomPropose
@@ -212,7 +210,7 @@ private fun Message(etat: Etat) {
             is Etat.Teste -> stringResource(R.string.liste_valide, etat.bilan.chaines, etat.bilan.ignorees)
             is Etat.Echec -> stringResource(texteEchec(etat.raison))
         }
-    MessageDePage(texte, Modifier.testTag("message"))
+    Texte(texte, Modifier.testTag("message"), taille = 22)
 }
 
 /** Le sélecteur de fichiers passe devant l'application, mais la même personne est toujours là. */
@@ -236,8 +234,7 @@ internal fun ChoixFichier(
             rendre(it)
         }
     val texte = if (choisi) R.string.fichier_choisi else R.string.choisir_fichier
-    val dossier: @Composable (Color) -> Unit = { Dessin(Icone.FICHIER, it, cote = 20.dp) }
-    Ligne(stringResource(texte), selection.de("fichier"), avant = dossier) {
+    Bouton(stringResource(texte), selection.de("fichier")) {
         selecteur.ouvert = true
         try {
             lanceur.launch(arrayOf("*/*"))

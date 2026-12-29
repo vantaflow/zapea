@@ -121,7 +121,6 @@ data class Titre(
     val note: String?,
 ) {
     val trace: Trace get() = Trace(cle, empreinte)
-    val serie: Boolean get() = cle.startsWith(SERIE_COMPTE) || cle.startsWith(SERIE_M3U)
 
     /** Rien d'autre : la clé d'un film M3U contient son nom, même verrouillé. */
     override fun toString(): String = "Titre($id)"

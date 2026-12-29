@@ -1,20 +1,13 @@
 package app.zapea.tv.ecrans
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.zapea.coeur.guide.Fiche
 import app.zapea.coeur.guide.Programme
@@ -58,47 +51,32 @@ internal fun rememberFiche(
     return fiche
 }
 
-/** Hauteur du programme en grand : la grille dessous ne bouge pas, que son résumé soit lu, long ou absent. */
-private val HAUTEUR_EN_GRAND = 62.dp
-
-/**
- * Programme choisi dans le guide. Son [titre] et ce qui le [situe] sont connus tout de suite ; le [resume] arrive
- * ensuite. [tuile] : la chaîne, à cette taille.
- */
+/** Titre, horaire, résumé et programme suivant. [verrouillee] : rien n'est dit de ce qui passe. */
 @Composable
-internal fun ProgrammeEnGrand(
-    titre: String,
-    situe: String,
-    resume: String?,
-    tuile: @Composable (Dp) -> Unit,
+internal fun FicheProgramme(
+    fiche: Fiche?,
+    verrouillee: Boolean,
+    modifier: Modifier = Modifier,
+    lignes: Int = 6,
 ) {
-    val large = LesMesures.large
-    val textes: @Composable (Modifier) -> Unit = { modifier ->
-        Column(modifier) {
-            val taille = if (large) 26 else 20
-            Texte(titre, Modifier.testTag("fiche-titre"), taille, lignes = 1, gras = true, interligne = 1.15f)
-            Texte(situe, Modifier.testTag("fiche-horaire"), 14, lignes = 1, couleur = LesCouleurs.texteDoux)
-        }
-    }
-    val lu: @Composable (Modifier, Int) -> Unit = { modifier, lignes ->
-        if (resume != null) {
-            val place = modifier.testTag("fiche-resume")
-            Texte(resume, place, 15, lignes = lignes, couleur = LesCouleurs.texteDoux, interligne = 1.35f)
-        }
-    }
-    if (large) {
-        Row(Modifier.fillMaxWidth().height(HAUTEUR_EN_GRAND), Arrangement.spacedBy(14.dp)) {
-            tuile(56.dp)
-            textes(Modifier.weight(1f).align(Alignment.CenterVertically))
-            if (resume != null) lu(Modifier.weight(1f), 3)
-        }
-    } else {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                tuile(40.dp)
-                textes(Modifier.weight(1f))
+    Column(modifier.testTag("fiche"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val actuel = fiche?.actuel
+        val titre =
+            when {
+                actuel != null -> actuel.programme.titre
+                verrouillee -> stringResource(R.string.programme_masque)
+                else -> stringResource(R.string.guide_non_communique)
             }
-            Box(Modifier.heightIn(min = 41.dp)) { lu(Modifier, 2) }
+        Texte(titre, Modifier.testTag("fiche-titre"), taille = 20)
+        if (actuel != null) {
+            Texte(actuel.programme.horaire(), Modifier.testTag("fiche-horaire"), taille = 16)
+            actuel.resume?.let { Texte(it, Modifier.testTag("fiche-resume"), taille = 16, lignes = lignes) }
+        }
+        val suivant = fiche?.suivant
+        if (suivant != null) {
+            val heure = repere(suivant.debut, TimeZone.getDefault())
+            val texte = stringResource(R.string.guide_ensuite, heure, suivant.titre)
+            Texte(texte, Modifier.testTag("fiche-suivant"), taille = 16, lignes = 2)
         }
     }
 }

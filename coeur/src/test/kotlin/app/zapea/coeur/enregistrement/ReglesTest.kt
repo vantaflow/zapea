@@ -21,6 +21,25 @@ class ReglesTest {
     }
 
     @Test
+    fun `un contenu refuse des le debut ne laisse rien, le reste se garde`() {
+        listOf(CauseFin.PROTEGE, CauseFin.FMP4, CauseFin.SON_SEPARE, CauseFin.FORMAT).forEach {
+            assertFalse("$it", seGarde(it, 999_999))
+            assertTrue("$it", seGarde(it, 1_000_000))
+        }
+        listOf(CauseFin.ARRETE, CauseFin.SUPPORT, CauseFin.PLACE, CauseFin.CONNEXION).forEach {
+            assertTrue("$it", seGarde(it, 188))
+        }
+        CauseFin.entries.forEach { assertFalse("$it", seGarde(it, 0)) }
+    }
+
+    @Test
+    fun `des bouts sans image se font attendre de plus en plus`() {
+        assertEquals(listOf(0L, 0L, 0L), (0..2).map(::pauseSansImage))
+        assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L), (3..7).map(::pauseSansImage))
+        assertEquals(listOf(30_000L, 30_000L), listOf(8, 20_000).map(::pauseSansImage))
+    }
+
+    @Test
     fun `les noms ne contiennent qu'une date et des numeros`() {
         val nom = nomEnregistrement(42, Date(0), TimeZone.getTimeZone("UTC"))
         assertEquals("zapea-19700101-000000-42", nom)

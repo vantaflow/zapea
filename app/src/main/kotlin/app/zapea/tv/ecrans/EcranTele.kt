@@ -151,6 +151,7 @@ internal fun EcranTele(
                 portee = portee,
                 enLigne = enLigne,
                 gardien = services.gardien,
+                enCours = services.enregistreur.enCours,
                 compte = services.compte,
                 rythme = services.rythme,
                 horloge = services.horloge,
@@ -554,13 +555,16 @@ internal fun EcranTele(
     }
 }
 
+/** Pas encore d'image, mais elle vient : du fournisseur, ou de l'enregistrement qui commence. */
+private val ARRIVENT = setOf<EtatLecture?>(EtatLecture.Chargement, EtatLecture.VersFichier)
+
 /** Sans image, une vidéo se rouvrirait toute seule derrière l'accueil ; verrouillée, elle y montrerait la sienne. */
 private fun Vision.resteDerriereLAccueil(): Boolean =
-    !regard.chaine.verrouillee && (etat is EtatLecture.Image || etat == EtatLecture.Chargement)
+    !regard.chaine.verrouillee && (etat is EtatLecture.Image || etat in ARRIVENT)
 
 private fun occupation(etat: EtatLecture?): Occupation =
     when (etat) {
-        EtatLecture.Chargement -> Occupation.OUVERTURE
+        in ARRIVENT -> Occupation.OUVERTURE
         is EtatLecture.Image -> Occupation.IMAGE
         // Des coupures répétées viennent peut-être du guide, si le compte n'admet qu'une connexion.
         is EtatLecture.Essai -> if (etat.refus || etat.numero > 1) Occupation.REFUSEE else Occupation.OUVERTURE

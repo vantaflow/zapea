@@ -63,6 +63,9 @@ class FauxLecteur : Lecteur {
         emettre(if (muette) Constat() else Constat(panne = panne(adresse)).takeIf { it.panne != null } ?: image)
     }
 
+    /** Vrai : chaque bout de ce qui s'écrit finit aussitôt, trop court pour donner une image. */
+    var boutsVides = false
+
     override fun suivre(
         video: VideoEcrite,
         depuis: Long,
@@ -73,7 +76,8 @@ class FauxLecteur : Lecteur {
         fermer()
         suivies += video to depuis
         suivi = changement
-        emettre(if (muette) Constat() else Constat(imageAffichee = true, enLecture = true, ratio = ratio))
+        val image = Constat(imageAffichee = true, enLecture = true, ratio = ratio)
+        emettre(if (boutsVides) Constat(terminee = true) else image)
     }
 
     fun emettre(constat: Constat) {

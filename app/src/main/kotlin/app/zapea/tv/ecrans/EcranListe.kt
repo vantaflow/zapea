@@ -53,26 +53,24 @@ private fun Actions(
     var surplus by remember { mutableIntStateOf(0) }
     Effet(changement) { surplus = films.surplus(liste.id) }
     Page(liste.nom, selection, retour) {
-        TexteDePage(liste.enClair(lues[liste.id]))
+        Texte(liste.enClair(lues[liste.id]))
         val echec = liste.historique.echec
-        if (echec != null && liste.id !in lues) {
-            TexteDePage(stringResource(R.string.cause, stringResource(texteEchec(echec))))
-        }
-        if (liste.ignorees > 0) TexteDePage(stringResource(R.string.ignorees, liste.ignorees))
-        if (surplus > 0) TexteDePage(stringResource(R.string.films_surplus, surplus), Modifier.testTag("films-surplus"))
+        if (echec != null && liste.id !in lues) Texte(stringResource(R.string.cause, stringResource(texteEchec(echec))))
+        if (liste.ignorees > 0) Texte(stringResource(R.string.ignorees, liste.ignorees))
+        if (surplus > 0) Texte(stringResource(R.string.films_surplus, surplus), Modifier.testTag("films-surplus"))
         MiseAJour(liste, liste.id in lues, services, selection, ouvrir)
         val renommer: () -> Unit = { portee.launch { services.donnees.renommer(liste.id, nom) } }
         Champ(ReglageChamp("nom", R.string.renommer, "active"), nom, selection, renommer) { nom = it }
         val bascule = if (liste.active) R.string.desactiver else R.string.activer
-        Ligne(stringResource(bascule), selection.de("active")) {
+        Bouton(stringResource(bascule), selection.de("active")) {
             portee.launch { services.misesAJour.activer(liste.id, !liste.active) }
         }
         if (liste.type != TypeListe.FICHIER) {
-            Ligne(stringResource(R.string.ressaisir), selection.de("ressaisir")) {
+            Bouton(stringResource(R.string.ressaisir), selection.de("ressaisir")) {
                 ouvrir(Route(Ecran.SAISIE, liste.id, liste.type))
             }
         }
-        Ligne(stringResource(R.string.supprimer), selection.de("supprimer"), action = supprimer)
+        Bouton(stringResource(R.string.supprimer), selection.de("supprimer"), action = supprimer)
     }
 }
 
@@ -87,19 +85,19 @@ private fun MiseAJour(
     val portee = rememberPortee()
     when {
         enCours ->
-            Ligne(stringResource(R.string.arreter), selection.de("mettre-a-jour")) {
+            Bouton(stringResource(R.string.arreter), selection.de("mettre-a-jour")) {
                 portee.launch { services.misesAJour.annuler(liste.id) }
             }
         // Un fichier n'a pas d'adresse où retourner : il est redemandé, ce qui répare aussi une clé perdue.
         liste.type == TypeListe.FICHIER ->
-            Ligne(stringResource(R.string.choisir_fichier), selection.de("mettre-a-jour")) {
+            Bouton(stringResource(R.string.choisir_fichier), selection.de("mettre-a-jour")) {
                 ouvrir(Route(Ecran.SAISIE, liste.id, TypeListe.FICHIER))
             }
         else -> {
             // Le bouton reste choisi hors ligne : le retirer ferait sauter la sélection.
             val enLigne by services.enLigne.observer()
             val texte = if (enLigne) R.string.mettre_a_jour else R.string.mise_a_jour_hors_ligne
-            Ligne(stringResource(texte), selection.de("mettre-a-jour")) {
+            Bouton(stringResource(texte), selection.de("mettre-a-jour")) {
                 if (enLigne) services.misesAJour.lancer(liste.id)
             }
         }

@@ -29,18 +29,16 @@ fun EcranGuides(
     var suivis by remember { mutableStateOf<List<GuideSuivi>>(emptyList()) }
     Effet(changement, listes) { suivis = services.programmes.suivis() }
     Page(stringResource(R.string.vos_guides), selection, retour) {
-        if (suivis.isEmpty()) TexteDePage(stringResource(R.string.guide_absent), Modifier.testTag("sans-guide"))
+        if (suivis.isEmpty()) Texte(stringResource(R.string.guide_absent), Modifier.testTag("sans-guide"))
         suivis.forEach { guide ->
             val nom = listes.firstOrNull { it.id == guide.liste }?.nom ?: stringResource(R.string.guide_ajoute)
-            TexteDePage(guide.enClair(nom, enCours[guide.id]), Modifier.testTag("etat-guide-${guide.id}"))
-            Boutons {
-                Bouton(stringResource(R.string.mettre_a_jour), selection.de("charger-guide-${guide.id}"), 16) {
-                    services.guides.lancer(guide.id)
-                }
-                if (guide.liste == null) {
-                    Bouton(stringResource(R.string.guide_retirer), selection.de("retirer-guide-${guide.id}"), 16) {
-                        portee.launch { services.guides.retirer(guide.id) }
-                    }
+            Texte(guide.enClair(nom, enCours[guide.id]), Modifier.testTag("etat-guide-${guide.id}"))
+            Bouton(stringResource(R.string.mettre_a_jour), selection.de("charger-guide-${guide.id}")) {
+                services.guides.lancer(guide.id)
+            }
+            if (guide.liste == null) {
+                Bouton(stringResource(R.string.guide_retirer), selection.de("retirer-guide-${guide.id}")) {
+                    portee.launch { services.guides.retirer(guide.id) }
                 }
             }
         }
@@ -60,7 +58,7 @@ private fun AjoutGuide(
     EcranProtege()
     Champ(ReglageChamp("guide-adresse", R.string.guide_adresse, "guide-tester"), adresse, selection) { adresse = it }
     val texte = if (occupe) stringResource(R.string.guide_chargement) else bilan?.enClair()
-    if (texte != null) MessageDePage(texte, Modifier.testTag("guide-bilan"))
+    if (texte != null) Texte(texte, Modifier.testTag("guide-bilan"))
 
     fun essayer(enregistrer: Boolean) {
         val lien = accesM3u(adresse)?.adresse
@@ -82,9 +80,7 @@ private fun AjoutGuide(
         }
     }
     Bouton(stringResource(R.string.tester), selection.de("guide-tester")) { essayer(enregistrer = false) }
-    Bouton(stringResource(R.string.enregistrer), selection.de("guide-enregistrer"), principal = true) {
-        essayer(enregistrer = true)
-    }
+    Bouton(stringResource(R.string.enregistrer), selection.de("guide-enregistrer")) { essayer(enregistrer = true) }
 }
 
 @Composable

@@ -6,11 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
@@ -22,15 +18,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -41,7 +33,6 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -49,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import app.zapea.tv.R
 
 /** Toujours huit points : la longueur d'un mot de passe ne se voit pas. */
 private const val POINTS = "••••••••"
@@ -63,8 +55,8 @@ class ReglageChamp(
 )
 
 /**
- * Au repos, il se choisit comme une ligne : le traverser aux flèches n'ouvre pas le clavier. OK ou un clic ouvre la
- * saisie ; « Suivant », haut, bas ou Retour la referment, et appellent [fini].
+ * Au repos, un bouton : le traverser aux flèches n'ouvre pas le clavier. OK ou un clic ouvre la saisie ;
+ * « Suivant », haut, bas ou Retour la referment, et appellent [fini].
  */
 @Composable
 internal fun Champ(
@@ -72,22 +64,16 @@ internal fun Champ(
     valeur: String,
     selection: Selection,
     fini: () -> Unit = {},
-    icone: Icone? = null,
     changer: (String) -> Unit,
 ) {
     var ouvert by remember { mutableStateOf(false) }
     val titre = stringResource(reglage.titre)
     val secret = reglage.genre == KeyboardType.Password
     if (!ouvert) {
-        var choisi by remember { mutableStateOf(false) }
-        val agir =
-            Modifier
-                .onFocusChanged { choisi = it.isFocused }
-                .focusProperties { canFocus = true }
-                .clickable(null, indication = null, role = Role.Button) { ouvert = true }
-        Cadre(titre, icone, choisi, selection.de(reglage.nom), agir) {
-            val montree = if (secret && valeur.isNotEmpty()) POINTS else valeur
-            if (montree.isEmpty()) Exemple(reglage) else Texte(montree, lignes = 1)
+        val montree = if (secret && valeur.isNotEmpty()) POINTS else valeur
+        val exemple = reglage.exemple?.let { stringResource(it) }.orEmpty()
+        Bouton(stringResource(R.string.champ, titre, montree.ifEmpty { exemple }), selection.de(reglage.nom)) {
+            ouvert = true
         }
         return
     }
@@ -97,53 +83,14 @@ internal fun Champ(
         selection.viser(it)
     }
     BackHandler { fermer(reglage.nom) }
-    SansApprentissage { Saisie(reglage, valeur, icone, changer, fermer) }
-}
-
-/** Le même au repos et pendant la saisie : rien ne bouge quand elle commence. [agir] : ce qui le rend choisissable. */
-@Composable
-private fun Cadre(
-    titre: String,
-    icone: Icone?,
-    choisi: Boolean,
-    modifier: Modifier,
-    agir: Modifier = Modifier,
-    contenu: @Composable () -> Unit,
-) {
-    val couleurs = LesCouleurs
-    val contour = LesMesures.contour
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .border(contour, if (choisi) couleurs.contour else Color.Transparent, Forme)
-                .padding(contour)
-                .clip(Forme)
-                .background(if (choisi) couleurs.bouton else couleurs.panneau)
-                .then(agir)
-                .padding(horizontal = 15.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icone != null) Dessin(icone, couleurs.texteDiscret)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Texte(titre, taille = 13, lignes = 1, couleur = couleurs.texteDoux)
-            contenu()
-        }
-    }
-}
-
-@Composable
-private fun Exemple(reglage: ReglageChamp) {
-    val texte = reglage.exemple?.let { stringResource(it) }.orEmpty()
-    Texte(texte, lignes = 1, couleur = LesCouleurs.texteDiscret)
+    Texte(titre)
+    SansApprentissage { Saisie(reglage, valeur, changer, fermer) }
 }
 
 @Composable
 private fun Saisie(
     reglage: ReglageChamp,
     valeur: String,
-    icone: Icone?,
     changer: (String) -> Unit,
     fermer: (String) -> Unit,
 ) {
@@ -166,8 +113,8 @@ private fun Saisie(
                     sort
                 },
         singleLine = true,
-        textStyle = TextStyle(color = LesCouleurs.texte, fontSize = enSp(18)),
-        cursorBrush = SolidColor(LesCouleurs.accent),
+        textStyle = TextStyle(color = TexteClair, fontSize = enSp(18)),
+        cursorBrush = SolidColor(Accent),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions =
             KeyboardOptions(
@@ -178,12 +125,13 @@ private fun Saisie(
             ),
         keyboardActions = KeyboardActions(onNext = { fermer(reglage.suivant) }),
         decorationBox = { champ ->
-            Cadre(stringResource(reglage.titre), icone, choisi = true, Modifier) {
-                Box {
-                    if (valeur.isEmpty()) Exemple(reglage)
-                    champ()
-                }
-            }
+            Box(
+                Modifier
+                    .clip(FormeBouton)
+                    .background(FondBouton)
+                    .border(3.dp, LesCouleurs.contour, FormeBouton)
+                    .padding(horizontal = 23.dp, vertical = 12.dp),
+            ) { champ() }
         },
     )
 }

@@ -293,6 +293,9 @@ class Relue(
     /** Octets lisibles. Zéro : il n'y a rien à regarder. */
     val octets: Long get() = total
 
+    /** Parties trouvées, qui peuvent être moins nombreuses que prévu. */
+    val trouvees: Int get() = parties.nombre
+
     override fun lire(
         depart: Long,
         position: Long,

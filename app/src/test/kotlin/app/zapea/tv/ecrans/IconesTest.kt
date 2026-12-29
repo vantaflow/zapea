@@ -19,9 +19,9 @@ class IconesTest {
     }
 
     @Test
-    fun `vingt-sept dessins differents, dans le meme carre`() {
+    fun `dix-huit dessins differents, dans le meme carre`() {
         val traces = Icone.entries.map { it.trace }
-        assertEquals(27, traces.distinct().size)
+        assertEquals(18, traces.distinct().size)
         Icone.entries.forEach { icone ->
             assertEquals("$icone", 24f to 24f, icone.image.viewportWidth to icone.image.viewportHeight)
             assertEquals("$icone", 1, icone.image.root.size)

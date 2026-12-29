@@ -7,10 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import app.zapea.tv.R
 import app.zapea.tv.donnees.Accord
 import app.zapea.tv.donnees.Verrou
@@ -36,8 +34,7 @@ fun EcranParental(
     Page(stringResource(R.string.controle_parental), selection, retour) {
         val donne = accord
         when {
-            existe == false ->
-                TexteDePage(stringResource(R.string.parental_sans_code), Modifier.testTag("sans-code"), taille = 18)
+            existe == false -> Texte(stringResource(R.string.parental_sans_code), Modifier.testTag("sans-code"))
             existe == true && donne == null -> DemanderCode(services.parental, retour) { accord = it }
             donne != null && nouveau ->
                 ChoisirCode(services.parental, donne, { nouveau = false }) {
@@ -64,10 +61,10 @@ private fun ColumnScope.Verrous(
     Effet(changement) { aRevoir = donnees.verrousARevoir() }
     Effet(changement) { verrous = donnees.verrous(accord).sortedByDescending { it.sansChaine } }
     Effet(Unit) { selection.viser("changer-code") }
-    Ligne(stringResource(R.string.code_changer), selection.de("changer-code"), action = changerCode)
-    TexteDePage(stringResource(R.string.code_aide), Modifier.testTag("code-aide"))
+    Bouton(stringResource(R.string.code_changer), selection.de("changer-code"), action = changerCode)
+    Texte(stringResource(R.string.code_aide), Modifier.testTag("code-aide"))
     if (aRevoir) {
-        TexteDePage(stringResource(R.string.verrous_a_revoir), Modifier.testTag("verrous-a-revoir"))
+        Texte(stringResource(R.string.verrous_a_revoir), Modifier.testTag("verrous-a-revoir"))
         Bouton(stringResource(R.string.verrous_revus), selection.de("verrous-revus")) {
             portee.launch {
                 donnees.verrousRevus(accord)
@@ -75,15 +72,12 @@ private fun ColumnScope.Verrous(
             }
         }
     }
-    if (verrous?.isEmpty() == true) {
-        TexteDePage(stringResource(R.string.aucun_verrou), Modifier.testTag("aucun-verrou"), taille = 18)
-    }
+    if (verrous?.isEmpty() == true) Texte(stringResource(R.string.aucun_verrou), Modifier.testTag("aucun-verrou"))
     verrous.orEmpty().take(VERROUS_MAX).forEachIndexed { i, verrou ->
         val nom = if (verrou.groupe) stringResource(R.string.groupe_entier, verrou.nom) else verrou.nom
-        if (verrou.sansChaine) TexteDePage(stringResource(R.string.verrou_sans_chaine, nom))
+        if (verrou.sansChaine) Texte(stringResource(R.string.verrou_sans_chaine, nom))
         val texte = if (verrou.sansChaine) R.string.verrou_retirer else R.string.verrou_ouvrir
-        val cadenas: @Composable (Color) -> Unit = { Dessin(Icone.CADENAS, it, cote = 20.dp) }
-        Ligne(stringResource(texte, nom, verrou.nomListe), selection.de("verrou-$i"), avant = cadenas) {
+        Bouton(stringResource(texte, nom, verrou.nomListe), selection.de("verrou-$i")) {
             portee.launch { donnees.retirerVerrou(verrou, accord) }
         }
     }
