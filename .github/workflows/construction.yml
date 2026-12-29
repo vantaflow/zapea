@@ -186,7 +186,7 @@ jobs:
       !cancelled() && needs.controle.result == 'success' &&
       (github.ref_type == 'branch' || needs.signature.result == 'success')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:

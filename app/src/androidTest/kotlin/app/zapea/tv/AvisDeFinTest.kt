@@ -61,6 +61,8 @@ class AvisDeFinTest : EssaiBase() {
     @Test
     fun uneBaseQuiNeRepondPlusNEmpecheAucuneRaison() =
         runBlocking {
+            // La base ne naît qu'à la première lecture.
+            donnees.listes()
             executer("DROP TABLE reglage")
             annoncer(CauseFin.PLACE)
             attendre(contexte.getString(R.string.fin_place))

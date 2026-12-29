@@ -24,5 +24,11 @@ if [ -d signes ]; then
   adb uninstall app.zapea.tv
 fi
 
+# Chaque essai s'annonce en commençant : si la machine se fige, le dernier nom écrit est celui du coupable.
+adb logcat -c || true
+(adb logcat -v time -s TestRunner:I | grep --line-buffered 'started:' | cut -c1-160) &
+suivi=$!
+trap 'kill "$suivi" 2> /dev/null || true' EXIT
+
 # Un essai bloqué échoue seul en cinq minutes, avec l'endroit où il attendait.
 ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.timeout_msec=300000
