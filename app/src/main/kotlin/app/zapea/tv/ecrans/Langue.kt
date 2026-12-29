@@ -46,7 +46,7 @@ internal fun AvecLangue(
  * L'activité reste joignable à travers ce contexte : sans cela, la protection contre les captures
  * et la coupure en arrière-plan cesseraient sans bruit.
  */
-private fun traduire(
+internal fun traduire(
     contexte: Context,
     depart: Configuration,
     langue: Langue,

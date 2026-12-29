@@ -262,6 +262,22 @@ class CaptationTest {
         assertEquals(listOf(20L * PAQUET, 40L * PAQUET), ecriture.etat().coutures)
     }
 
+    /** Un fournisseur en panne, ou hostile : cinq cents demandes d'affilée feraient bloquer le compte. */
+    @Test
+    fun uneListeFinieDontToutManqueNeFaitNiRafaleNiAttenteSansFin() {
+        val premier = fluxTs(20)
+        donner("/0.ts", premier)
+        donner("/liste", HLS + (0..500).joinToString("\n") { "$it.ts" } + "\n#EXT-X-ENDLIST")
+        val debut = System.nanoTime()
+        assertEquals(CauseFin.CONNEXION, capter(captation({ Passage.Libre("$internet/liste") }, silenceMs = 500)))
+        val duree = (System.nanoTime() - debut) / 1_000_000
+        // Trois secondes sans rien recevoir, une seconde au moins entre deux demandes.
+        assertTrue("$duree", duree in 3_000..15_000)
+        val absents = demandes.count { it.endsWith(".ts") } - 1
+        assertTrue("$demandes", absents in 2..(duree / 1_000 + 1).toInt())
+        assertArrayEquals(premier, ecrit())
+    }
+
     @Test
     fun unMorceauAnnonceTropTotEstRedemandeUneFois() {
         val morceaux = List(4) { fluxTs(20, graine = it) }

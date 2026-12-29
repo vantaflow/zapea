@@ -17,15 +17,24 @@ AUTORISATIONS = {
     'android.permission.INTERNET',
     # Ajoutée par Media3, pour attendre le retour du réseau.
     'android.permission.ACCESS_NETWORK_STATE',
+    # Enregistrer pendant que l'application est derrière une autre (S-35).
+    'android.permission.FOREGROUND_SERVICE',
+    'android.permission.FOREGROUND_SERVICE_DATA_SYNC',
+    'android.permission.POST_NOTIFICATIONS',
+    'android.permission.WAKE_LOCK',
     # Ajoutée par androidx.core pour son propre usage.
     f'{PAQUET}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION',
 }
 COMPOSANTS = {
     f'{PAQUET}.MainActivity',
     f'{PAQUET}.listes.ServiceMiseAJour',
+    f'{PAQUET}.enregistrement.ServiceEnregistrement',
     'androidx.startup.InitializationProvider',
     'androidx.profileinstaller.ProfileInstallReceiver',
 }
+# Le seul service qui reste quand l'application est derrière une autre. Android écrit son type en chiffres dans l'APK.
+SERVICE_DEVANT = f'{PAQUET}.enregistrement.ServiceEnregistrement'
+TRANSFERT = {'dataSync', '1', '0x1', '0x00000001'}
 DOMAINES = ('root', 'file', 'database', 'sharedpref', 'external',
             'device_root', 'device_file', 'device_database', 'device_sharedpref')
 GROUPES = {
@@ -68,6 +77,10 @@ def controler_manifeste(texte):
     erreurs += [f'composant non permis : {c}' for c in composants if c not in COMPOSANTS]
     erreurs += [f'service ouvert aux autres applications : {e.get(A + "name")}' for e in application.iter('service')
                 if e.get(A + 'exported') == 'true']
+    for e in application.iter('service'):
+        nom, genre = e.get(A + 'name'), e.get(A + 'foregroundServiceType')
+        if genre is not None and (nom != SERVICE_DEVANT or genre not in TRANSFERT):
+            erreurs.append(f'type de service non permis : {nom} {genre}')
     categories = {e.get(A + 'name') for e in application.iter('category')}
     erreurs += [f'entrée absente : {c}' for c in ('LEANBACK_LAUNCHER', 'LAUNCHER')
                 if f'android.intent.category.{c}' not in categories]

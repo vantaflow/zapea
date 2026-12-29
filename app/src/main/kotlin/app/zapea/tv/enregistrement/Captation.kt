@@ -289,22 +289,30 @@ class Captation(
         while (true) {
             val liste = recue.liste as? ListeMorceaux ?: throw RefusEnregistrement(CauseFin.FORMAT)
             suivi.recevoir(liste)
-            val attente = prendreTout(sources, recue.adresse, liste)
+            val attente = prendreTout(sources, recue.adresse, liste, debut)
             if (liste.finie) return CauseFin.TERMINEE
-            // Rien de neuf depuis trop longtemps : l'adresse de départ mènera peut-être ailleurs.
-            val limite = maxOf(rythme.silenceMs, 3 * attenteListe(liste.dureeMs, neuve = true))
-            if (maintenant() - maxOf(debut, ecritA) > limite) throw EssaiRate(Panne.RESEAU)
+            controlerSilence(liste, debut)
             attendre(recue.demandeeA + attente - maintenant())
             if (interrompue.value) return CauseFin.ARRETE
             recue = lireListe(sources, recue.adresse)
         }
     }
 
-    /** Rend le temps à laisser entre cette liste et la suivante. */
-    private fun prendreTout(
+    /** Rien de neuf depuis trop longtemps : l'adresse de départ mènera peut-être ailleurs. */
+    private fun controlerSilence(
+        liste: ListeMorceaux,
+        debut: Long,
+    ) {
+        val limite = maxOf(rythme.silenceMs, 3 * attenteListe(liste.dureeMs, neuve = true))
+        if (maintenant() - maxOf(debut, ecritA) > limite) throw EssaiRate(Panne.RESEAU)
+    }
+
+    /** Rend le temps à laisser entre cette liste et la suivante. [debut] : celui de l'essai en cours. */
+    private suspend fun prendreTout(
         sources: SourcesVideo,
         adresse: String,
         liste: ListeMorceaux,
+        debut: Long,
     ): Long {
         var neuve = false
         while (true) {
@@ -316,7 +324,11 @@ class Captation(
                 // Déjà retiré, ou annoncé un peu trop tôt : la liste suivante le dira. Une seule fois par morceau.
                 if (liste.finie || manquant == prise.numero) suivi.absente()
                 manquant = prise.numero
-                if (!liste.finie) return attenteListe(0, neuve = true)
+                val pause = attenteListe(0, neuve = true)
+                if (!liste.finie) return pause
+                // Cette liste ne changera plus, et tous ses morceaux peuvent manquer : ni rafale, ni place gardée.
+                controlerSilence(liste, debut)
+                attendre(pause)
             }
         }
     }

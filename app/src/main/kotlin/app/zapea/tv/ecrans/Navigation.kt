@@ -37,6 +37,7 @@ import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.DonneesGuide
 import app.zapea.tv.donnees.LANGUE
 import app.zapea.tv.donnees.Parental
+import app.zapea.tv.enregistrement.Enregistreur
 import app.zapea.tv.essai.EcranEssai
 import app.zapea.tv.lecture.Gardien
 import app.zapea.tv.lecture.Lecteur
@@ -76,6 +77,7 @@ class Services(
     val rythme: Rythme,
     /** Toute connexion vidéo lui demande une place. */
     val gardien: Gardien,
+    val enregistreur: Enregistreur,
     val lecteur: (Context) -> Lecteur,
     val horloge: () -> Long = System::currentTimeMillis,
     val journal: () -> String = { "" },
