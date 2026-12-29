@@ -7,12 +7,13 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,6 +55,9 @@ private val HAUTEUR_AFFICHE = 150.dp
 
 /** Temps laissé pour annuler l'épisode suivant. */
 internal const val SUITE_S = 10
+
+/** Épisodes qui peuvent partir seuls à la suite. */
+private const val SEULS_MAX = 3
 
 /** Actions pendant un film ou un épisode. */
 internal class CommandesFilm(
@@ -133,6 +137,7 @@ internal fun BoxScope.BandeauFilm(
 /**
  * Couvre l'image tant qu'il n'y en a pas, ou plus : la dernière ne reste pas après une panne, une fin ou un verrou.
  * [nom] vide : titre verrouillé, rien n'en est dit. [muet] : un panneau est posé au milieu, seul le fond reste.
+ * [cote] : panneau posé à côté du texte, ou dessous sur un petit écran, mais jamais dessus.
  */
 @Composable
 internal fun VoileFilm(
@@ -141,8 +146,10 @@ internal fun VoileFilm(
     affiche: ImageBitmap?,
     messages: List<String>,
     muet: Boolean,
+    cote: (@Composable () -> Unit)? = null,
 ) {
     val couleurs = LesCouleurs
+    val mesures = LesMesures
     val teinte = couleurs.teinte(nom)
     Box(Modifier.fillMaxSize().testTag("voile-film")) {
         Spacer(
@@ -156,31 +163,56 @@ internal fun VoileFilm(
                 }
             },
         )
-        if (muet || nom.isEmpty()) return@Box
-        Column(
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(FIN_DU_MESSAGE).padding(horizontal = 48.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Bottom,
-        ) {
-            val place = Modifier.height(HAUTEUR_AFFICHE).aspectRatio(PROPORTION, matchHeightConstraintsFirst = true)
-            Affiche(nom, affiche, teinte = nom, verrouillee = false, modifier = place.clip(Forme), taille = 13)
-            val centre = TextAlign.Center
-            val titre = Modifier.padding(top = 16.dp).testTag("film-voile-nom")
-            Texte(nom, titre, taille = 28, lignes = 2, gras = true, alignement = centre)
-            if (dessous != null) {
-                val sien = Modifier.padding(top = 4.dp)
-                Texte(dessous, sien, 16, lignes = 1, alignement = centre, couleur = couleurs.texteDoux)
-            }
-            Column(
-                modifier =
-                    Modifier
-                        .padding(top = 8.dp)
-                        .testTag("message-film")
-                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) { messages.forEach { Texte(it, couleur = couleurs.texteDoux, alignement = centre) } }
+        val texte: @Composable (Modifier) -> Unit = { place ->
+            if (!muet && nom.isNotEmpty()) TexteDuVoile(nom, dessous, affiche, messages, place)
+        }
+        val bords = Modifier.fillMaxSize().padding(start = mesures.marge, end = mesures.marge, bottom = mesures.haut)
+        when {
+            cote == null -> texte(Modifier.fillMaxWidth().fillMaxHeight(FIN_DU_MESSAGE).padding(horizontal = 48.dp))
+            mesures.large ->
+                Row(bords, Arrangement.spacedBy(24.dp), Alignment.Bottom) {
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        texte(Modifier.fillMaxWidth().fillMaxHeight(FIN_DU_MESSAGE))
+                    }
+                    cote()
+                }
+            else ->
+                Column(bords, horizontalAlignment = Alignment.End) {
+                    Box(Modifier.weight(1f).padding(bottom = 24.dp)) { texte(Modifier.fillMaxSize()) }
+                    cote()
+                }
         }
     }
+}
+
+@Composable
+private fun TexteDuVoile(
+    nom: String,
+    dessous: String?,
+    affiche: ImageBitmap?,
+    messages: List<String>,
+    modifier: Modifier,
+) = Column(modifier, Arrangement.Bottom, Alignment.CenterHorizontally) {
+    val couleurs = LesCouleurs
+    val centre = TextAlign.Center
+    // Les textes d'abord : c'est l'affiche qui rapetisse si la place manque.
+    val place = Modifier.weight(1f, fill = false).heightIn(max = HAUTEUR_AFFICHE)
+    val cadre = place.aspectRatio(PROPORTION, matchHeightConstraintsFirst = true).clip(Forme)
+    Affiche(nom, affiche, teinte = nom, verrouillee = false, modifier = cadre, taille = 13)
+    val titre = Modifier.padding(top = 16.dp).testTag("film-voile-nom")
+    Texte(nom, titre, taille = 28, lignes = 2, gras = true, alignement = centre)
+    if (dessous != null) {
+        val sien = Modifier.padding(top = 4.dp).testTag("film-voile-ici")
+        Texte(dessous, sien, taille = 16, lignes = 2, alignement = centre, couleur = couleurs.texteDoux)
+    }
+    Column(
+        modifier =
+            Modifier
+                .padding(top = 8.dp)
+                .testTag("message-film")
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) { messages.forEach { Texte(it, couleur = couleurs.texteDoux, alignement = centre) } }
 }
 
 /** Pourquoi il n'y a pas d'image, dit pour un film et non pour une chaîne. Nul : rien à dire. */
@@ -225,35 +257,73 @@ internal fun BoutonsDePanne(
     }
 }
 
-/**
- * Fin d'un épisode. [seul] : le suivant part sans qu'on y touche, au bout de dix secondes ; sinon il attend, car un
- * fichier trop court ou piégé enchaînerait sans fin.
- */
+/** Façon de proposer l'épisode suivant. */
+internal enum class Suite {
+    /** Il part sans qu'on y touche, au bout de dix secondes. */
+    SEULE,
+
+    /** Il attend : un fichier trop court ou piégé enchaînerait sans fin. */
+    PROPOSEE,
+
+    /** Il attend aussi : trois sont déjà partis de suite, sans personne peut-être devant l'écran. */
+    TOUJOURS_LA,
+}
+
+/** Compte les épisodes partis seuls à la suite (DC-27). */
+internal class Enchainement {
+    private var seuls = 0
+
+    /** Une touche ou la souris : il y a quelqu'un. */
+    fun geste() {
+        seuls = 0
+    }
+
+    fun parti() {
+        seuls++
+    }
+
+    /** [enchainer] : le moteur a vu assez de cet épisode pour croire à sa fin. */
+    fun suite(enchainer: Boolean): Suite =
+        when {
+            !enchainer -> Suite.PROPOSEE
+            seuls < SEULS_MAX -> Suite.SEULE
+            else -> Suite.TOUJOURS_LA
+        }
+}
+
+/** Fin d'un épisode. [partir] : le compte à rebours est fini ; [lancer] : la personne l'a demandé. */
 @Composable
-internal fun BoxScope.EncartSuite(
+internal fun EncartSuite(
     nom: String,
-    seul: Boolean,
+    suite: Suite,
+    partir: () -> Unit,
     lancer: () -> Unit,
     annuler: () -> Unit,
 ) {
     val selection = rememberSelection("suite-lancer")
     var reste by remember { mutableIntStateOf(SUITE_S) }
-    val partir by rememberUpdatedState(lancer)
-    Effet(seul) {
-        if (!seul) return@Effet
+    val auBout by rememberUpdatedState(partir)
+    Effet(suite) {
+        if (suite != Suite.SEULE) return@Effet
         while (reste > 0) {
             delay(1_000)
             reste--
         }
-        partir()
+        auBout()
     }
-    Panneau(aDroite(LesMesures).width(340.dp).testTag("suite")) {
-        val titre = if (seul) stringResource(R.string.suite_dans, reste) else stringResource(R.string.suite)
+    Panneau(Modifier.width(340.dp).testTag("suite")) {
+        val titre =
+            when (suite) {
+                Suite.SEULE -> stringResource(R.string.suite_dans, reste)
+                Suite.PROPOSEE -> stringResource(R.string.suite)
+                Suite.TOUJOURS_LA -> stringResource(R.string.toujours_la)
+            }
         TitreDePanneau(titre, Modifier.testTag("suite-titre"))
-        NoteDePanneau(nom, Modifier.testTag("suite-nom"))
+        NoteDePanneau(nom, Modifier.testTag("suite-nom"), lignes = 2)
         val large = Modifier.fillMaxWidth()
-        val texte = stringResource(R.string.lancer)
-        Bouton(texte, selection.de("suite-lancer").then(large), principal = true, action = lancer)
-        Bouton(stringResource(R.string.annuler), selection.de("suite-annuler").then(large), action = annuler)
+        val oui = stringResource(R.string.lancer)
+        val non = stringResource(if (suite == Suite.TOUJOURS_LA) R.string.suite_arreter else R.string.annuler)
+        Bouton(oui, selection.de("suite-lancer").then(large), principal = true, action = lancer)
+        Bouton(non, selection.de("suite-annuler").then(large), action = annuler)
     }
 }

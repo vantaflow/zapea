@@ -11,7 +11,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
@@ -51,6 +54,20 @@ class Gardien(
 
     /** Dans l'ordre d'ouverture. */
     private val places = MutableStateFlow(emptyList<Place>())
+
+    /** Vrai tant qu'une connexion vidéo est ouverte, pour regarder ou pour enregistrer. */
+    val occupe: Flow<Boolean> = places.map { it.isNotEmpty() }.distinctUntilChanged()
+
+    /**
+     * Ferme ce qui se regarde, et rend la main une fois tout coupé : la dernière position de chaque vidéo est alors en
+     * route. Comme pour une vidéo remplacée par une autre, rien ne repart seul. Un enregistrement continue.
+     */
+    suspend fun arreterLectures() =
+        unSeul.withLock {
+            val lectures = places.value.filter { it.usage == Usage.LECTURE }
+            lectures.forEach { it.depart.complete(Usage.LECTURE) }
+            withTimeoutOrNull(attenteMs) { lectures.forEach { it.rendue.join() } } ?: noter(LENTE, null)
+        }
 
     /**
      * Fait [action] avec une place, une fois fermé ce qu'elle remplace. [fermer] coupe la connexion et ne rend la main

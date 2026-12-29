@@ -13,6 +13,7 @@ import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
 import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.donnees.Parental
+import app.zapea.tv.lecture.EnCours
 import app.zapea.tv.lecture.EtatLecture
 import app.zapea.tv.lecture.Gardien
 import app.zapea.tv.lecture.Regard
@@ -47,6 +48,9 @@ class ZappingTest : EssaiBase() {
     /** Très patient : une place oubliée ferait échouer l'essai, au lieu de le ralentir. */
     private var gardien = nouveauGardien(60_000)
     private val rythme = Rythme(listOf(100, 100, 100), refusMs = 100, stableMs = 400, silenceMs = 1_000)
+
+    /** Aucun enregistrement ici, ou celui d'une chaîne d'ailleurs. */
+    private val enCours = MutableStateFlow<EnCours?>(null)
     private lateinit var zappeur: Zappeur
 
     @Before
@@ -63,7 +67,8 @@ class ZappingTest : EssaiBase() {
             questions++
             compte
         }
-        zappeur = Zappeur(donnees, lecteur, SurfaceView(contexte), portee, enLigne, gardien, demander, rythme)
+        val surface = SurfaceView(contexte)
+        zappeur = Zappeur(donnees, lecteur, surface, portee, enLigne, gardien, enCours, demander, rythme)
     }
 
     /** Chaque chaîne s'écrit « nom/groupe » ou « nom/groupe/numéro ». */

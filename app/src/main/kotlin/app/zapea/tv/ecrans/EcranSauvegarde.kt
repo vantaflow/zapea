@@ -543,6 +543,8 @@ private fun resume(contenu: Contenu): String =
         contenu.masques,
         contenu.verrous,
         contenu.guides,
+        contenu.titres,
+        contenu.commences,
     )
 
 /** Box neuve : un code oublié ne doit pas revenir de force avec la sauvegarde. */

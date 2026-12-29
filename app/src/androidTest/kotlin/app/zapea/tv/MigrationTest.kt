@@ -27,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -179,6 +180,11 @@ class MigrationTest : EssaiBase() {
         return trouvailles.lus.map { it.programme?.titre }
     }
 
+    private suspend fun films(texte: String): List<String> {
+        val lus = donnees.repertoire.chercher(recherche(texte)!!)
+        return lus.films.map { it.nom }
+    }
+
     @Test
     fun laBaseDeLaVersion020SOuvreIntacte() =
         runBlocking {
@@ -237,6 +243,30 @@ class MigrationTest : EssaiBase() {
             assertEquals(listOf("Le grand soir", null), lus.map { it.titre })
             assertEquals(listOf(CauseFin.ARRETE, null), lus.map { it.cause })
             assertEquals(Passage.Verrouille, donnees.enregistrements.passage(ferme))
+        }
+
+    /** Room remet les déclencheurs de l'index après la migration : sans eux, rien d'ajouté ne se trouverait. */
+    @Test
+    fun leRepertoireEtLesFavorisServentAussitot() =
+        runBlocking {
+            creer(1).use { it.remplir() }
+            ouvrir(EnveloppeKeystore(alias))
+            donnees.films.ranger(2, Sorte.FILM, mapOf("5" to "Drames"))
+            val drames = donnees.films.categories(2, Sorte.FILM).single()
+            assertNull(drames.indexee)
+            val affiche = "http://exemple.invalid/a.jpg"
+            donnees.films.remplir(drames.id, sequenceOf(TitreImporte("f:1", "Un été inventé", affiche = affiche)))
+            val film = donnees.films.page(drames.id, 0, 9).single()
+            assertTrue(donnees.favoris.poser(film))
+            rouvrir()
+            assertEquals(listOf("Un été inventé"), films("ete inv"))
+            val favori = donnees.favoris.page(null, 0, 9).single()
+            assertEquals("Un été inventé" to film.trace, favori.nom to favori.trace)
+            assertEquals(affiche, donnees.favoris.affiche(favori))
+            // Un titre renommé quitte aussi l'index sous son ancien nom.
+            donnees.films.remplir(drames.id, sequenceOf(TitreImporte("f:1", "Un hiver")))
+            assertTrue(films("ete inv").isEmpty())
+            assertEquals(listOf("Une"), donnees.favoris(1).map { it.nom })
         }
 
     @Test

@@ -46,6 +46,37 @@ class LignePosition(
     val quand: Long,
 )
 
+/**
+ * Film ou série favori, rattaché à sa clé stable comme une position. Copie de ce qu'il faut pour le montrer et le
+ * protéger une fois sa catégorie purgée. Aucune adresse de lecture.
+ */
+@Entity(
+    tableName = "favori_titre",
+    primaryKeys = ["liste", "cle", "empreinte"],
+    foreignKeys = [
+        ForeignKey(
+            entity = LigneListe::class,
+            parentColumns = ["id"],
+            childColumns = ["liste"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+class LigneFavoriTitre(
+    val liste: Long,
+    val cle: String,
+    val empreinte: String,
+    val nom: String,
+    val conteneur: String,
+    val adulte: Boolean,
+    /** Verrous de toutes les catégories où il a été vu. Vide : on ne sait rien, et le doute ferme. */
+    val verrous: String,
+    val annee: String?,
+    val note: String?,
+    @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val affiche: ByteArray?,
+    val quand: Long,
+)
+
 /** Film ou épisode commencé. [nom] est celui du film ou de la série, vide si le titre est verrouillé. */
 data class Commence(
     val liste: Long,
@@ -81,19 +112,32 @@ class LigneAvancement(
     val vu: Boolean,
 )
 
-/** Ce que le catalogue sait d'un titre au moment où sa position s'écrit. Ne sort jamais de la base. */
+/** Ce que le catalogue sait d'un titre au moment où sa position ou son favori s'écrit. Ne sort jamais de la base. */
 class LigneSue(
     val nom: String,
     val serie: String,
     val saison: Int?,
     val episode: Int?,
     val affiche: ByteArray?,
+    val conteneur: String,
+    val annee: String?,
+    val note: String?,
 )
 
 class LigneProtection(
     val verrous: String,
     val adulte: Boolean,
 )
+
+/**
+ * Protection de deux lignes du même titre : aucun verrou ne se perd. Si l'une n'en connaissait aucun, elle se fermait
+ * dès qu'un code existe ; la marque adulte dit la même chose, et reste.
+ */
+internal fun LigneProtection.avec(autre: LigneProtection): LigneProtection {
+    val reunis = (clesDe(verrous) + clesDe(autre.verrous)).distinct()
+    val doute = verrous.isEmpty() != autre.verrous.isEmpty()
+    return LigneProtection(if (reunis.isEmpty()) "" else verrousDe(reunis), adulte || autre.adulte || doute)
+}
 
 class LigneAffiche(
     val affiche: ByteArray?,
@@ -109,34 +153,53 @@ class AGarder(
     val quand: Long,
 )
 
+/** Verrou qu'une position ou un favori [p] a gardé : même calcul que [PORTE_UN_VERROU]. */
+internal const val GARDE_UN_VERROU =
+    "(((p.adulte = 1 OR p.verrous = '') AND $CODE_CHOISI) " +
+        "OR EXISTS (SELECT 1 FROM marque m WHERE m.liste = p.liste AND m.genre = 'VERROU' " +
+        "AND m.cle = substr(p.verrous, 2, length(p.verrous) - 2)) " +
+        "OR (instr(substr(p.verrous, 2), char(31)) < length(p.verrous) - 1 AND EXISTS (SELECT 1 FROM marque m " +
+        "WHERE m.liste = p.liste AND m.genre = 'VERROU' AND m.cle >= 'c' AND m.cle < 'h' " +
+        "AND instr(p.verrous, char(31) || m.cle || char(31)) > 0)))"
+
 /**
- * Verrou d'une position : celui qu'elle a gardé, ou celui d'un exemplaire encore au catalogue. Après la purge d'une
- * catégorie, le premier suffit. Sans aucun verrou connu, elle se ferme dès qu'un code existe.
+ * Verrou d'une position ou d'un favori : celui qu'il a gardé, ou celui d'un exemplaire encore au catalogue ou au
+ * répertoire. Après la purge d'une catégorie, le premier suffit.
  */
 internal const val POSITION_VERROUILLEE =
-    "(((p.adulte = 1 OR p.verrous = '') AND $CODE_CHOISI) OR EXISTS (SELECT 1 FROM marque m " +
-        "WHERE m.liste = p.liste AND m.genre = 'VERROU' AND m.cle >= 'c' AND m.cle < 'h' " +
-        "AND instr(p.verrous, char(31) || m.cle || char(31)) > 0) " +
+    "($GARDE_UN_VERROU " +
         "OR EXISTS (SELECT 1 FROM titre x CROSS JOIN categorie y " +
         "WHERE x.liste = p.liste AND x.cle IN (p.titre, p.cle) AND $PROTEGE) " +
         "OR EXISTS (SELECT 1 FROM titre x CROSS JOIN categorie y " +
-        "WHERE x.liste = p.liste AND x.empreinte = NULLIF(p.empreinte, '') AND $PROTEGE))"
+        "WHERE x.liste = p.liste AND x.empreinte = NULLIF(p.empreinte, '') AND $PROTEGE) " +
+        "OR EXISTS (SELECT 1 FROM repertoire x " +
+        "WHERE x.liste = p.liste AND x.cle IN (p.titre, p.cle) AND $PORTE_UN_VERROU))"
 
 private const val MONTRE = "y.id = x.categorie AND y.generation = x.generation"
 
+/**
+ * Position ou favori [p] d'un titre : même adresse d'abord, sinon même nom (D-6). Le nom seul ne suffit que si
+ * l'ancienne adresse a quitté la liste : deux versions d'un film portent souvent le même.
+ */
+private const val LE_SIEN =
+    "p.liste = :liste AND ((p.empreinte = :empreinte AND (p.cle = :cle OR :empreinte != '')) " +
+        "OR (p.cle = :cle AND NOT EXISTS (SELECT 1 FROM titre x CROSS JOIN categorie y WHERE x.liste = p.liste " +
+        "AND x.cle = p.cle AND +x.empreinte = p.empreinte AND $MONTRE))) " +
+        "ORDER BY p.empreinte = :empreinte DESC, p.cle = :cle DESC, p.quand DESC LIMIT 1"
+
+/** Catégories encore connues parmi les verrous gardés par [p]. */
+private const val SES_CATEGORIES =
+    "p JOIN categorie y ON y.liste = p.liste AND instr(p.verrous, char(31) || y.verrou || char(31)) > 0 " +
+        "WHERE p.liste = :liste AND p.cle = :cle AND p.empreinte = :empreinte ORDER BY y.ordre LIMIT :nombre"
+
+/** Favoris des listes actives, films ou séries seulement, ou les deux. */
+private const val FAVORIS_MONTRES =
+    "FROM favori_titre f JOIN liste l ON l.id = f.liste WHERE l.generation > 0 AND l.active = 1 " +
+        "AND (:serie IS NULL OR (substr(f.cle, 1, 2) = '$SERIE_COMPTE' OR substr(f.cle, 1, 3) = '$SERIE_M3U') = :serie)"
+
 @Dao
 interface RequetesPositions {
-    /**
-     * Même adresse d'abord, sinon même nom (D-6). Le nom seul ne suffit que si l'ancienne adresse a quitté la liste :
-     * deux versions d'un film portent souvent le même.
-     */
-    @Query(
-        "SELECT p.* FROM position p WHERE p.liste = :liste AND ((p.empreinte = :empreinte " +
-            "AND (p.cle = :cle OR :empreinte != '')) OR (p.cle = :cle AND NOT EXISTS " +
-            "(SELECT 1 FROM titre x CROSS JOIN categorie y WHERE x.liste = p.liste AND x.cle = p.cle " +
-            "AND +x.empreinte = p.empreinte AND $MONTRE))) " +
-            "ORDER BY p.empreinte = :empreinte DESC, p.cle = :cle DESC, p.quand DESC LIMIT 1",
-    )
+    @Query("SELECT p.* FROM position p WHERE $LE_SIEN")
     suspend fun position(
         liste: Long,
         cle: String,
@@ -174,7 +237,7 @@ interface RequetesPositions {
     ): LigneAffiche?
 
     @Query(
-        "SELECT t.nom, t.serie, t.saison, t.episode, t.affiche FROM titre t " +
+        "SELECT t.nom, t.serie, t.saison, t.episode, t.affiche, t.conteneur, t.annee, t.note FROM titre t " +
             "WHERE t.id = (SELECT t.id $CE_TITRE ORDER BY t.affiche IS NULL LIMIT 1)",
     )
     suspend fun sue(
@@ -183,12 +246,16 @@ interface RequetesPositions {
         empreinte: String,
     ): LigneSue?
 
-    /** Verrous et marques de tous les exemplaires montrés : même clé, même adresse, ou même série. */
+    /**
+     * Verrous et marques de tous les exemplaires montrés, et de ceux dont seul le répertoire se souvient : même clé,
+     * même adresse, ou même série.
+     */
     @Query(
         "SELECT x.verrous, x.adulte FROM titre x CROSS JOIN categorie y " +
             "WHERE x.liste = :liste AND x.cle IN (:cles) AND $MONTRE " +
             "UNION SELECT x.verrous, x.adulte FROM titre x CROSS JOIN categorie y " +
-            "WHERE x.liste = :liste AND x.empreinte = NULLIF(:empreinte, '') AND $MONTRE",
+            "WHERE x.liste = :liste AND x.empreinte = NULLIF(:empreinte, '') AND $MONTRE " +
+            "UNION SELECT x.verrous, x.adulte FROM repertoire x WHERE x.liste = :liste AND x.cle IN (:cles)",
     )
     suspend fun protections(
         liste: Long,
@@ -197,11 +264,7 @@ interface RequetesPositions {
     ): List<LigneProtection>
 
     /** Catégories où cette vidéo se trouvait, d'après les verrous gardés avec elle. */
-    @Query(
-        "SELECT y.id FROM position p JOIN categorie y ON y.liste = p.liste " +
-            "AND instr(p.verrous, char(31) || y.verrou || char(31)) > 0 " +
-            "WHERE p.liste = :liste AND p.cle = :cle AND p.empreinte = :empreinte ORDER BY y.ordre LIMIT :nombre",
-    )
+    @Query("SELECT y.id FROM position $SES_CATEGORIES")
     suspend fun categories(
         liste: Long,
         cle: String,
@@ -259,5 +322,120 @@ interface RequetesPositions {
                 quand = neuve.quand,
             ),
         )
+    }
+
+    @Query("SELECT p.* FROM favori_titre p WHERE $LE_SIEN")
+    suspend fun favori(
+        liste: Long,
+        cle: String,
+        empreinte: String,
+    ): LigneFavoriTitre?
+
+    /** Rien de lisible n'en sort : la page dit quoi montrer. */
+    @Query("SELECT COUNT(*) $FAVORIS_MONTRES")
+    suspend fun nombreFavoris(serie: Boolean?): Int
+
+    /**
+     * Le dernier ajouté d'abord. La page est choisie avant de calculer les verrous. Sans le tri intérieur, SQLite
+     * fondrait les requêtes et recalculerait chaque verrou quatre fois.
+     */
+    @Query(
+        "SELECT v.rang AS id, 0 AS ordre, v.liste, v.cle, v.empreinte, v.conteneur, v.verrouille, " +
+            "CASE WHEN v.verrouille THEN '' ELSE v.nom END AS nom, " +
+            "CASE WHEN v.verrouille THEN NULL ELSE v.annee END AS annee, " +
+            "CASE WHEN v.verrouille THEN NULL ELSE v.note END AS note " +
+            "FROM (SELECT p.*, $POSITION_VERROUILLEE AS verrouille FROM " +
+            "(SELECT f.*, f.cle AS titre, f.rowid AS rang $FAVORIS_MONTRES " +
+            "ORDER BY f.quand DESC, f.rowid DESC LIMIT :nombre OFFSET :depuis) p ORDER BY p.quand DESC LIMIT -1) v " +
+            "ORDER BY v.quand DESC, v.rang DESC",
+    )
+    suspend fun pageFavoris(
+        serie: Boolean?,
+        depuis: Int,
+        nombre: Int,
+    ): List<Titre>
+
+    /** Place de ce favori dans [pageFavoris] : ceux qui passent avant lui. Nulle s'il n'est plus favori. */
+    @Query(
+        "SELECT (SELECT COUNT(*) $FAVORIS_MONTRES AND (f.quand > q.quand OR (f.quand = q.quand " +
+            "AND f.rowid > q.rowid))) FROM favori_titre q " +
+            "WHERE q.liste = :liste AND q.cle = :cle AND q.empreinte = :empreinte",
+    )
+    suspend fun rangFavori(
+        serie: Boolean?,
+        liste: Long,
+        cle: String,
+        empreinte: String,
+    ): Int?
+
+    @Query(
+        "SELECT p.affiche, $POSITION_VERROUILLEE AS verrouille FROM $FAVORIS p " +
+            "WHERE p.liste = :liste AND p.cle = :cle AND p.empreinte = :empreinte",
+    )
+    suspend fun afficheFavori(
+        liste: Long,
+        cle: String,
+        empreinte: String,
+    ): LigneAffiche?
+
+    /** Catégories où ce favori se trouvait, d'après les verrous gardés avec lui. */
+    @Query("SELECT y.id FROM favori_titre $SES_CATEGORIES")
+    suspend fun categoriesFavori(
+        liste: Long,
+        cle: String,
+        empreinte: String,
+        nombre: Int,
+    ): List<Long>
+
+    @Query("DELETE FROM favori_titre WHERE liste = :liste AND cle = :cle AND empreinte = :empreinte")
+    suspend fun effacerFavori(
+        liste: Long,
+        cle: String,
+        empreinte: String,
+    )
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun ecrireFavori(favori: LigneFavoriTitre)
+
+    /** Copié du catalogue, comme une position. Faux, sans rien écrire, si le catalogue ne connaît plus ce titre. */
+    @Transaction
+    suspend fun poserFavori(
+        liste: Long,
+        cle: String,
+        empreinte: String,
+        quand: Long,
+    ): Boolean {
+        val su = sue(liste, cle, empreinte) ?: return false
+        val avant = favori(liste, cle, empreinte)
+        val protections = protections(liste, listOf(cle), empreinte)
+        val verrous = clesDe(avant?.verrous.orEmpty()) + protections.flatMap { clesDe(it.verrous) }
+        // Renommé, ou servi à une nouvelle adresse : le même titre n'est favori qu'une fois.
+        if (avant != null) effacerFavori(liste, avant.cle, avant.empreinte)
+        ecrireFavori(
+            LigneFavoriTitre(
+                liste = liste,
+                cle = cle,
+                empreinte = empreinte,
+                nom = su.nom,
+                conteneur = su.conteneur,
+                adulte = avant?.adulte == true || protections.any { it.adulte },
+                verrous = if (verrous.isEmpty()) "" else verrousDe(verrous.distinct()),
+                annee = su.annee,
+                note = su.note,
+                affiche = su.affiche ?: avant?.affiche,
+                quand = avant?.quand ?: quand,
+            ),
+        )
+        return true
+    }
+
+    /** Ce titre, ou celui qu'il était avant de changer de nom ou d'adresse. */
+    @Transaction
+    suspend fun retirerFavori(
+        liste: Long,
+        cle: String,
+        empreinte: String,
+    ) {
+        favori(liste, cle, empreinte)?.let { effacerFavori(liste, it.cle, it.empreinte) }
     }
 }

@@ -276,9 +276,10 @@ internal fun TitreDePanneau(
 internal fun NoteDePanneau(
     texte: String,
     modifier: Modifier = Modifier,
+    lignes: Int = Int.MAX_VALUE,
 ) {
     val place = modifier.padding(horizontal = LesMesures.contour, vertical = 4.dp)
-    Texte(texte, place, taille = 16, couleur = LesCouleurs.texteDoux)
+    Texte(texte, place, taille = 16, lignes = lignes, couleur = LesCouleurs.texteDoux)
 }
 
 /**

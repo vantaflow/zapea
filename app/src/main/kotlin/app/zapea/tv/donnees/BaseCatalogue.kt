@@ -69,6 +69,8 @@ class LigneCategorie(
     val tentative: Long? = null,
     val echec: CauseEchec? = null,
     val ouverte: Long = 0,
+    /** Dernière fois où tous ses titres sont entrés au répertoire de la recherche. */
+    val indexee: Long? = null,
 )
 
 /** [id] change à chaque chargement : ne jamais le retenir. [cle] et [empreinte] reconnaissent le titre. */
@@ -220,34 +222,53 @@ internal fun clesDe(verrous: String): List<String> = verrous.split(SEPARE).filte
 
 internal const val CODE_CHOISI = "EXISTS (SELECT 1 FROM reglage r WHERE r.cle = '$CODE_PARENTAL')"
 
-/** Exemplaire montré qui porte un verrou, ou la marque adulte alors qu'un code existe. Le code n'est lu qu'une fois. */
-internal const val PROTEGE =
-    "y.id = x.categorie AND y.generation = x.generation AND ((x.adulte = 1 AND $CODE_CHOISI) " +
-        "OR EXISTS (SELECT 1 FROM marque m " +
+/**
+ * Exemplaire [x] marqué adulte ou sans verrou connu, dès qu'un code existe, ou rangé dans une catégorie verrouillée.
+ * Presque tous n'ont qu'une catégorie : son verrou se cherche par l'index. Seuls les autres sont comparés à chaque
+ * verrou posé ; les bornes gardent alors « cf: », « cs: » et « g: ». Le code n'est lu qu'une fois.
+ */
+internal const val PORTE_UN_VERROU =
+    "(((x.adulte = 1 OR x.verrous = '') AND $CODE_CHOISI) " +
+        "OR EXISTS (SELECT 1 FROM marque m WHERE m.liste = x.liste AND m.genre = 'VERROU' " +
+        "AND m.cle = substr(x.verrous, 2, length(x.verrous) - 2)) " +
+        "OR (instr(substr(x.verrous, 2), char(31)) < length(x.verrous) - 1 AND EXISTS (SELECT 1 FROM marque m " +
         "WHERE m.liste = x.liste AND m.genre = 'VERROU' AND m.cle >= 'c' AND m.cle < 'h' " +
-        "AND instr(x.verrous, char(31) || m.cle || char(31)) > 0))"
+        "AND instr(x.verrous, char(31) || m.cle || char(31)) > 0)))"
+
+/** Exemplaire montré qui porte un verrou. */
+internal const val PROTEGE = "y.id = x.categorie AND y.generation = x.generation AND $PORTE_UN_VERROU"
 
 /**
  * Seul endroit qui dit si un titre est verrouillé. Un exemplaire protégé protège tous les autres de la liste : même
- * clé, même adresse (D-6), et chaque épisode avec sa série. Limite : un compte peut ne donner qu'une catégorie par
- * film ; celles qui ne sont pas chargées ne se devinent pas. Les bornes de [PROTEGE] gardent « cf: », « cs: » et
- * « g: ». L'ordre des tables est imposé, et chaque recherche suit son propre index. Sans adresse, `NULLIF` arrête la
- * seconde aussitôt : un « ET » ne l'éviterait pas, SQLite en calcule les deux côtés, et relirait tous les titres.
+ * clé, même adresse (D-6), et chaque épisode avec sa série. Le répertoire de la recherche se souvient aussi des
+ * catégories qui ne sont plus chargées ; celles qui ne l'ont jamais été ne se devinent pas. Conséquence voulue : un
+ * film sorti d'une catégorie verrouillée reste fermé jusqu'à la relecture de cette catégorie.
+ * L'ordre des tables est imposé, et chaque recherche suit son propre index. Sans adresse, `NULLIF` arrête la seconde
+ * aussitôt : un « ET » ne l'éviterait pas, SQLite en calcule les deux côtés, et relirait tous les titres.
  */
 internal const val TITRE_VERROUILLE =
     "(EXISTS (SELECT 1 FROM titre x CROSS JOIN categorie y " +
         "WHERE x.liste = t.liste AND x.cle IN (t.cle, t.serie) AND $PROTEGE) " +
         "OR EXISTS (SELECT 1 FROM titre x CROSS JOIN categorie y " +
-        "WHERE x.liste = t.liste AND x.empreinte = NULLIF(t.empreinte, '') AND $PROTEGE))"
+        "WHERE x.liste = t.liste AND x.empreinte = NULLIF(t.empreinte, '') AND $PROTEGE) " +
+        "OR EXISTS (SELECT 1 FROM repertoire x " +
+        "WHERE x.liste = t.liste AND x.cle IN (t.cle, t.serie) AND $PORTE_UN_VERROU))"
+
+/** Les favoris, avec les mêmes colonnes qu'une position : [POSITION_VERROUILLEE] leur va mot pour mot. */
+internal const val FAVORIS = "(SELECT f.*, f.cle AS titre FROM favori_titre f)"
+
+/** Position ou favori [p] de ce titre [t], ou de sa série. */
+private const val DE_CE_TITRE =
+    "p.liste = t.liste AND (p.titre IN (t.cle, NULLIF(t.serie, '')) OR p.cle = t.cle " +
+        "OR p.empreinte = NULLIF(t.empreinte, ''))"
 
 /**
- * Avant de donner une adresse, plus strict encore : un film commencé garde les verrous de toutes les catégories où il a
- * été vu. Rangé ailleurs par le fournisseur, il reste fermé ici comme dans « Reprendre ».
+ * Avant de donner une adresse, plus strict encore : un film commencé ou favori garde les verrous de toutes les
+ * catégories où il a été vu. Rangé ailleurs par le fournisseur, il reste fermé ici comme dans « Reprendre ».
  */
 internal const val PASSAGE_VERROUILLE =
-    "($TITRE_VERROUILLE OR EXISTS (SELECT 1 FROM position p " +
-        "WHERE p.liste = t.liste AND (p.titre IN (t.cle, NULLIF(t.serie, '')) OR p.cle = t.cle " +
-        "OR p.empreinte = NULLIF(t.empreinte, '')) AND $POSITION_VERROUILLEE))"
+    "($TITRE_VERROUILLE OR EXISTS (SELECT 1 FROM position p WHERE $DE_CE_TITRE AND $POSITION_VERROUILLEE) " +
+        "OR EXISTS (SELECT 1 FROM $FAVORIS p WHERE $DE_CE_TITRE AND $POSITION_VERROUILLEE))"
 
 /** Seul endroit qui dit quels titres se montrent. */
 internal const val TITRES_VISIBLES =
@@ -410,17 +431,21 @@ interface RequetesCatalogue {
 
     /**
      * Tout le catalogue d'une liste disparaît aussitôt, pour être effacé par lots ensuite. Les marques restent, mais
-     * pas les positions : dans un autre compte, les mêmes numéros désignent d'autres films.
+     * ni les positions ni les favoris : dans un autre compte, les mêmes numéros désignent d'autres films.
      */
     @Transaction
     suspend fun retirerTout(liste: Long) {
         retirerCategories(liste)
         oublierCatalogue(liste)
         oublierPositions(liste)
+        oublierFavoris(liste)
     }
 
     @Query("DELETE FROM position WHERE liste = :liste")
     suspend fun oublierPositions(liste: Long)
+
+    @Query("DELETE FROM favori_titre WHERE liste = :liste")
+    suspend fun oublierFavoris(liste: Long)
 
     /** Deux de plus : même des titres en cours d'écriture à côté ne paraîtraient pas. */
     @Query("UPDATE categorie SET ordre = -1, generation = generation + 2, titres = 0 WHERE liste = :liste")
@@ -586,6 +611,36 @@ interface RequetesCatalogue {
         cle: String,
         empreinte: String,
     ): LigneSources?
+
+    /**
+     * Même règle que [sources], pour un titre que le catalogue ne garde plus : dit s'il faut le code avant de demander
+     * quoi que ce soit au fournisseur. Rien d'autre n'en sort.
+     */
+    @Query(
+        "SELECT EXISTS (SELECT 1 FROM (SELECT :liste AS liste, :cle AS cle, :empreinte AS empreinte, '' AS serie) t " +
+            "WHERE $PASSAGE_VERROUILLE)",
+    )
+    suspend fun ferme(
+        liste: Long,
+        cle: String,
+        empreinte: String,
+    ): Boolean
+
+    /** Ce titre après un changement de nom : seule son adresse le reconnaît encore. */
+    @Query(
+        "SELECT t.cle, t.empreinte $TITRES_VISIBLES AND t.liste = :liste AND t.empreinte = NULLIF(:empreinte, '') " +
+            "AND t.serie = '' ORDER BY t.id LIMIT 1",
+    )
+    suspend fun parAdresse(
+        liste: Long,
+        empreinte: String,
+    ): Trace?
+
+    @Query("SELECT t.cle, t.empreinte $TITRES_VISIBLES AND t.liste = :liste AND t.cle = :cle ORDER BY t.id LIMIT 1")
+    suspend fun parNom(
+        liste: Long,
+        cle: String,
+    ): Trace?
 
     /** Le vrai nom ne sort que si le titre est libre, ou si le code vient d'être donné ([permis]). */
     @Query(

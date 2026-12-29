@@ -46,10 +46,10 @@ data class GuideSuivi(
     val octets: Long,
 )
 
-/** [programme] nul : chaîne verrouillée, dont rien n'est dit. */
+/** [chaine] est toujours libre. */
 class Trouve(
     val chaine: Chaine,
-    val programme: Programme?,
+    val programme: Programme,
 )
 
 /** [partiel] : il y en avait trop pour tout regarder. */
@@ -278,28 +278,30 @@ class DonneesGuide internal constructor(
         recherche: Recherche,
         maintenant: Long,
     ): Trouvailles {
-        val places = recherche.demandes.flatMap { requetes.places(it, PLACES_MAX) }.distinctBy { it.id }
+        val precises = trouver(recherche.demandes, maintenant)
+        // Jugé sur ce qui se montre, et non sur les places : un programme verrouillé se devinerait.
+        val large = recherche.repli.takeIf { precises.lus.isEmpty() && it.isNotEmpty() }
+        return if (large == null) precises else trouver(large, maintenant)
+    }
+
+    private suspend fun trouver(
+        demandes: List<String>,
+        maintenant: Long,
+    ): Trouvailles {
+        val places = demandes.flatMap { requetes.places(it, PLACES_MAX) }.distinctBy { it.id }
         val lus = mutableListOf<Trouve>()
-        val dits = mutableSetOf<Any>()
+        val dits = mutableSetOf<Triple<Long, Long, String>>()
         for (lot in ordonner(places, maintenant).chunked(LOT_TROUVES)) {
             val parProgramme = requetes.trouvees(lot.map { it.id }).associateBy { it.programme }
-            // Dix variantes d'une chaîne donnent une seule ligne : la première libre, sinon une verrouillée.
+            // Dix variantes d'une chaîne donnent une seule ligne : la première libre.
             lot.mapNotNull { parProgramme[it.id] }.forEach { ligne ->
-                val chaine = ligne.chaine
-                val trouve =
-                    if (chaine.verrouillee) {
-                        Trouve(chaine.copy(numero = null, groupe = ""), null)
-                    } else {
-                        Trouve(chaine, Programme(ligne.debut, ligne.fin, ligne.titre))
-                    }
                 // Deux guides peuvent annoncer la même chose.
-                val repere: Any = if (chaine.verrouillee) chaine.id else Triple(chaine.id, ligne.debut, ligne.titre)
-                if (dits.add(repere)) lus += trouve
+                val neuf = dits.add(Triple(ligne.chaine.id, ligne.debut, ligne.titre))
+                if (neuf) lus += Trouve(ligne.chaine, Programme(ligne.debut, ligne.fin, ligne.titre))
             }
             if (lus.size >= RESULTATS_MAX) break
         }
-        val ranges = lus.take(RESULTATS_MAX).sortedBy { it.programme == null }
-        return Trouvailles(ranges, places.size >= PLACES_MAX)
+        return Trouvailles(lus.take(RESULTATS_MAX), places.size >= PLACES_MAX)
     }
 
     /** Vide pour une chaîne masquée, ou verrouillée sans [accord]. */

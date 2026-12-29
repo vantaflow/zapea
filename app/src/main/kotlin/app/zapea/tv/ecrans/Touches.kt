@@ -5,6 +5,11 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.delay
 
 /** Temps qu'un bandeau reste à l'écran sans être touché. */
@@ -78,3 +83,21 @@ internal class Annonce {
         }
     }
 }
+
+/**
+ * Appelle [action] quand la souris ou un doigt bouge ou appuie, sans rien prendre aux éléments dessous. Un écran qui
+ * change renvoie la place d'une souris immobile : ce n'est pas un geste.
+ */
+internal fun Modifier.surGesteDeSouris(action: () -> Unit): Modifier =
+    pointerInput(action) {
+        awaitPointerEventScope {
+            var place: Offset? = null
+            while (true) {
+                val evenement = awaitPointerEvent(PointerEventPass.Initial)
+                val ici = evenement.changes.first().position
+                val bouge = place != null && ici != place
+                if (bouge || evenement.type == PointerEventType.Press) action()
+                place = ici
+            }
+        }
+    }

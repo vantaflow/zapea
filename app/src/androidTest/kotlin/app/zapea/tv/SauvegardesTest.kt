@@ -1,9 +1,15 @@
 package app.zapea.tv
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.zapea.coeur.lecture.Usage
 import app.zapea.coeur.listes.InfosListe
+import app.zapea.coeur.listes.Sorte
+import app.zapea.coeur.listes.TitreImporte
 import app.zapea.coeur.sauvegarde.CauseSauvegarde
 import app.zapea.coeur.secrets.Acces
+import app.zapea.tv.donnees.video
+import app.zapea.tv.lecture.Gardien
+import app.zapea.tv.listes.Catalogues
 import app.zapea.tv.listes.Delais
 import app.zapea.tv.listes.Guides
 import app.zapea.tv.listes.MisesAJour
@@ -11,9 +17,11 @@ import app.zapea.tv.listes.Telechargement
 import app.zapea.tv.sauvegarde.Issue
 import app.zapea.tv.sauvegarde.Lecture
 import app.zapea.tv.sauvegarde.Sauvegardes
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +54,11 @@ class SauvegardesTest : EssaiListes() {
         fichier.delete()
     }
 
-    private fun sauvegardes(iterations: Int = 100_000): Sauvegardes {
+    private fun sauvegardes(
+        iterations: Int = 100_000,
+        gardien: Gardien = Gardien(donnees::abonnement, journal::noter),
+        films: Catalogues? = null,
+    ): Sauvegardes {
         val telechargement = Telechargement(journal::noter, delais = Delais(5_000, 10_000))
         val guides = Guides(donnees, telechargement, journal::noter, { true }, portee, { 1_000_000_000L })
         val misesAJour = MisesAJour(donnees, importateur, portee, guides)
@@ -55,12 +67,16 @@ class SauvegardesTest : EssaiListes() {
             importateur = importateur,
             misesAJour = misesAJour,
             guides = guides,
+            films = films ?: catalogues(),
+            gardien = gardien,
             enLigne = reseau,
             portee = portee,
             noter = journal::noter,
             iterations = iterations,
         )
     }
+
+    private fun catalogues() = Catalogues(donnees, Telechargement(journal::noter), journal::noter, { false }, portee)
 
     private suspend fun remplir() {
         reponses["/l"] = {
@@ -98,6 +114,48 @@ class SauvegardesTest : EssaiListes() {
             // Visible tout de suite, encore sans chaînes ; rien n'est demandé hors ligne.
             assertEquals(listOf(0, 2_000), donnees.listes().map { it.chaines })
             assertEquals(0, demandes)
+        }
+
+    /**
+     * Le film tourne encore quand la personne confirme : il s'arrête, sa dernière position s'écrit avant la bascule, et
+     * ne remplace pas celle qui revient.
+     */
+    @Test
+    fun unePositionEnRetardNeRevientPas() =
+        runBlocking {
+            // Rien ne se met à jour ensuite : ce serveur n'existe pas.
+            reseau.value = false
+            val compte = donnees.ajouterListe("Compte", Acces.Xtream("http://x.invalid", "moi", "code"))
+            donnees.importer(compte, chaines(1)) { InfosListe() }
+            donnees.films.ranger(compte, Sorte.FILM, mapOf("5" to "Drames"))
+            val drames = donnees.films.categories(compte, Sorte.FILM).single()
+            donnees.films.remplir(drames.id, sequenceOf(TitreImporte("f:1", "Un film", "mkv")))
+            val film = donnees.films.page(drames.id, 0, 1).single()
+            val video = film.video()
+            donnees.positions.garder(video, 60_000, 3_600_000, finie = false)
+            assertNull(ecrire())
+
+            val gardien = Gardien(donnees::abonnement, journal::noter)
+            val films = catalogues()
+            val ouverte = CompletableDeferred<Unit>()
+            val regarde =
+                launch(Dispatchers.Default) {
+                    val fermer: suspend () -> Unit = { films.garder(video, 1_800_000, 3_600_000, finie = false) }
+                    gardien.tenir(compte, Usage.LECTURE, fermer, { }) {
+                        ouverte.complete(Unit)
+                        awaitCancellation()
+                    }
+                }
+            ouverte.await()
+            val ici = sauvegardes(gardien = gardien, films = films)
+            val lue = ici.preparer(MOT, fichier::inputStream) as Lecture.Prete
+            assertEquals(Issue.FAITE, ici.remplacer(lue, null))
+            regarde.join()
+            films.finirEcritures()
+            val commence = donnees.positions.commences(9).single()
+            assertEquals(60_000L to "Un film", commence.position to commence.nom)
+            assertFalse(commence.liste == compte)
+            assertFalse(journal.lire().contains("Position non gardée"))
         }
 
     @Test

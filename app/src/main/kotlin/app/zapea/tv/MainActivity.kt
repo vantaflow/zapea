@@ -24,6 +24,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Ici plutôt qu'au réveil par Android : après un redémarrage, une clé peut mettre du temps à revenir.
+        zapea.portee.launch { zapea.services.enregistreur.reparer() }
         zapea.portee.launch {
             zapea.services.misesAJour.rattraper()
             zapea.services.guides.rattraper()

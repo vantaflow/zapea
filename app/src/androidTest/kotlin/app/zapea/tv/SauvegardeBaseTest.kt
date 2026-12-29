@@ -3,8 +3,12 @@ package app.zapea.tv
 import android.database.SQLException
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.zapea.coeur.guide.recherche
+import app.zapea.coeur.listes.Episode
 import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.listes.InfosListe
+import app.zapea.coeur.listes.Sorte
+import app.zapea.coeur.listes.TitreImporte
 import app.zapea.coeur.sauvegarde.CauseSauvegarde
 import app.zapea.coeur.sauvegarde.EchecSauvegarde
 import app.zapea.coeur.sauvegarde.EcrivainSauvegarde
@@ -14,9 +18,11 @@ import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
 import app.zapea.coeur.secrets.Relecture
 import app.zapea.tv.donnees.Contenu
+import app.zapea.tv.donnees.INDEX_DEPUIS
 import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.Passage
 import app.zapea.tv.donnees.Reponse
+import app.zapea.tv.donnees.video
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,12 +35,13 @@ import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 
 private const val MOT = "un mot inventé"
+private const val AFFICHE = "http://serveur-invente.invalid/affiche.jpg"
 
 /** Une sauvegarde faite sur une box, relue sur une autre dont la clé est différente. */
 @RunWith(AndroidJUnit4::class)
 class SauvegardeBaseTest : EssaiBase() {
     private val reglages = mapOf("langue" to "en", "delai_listes" to "12", "reprise" to "non")
-    private val tables = listOf("coffre", "liste", "chaine", "marque", "reglage", "guide")
+    private val tables = listOf("coffre", "liste", "chaine", "marque", "reglage", "guide", "favori_titre", "position")
 
     private fun chaine(
         nom: String,
@@ -144,6 +151,153 @@ class SauvegardeBaseTest : EssaiBase() {
             assertTrue(Parental(donnees).essayer("0042") is Reponse.Bon)
             val guide = donnees.guides.suivis().first { it.liste == null }
             assertEquals("http://x.invalid/guide.xml", donnees.guides.source(guide.id)!!.adresse)
+        }
+
+    private suspend fun titres(
+        liste: Long,
+        sorte: Sorte = Sorte.FILM,
+    ) = donnees.films.categories(liste, sorte).flatMap { donnees.films.page(it.id, 0, 9) }
+
+    /** Un compte et un fichier avec des films et une série, favoris et commencés. Rend le compte. */
+    private suspend fun remplirDeFilms(): Long {
+        val compte = donnees.ajouterListe("Compte", Acces.Xtream("x.invalid", "moi", "inventé"))
+        donnees.importer(compte, sequenceOf(ChaineImportee("X", "G", "x:7"))) { InfosListe() }
+        donnees.films.ranger(compte, Sorte.FILM, mapOf("5" to "Drames", "6" to "Nuit"))
+        donnees.films.ranger(compte, Sorte.SERIE, mapOf("5" to "Feuilletons"))
+        val (drames, nuit) = donnees.films.categories(compte, Sorte.FILM)
+        donnees.films.remplir(drames.id, sequenceOf(film(1), film(2, adulte = true)))
+        donnees.films.remplir(nuit.id, sequenceOf(film(3)))
+        val serie = TitreImporte("s:7", "Une série", affiche = AFFICHE, sorte = Sorte.SERIE)
+        val feuilletons = donnees.films.categories(compte, Sorte.SERIE).single()
+        donnees.films.remplir(feuilletons.id, sequenceOf(serie))
+        val fichier = donnees.ajouterListe("Fichier", Acces.Fichier)
+        donnees.importer(fichier, sequenceOf(chaine("Une"))) { InfosListe() }
+        val m3u = TitreImporte("m:|Film M3U", "Film M3U", groupe = "G", repere = "r", adresse = "http://x.invalid/r")
+        donnees.films.remplacerM3u(fichier, listOf(m3u), 0)
+
+        (titres(compte) + titres(compte, Sorte.SERIE) + titres(fichier)).forEach { donnees.favoris.poser(it) }
+        val episode = Episode("e:71", 2, 3, "", "mkv", 0)
+        val suivi = titres(compte, Sorte.SERIE).single().video(episode)
+        donnees.positions.garder(titres(compte).first().video(), 60_000, 3_600_000, finie = false)
+        donnees.positions.garder(suivi, 1_200_000, 2_400_000, finie = false)
+        return compte
+    }
+
+    private fun film(
+        numero: Int,
+        adulte: Boolean = false,
+    ) = TitreImporte("f:$numero", "Film $numero", "mkv", adulte, affiche = AFFICHE, annee = "2019", note = "7.1")
+
+    private suspend fun nomsFavoris() = donnees.favoris.page(null, 0, 9).map { it.nom }
+
+    @Test
+    fun favorisEtPositionsReviennentSurUneAutreTele() =
+        runBlocking {
+            remplirDeFilms()
+            val attendu = donnees.sauvegarde.contenu()
+            assertEquals(5 to 2, attendu.titres to attendu.commences)
+            val noms = listOf("Film M3U", "Une série", "Film 3", "Film 2", "Film 1")
+            assertEquals(noms, nomsFavoris())
+            val elements = elements()
+            autreBox()
+            val prete = preparer(elements)
+            assertEquals(attendu, prete.contenu)
+            // Rien ne se voit avant la bascule.
+            assertTrue(nomsFavoris().isEmpty() && donnees.positions.commences(9).isEmpty())
+            assertTrue(donnees.sauvegarde.remplacer(prete, null))
+            assertEquals(attendu, donnees.sauvegarde.contenu())
+
+            assertEquals(noms, nomsFavoris())
+            val premier = donnees.favoris.page(false, 3, 1).single()
+            assertEquals(listOf("2019", "7.1", "mkv"), premier.run { listOf(annee, note, conteneur) })
+            // Chiffrée de nouveau, avec la clé de cette télé.
+            assertEquals(AFFICHE, donnees.films.affiche(premier))
+            verifierAucuneTrace(contexte, "serveur-invente")
+            val (serie, film) = donnees.positions.commences(9)
+            assertEquals(listOf("Une série", 2, 3, 1_200_000L), serie.run { listOf(nom, saison, episode, position) })
+            assertEquals("e:71" to "s:7", serie.cle to serie.titre)
+            assertEquals(AFFICHE, donnees.positions.affiche(serie))
+            assertEquals("Film 1" to 60_000L, film.nom to film.position)
+        }
+
+    @Test
+    fun unVerrouNeSePerdPasALaRestauration() =
+        runBlocking {
+            val compte = remplirDeFilms()
+            Parental(donnees).choisir("0042", null)
+            donnees.verrouillerCategorie(donnees.films.categories(compte, Sorte.FILM)[1].id)
+            executer("UPDATE favori_titre SET verrous = '' WHERE cle = 's:7'")
+            val masques = listOf("Film M3U", "", "", "", "Film 1")
+            assertEquals(masques, nomsFavoris())
+            // Le même titre écrit deux fois, la seconde sans rien de ce qui le protège.
+            val doublons = elements().flatMap { listOfNotNull(it, (it as? Element.FilmFavori)?.sansVerrou()) }
+            autreBox()
+            assertTrue(donnees.sauvegarde.remplacer(preparer(doublons), null))
+            assertEquals(masques, nomsFavoris())
+            val caches = donnees.favoris.page(null, 1, 3)
+            caches.forEach {
+                assertNull(donnees.films.affiche(it))
+                assertTrue(donnees.films.ferme(it.liste, it.trace))
+            }
+            val accord = (Parental(donnees).essayer("0042") as Reponse.Bon).accord
+            assertEquals(listOf(AFFICHE), caches.map { donnees.films.affiche(it, accord) }.distinct())
+
+            // Le catalogue revient sans la catégorie verrouillée : le film qui en venait reste fermé.
+            val liste = caches.first().liste
+            donnees.films.ranger(liste, Sorte.FILM, mapOf("5" to "Drames"))
+            val drames = donnees.films.categories(liste, Sorte.FILM).single()
+            donnees.films.remplir(drames.id, sequenceOf(film(1), film(3)))
+            val (libre, ferme) = donnees.films.page(drames.id, 0, 9)
+            assertTrue(donnees.films.passage(libre.video()) is Passage.Libre)
+            assertEquals(Passage.Verrouille, donnees.films.passage(ferme.video()))
+        }
+
+    /** Une autre télé a pu oublier d'où venait le titre : sa ligne ne doit rien retirer à la première. */
+    private fun Element.FilmFavori.sansVerrou() =
+        Element.FilmFavori(cle, empreinte, nom, conteneur, false, listOf("cf:5"), affiche, annee, note, quand)
+
+    /** Juste après une restauration, un compte n'a encore aucune catégorie : tout vient de ce qui a été gardé. */
+    @Test
+    fun unTitreRestaureSOuvreAvantQueLeCatalogueSoitLu() =
+        runBlocking {
+            remplirDeFilms()
+            val elements = elements()
+            autreBox()
+            assertTrue(donnees.sauvegarde.remplacer(preparer(elements), null))
+            val garde = donnees.favoris.page(false, 3, 1).single()
+            val commence = donnees.positions.commences(9).last()
+            val liste = garde.liste
+            assertEquals("Film 1" to "Film 1", garde.nom to commence.nom)
+            // Ni adresse, ni catégorie où la chercher ; mais on sait déjà que le code n'est pas demandé.
+            assertEquals(Passage.Illisible, donnees.films.passage(garde.video()))
+            assertTrue(donnees.favoris.categories(garde.liste, garde.trace).isEmpty())
+            assertFalse(donnees.films.ferme(liste, garde.trace))
+
+            donnees.films.ranger(liste, Sorte.FILM, mapOf("5" to "Drames", "6" to "Nuit"))
+            val drames = donnees.films.categories(liste, Sorte.FILM).first()
+            assertEquals(listOf(drames.id), donnees.favoris.categories(garde.liste, garde.trace))
+            assertEquals(listOf(drames.id), donnees.positions.categories(commence))
+            donnees.films.remplir(drames.id, sequenceOf(film(1), film(2, adulte = true)))
+            val retrouve = donnees.films.titre(liste, garde.trace)!!
+            assertEquals("Film 1", retrouve.nom)
+            assertTrue(donnees.films.passage(retrouve.video()) is Passage.Libre)
+            assertEquals(60_000L, donnees.positions.avancement(retrouve.video())!!.positionMs)
+        }
+
+    @Test
+    fun lIndexNePartPas() =
+        runBlocking {
+            remplirDeFilms()
+            donnees.regler(INDEX_DEPUIS, "1")
+            val trouves = donnees.repertoire.chercher(recherche("film")!!)
+            assertEquals(4, trouves.films.size)
+            val elements = elements()
+            assertTrue(elements.none { it is Element.Reglage && it.cle == INDEX_DEPUIS })
+            assertTrue(donnees.sauvegarde.remplacer(preparer(elements), null))
+            // Les listes ne sont plus les mêmes : la préparation en cours n'a plus d'objet.
+            assertNull(donnees.reglage(INDEX_DEPUIS))
+            donnees.retirerInachevees()
+            assertEquals(0, donnees.repertoire.avancement(0).titres)
         }
 
     @Test

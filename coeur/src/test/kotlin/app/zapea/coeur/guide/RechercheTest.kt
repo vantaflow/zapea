@@ -29,6 +29,27 @@ class RechercheTest {
     }
 
     @Test
+    fun `un chiffre seul compte, une lettre seule non`() {
+        assertEquals(listOf("rocky* 2"), demandes("Rocky 2"))
+        assertEquals(listOf("tf* 1"), demandes("TF 1"))
+        assertEquals(listOf("7 vies*"), demandes("7 vies"))
+        assertEquals(listOf("rocky*"), demandes("rocky b"))
+        assertEquals(listOf("matrix* 19*"), demandes("matrix 19"))
+        assertEquals(listOf("2 3"), demandes("2 3"))
+    }
+
+    /** « matrix 1 » s'écrit avant « matrix 1999 » : la liste ne se vide pas entre les deux. */
+    @Test
+    fun `faute de reponse, le chiffre seul est oublie`() {
+        assertEquals(listOf("matrix*"), recherche("matrix 1")!!.repli)
+        assertEquals(listOf("coeur*", "cœur*"), recherche("coeur 3")!!.repli)
+        // Rien de plus large à demander.
+        listOf("matrix", "matrix 19", "rocky b", "2 3", "x 2").forEach {
+            assertEquals(it, emptyList<String>(), recherche(it)!!.repli)
+        }
+    }
+
+    @Test
     fun `les programmes proches de maintenant passent d'abord`() {
         val passes = listOf(Place(1, 0, 10), Place(5, 50, 100))
         val places = passes + listOf(Place(2, 95, 105), Place(3, 200, 210), Place(4, 110, 120))

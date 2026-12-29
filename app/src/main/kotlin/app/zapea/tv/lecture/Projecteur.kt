@@ -86,6 +86,8 @@ class Projecteur(
     private val portee: CoroutineScope,
     private val enLigne: StateFlow<Boolean>,
     private val gardien: Gardien,
+    /** Faux derrière une autre application : aucune demande n'y ouvre de vidéo, d'où qu'elle vienne. */
+    private val devant: () -> Boolean,
     /** Position, durée et fin de la vidéo : à écrire hors de la portée de l'écran. */
     private val garder: (Video, Long, Long, Boolean) -> Unit,
     /** Arrête les textes du catalogue en route, et rend la main une fois que c'est fait. */
@@ -163,6 +165,8 @@ class Projecteur(
         positionMs: Long,
         nouvelle: Seance,
     ) {
+        // Demandée juste avant de passer derrière : elle est oubliée, avec le code donné pour elle.
+        if (!devant()) return fermer()
         connue = positionMs
         seance.value = nouvelle
         ouverture =

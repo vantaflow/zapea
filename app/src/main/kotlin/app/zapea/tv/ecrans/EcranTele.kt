@@ -57,7 +57,6 @@ import app.zapea.coeur.lecture.saut
 import app.zapea.coeur.listes.Genre
 import app.zapea.tv.R
 import app.zapea.tv.donnees.Chaine
-import app.zapea.tv.donnees.Commence
 import app.zapea.tv.donnees.OUI
 import app.zapea.tv.donnees.REPRISE
 import app.zapea.tv.lecture.EtatLecture
@@ -104,9 +103,14 @@ private val PAR_DESSUS = setOf(Mode.GUIDE, Mode.RECHERCHE)
 /** Rien n'y est posé au milieu de l'écran : le message d'une chaîne sans image peut s'y lire. */
 private val A_L_IMAGE = setOf(Mode.VIDEO, Mode.COMMANDES)
 
+/** Android l'écrit en clair, hors de l'application : d'un groupe verrouillé, seule sa liste est gardée. */
 private val GardePlace =
     listSaver<Place?, Any?>(
-        save = { place -> place?.let { listOf(it.liste, it.groupe, it.rang) }.orEmpty() },
+        save = { place ->
+            // Par une seule liste : un « 0 » écrit à côté d'un Long en deviendrait un, et ne se relirait plus.
+            val gardee = if (place?.verrouillee == true) Place(place.liste, null, 0) else place
+            gardee?.let { listOf(it.liste, it.groupe, it.rang) }.orEmpty()
+        },
         restore = { if (it.isEmpty()) null else Place(it[0] as Long, it[1] as String?, it[2] as Int) },
     )
 
@@ -122,9 +126,10 @@ internal fun EcranTele(
     retrouver: Retrouver?,
     reprendre: Boolean,
     repris: () -> Unit,
+    recherche: EtatRecherche,
     aller: (Principal) -> Unit,
     ouvrir: (Route) -> Unit,
-    film: (Commence) -> Unit,
+    versTitre: (Vise, Principal) -> Unit,
 ) {
     val contexte = LocalContext.current
     val portee = rememberPortee()
@@ -140,6 +145,7 @@ internal fun EcranTele(
                 portee = portee,
                 enLigne = enLigne,
                 gardien = services.gardien,
+                enCours = services.enregistreur.enCours,
                 compte = services.compte,
                 rythme = services.rythme,
                 horloge = services.horloge,
@@ -221,6 +227,11 @@ internal fun EcranTele(
         chaines.rafraichir(listes, souvenir)
         chainesLues = true
     }
+    Effet(changements) {
+        // Une mise à jour a pu ranger la chaîne à l'écran dans un groupe verrouillé.
+        val regardee = vision?.regard?.chaine ?: return@Effet
+        if (!regardee.verrouillee && donnees.actuelle(regardee)?.verrouillee == true) zappeur.verifier()
+    }
     Effet(pret && mode == Mode.ACCUEIL, changements, marquages, guides, positions) {
         if (!pret || mode != Mode.ACCUEIL) return@Effet
         accueil.rafraichir(zappeur.etat.value?.regard)
@@ -234,6 +245,8 @@ internal fun EcranTele(
     Effet(mode, aFermer) { if (mode == Mode.ACCUEIL && aFermer) zappeur.fermer() }
     Effet(pret, mode, depuisVideo, vision == null) { if (pret) surVideo = vision != null && regardeLaVideo() }
     Effet(chaines.place) { chaines.place?.let { souvenir = it } }
+    // Vers la vidéo ou un autre écran, la recherche est finie. Vers un titre trouvé, cet écran s'arrête avant.
+    Effet(mode) { if (mode != Mode.RECHERCHE) recherche.oublier() }
 
     val montrer: (Mode) -> Unit = {
         mode = it
@@ -464,7 +477,7 @@ internal fun EcranTele(
                             },
                             depuisLeDebut = depuisLeDebut,
                             options = agir,
-                            film = film,
+                            film = { versTitre(it, Principal.ACCUEIL) },
                             ouvrir = { ouvrir(Route(it)) },
                             aller = choisir,
                         )
@@ -485,7 +498,14 @@ internal fun EcranTele(
                     departGuide?.let { (etendue, chaine) ->
                         EcranGuide(services, menu, choisir, etendue, chaine, enLigne, regarder, ouvrir, fermer)
                     }
-                Mode.RECHERCHE -> EcranRecherche(services, menu, choisir, enLigne, regarder, fermer)
+                Mode.RECHERCHE -> {
+                    val versUnTitre: (Vise) -> Unit = {
+                        // Au retour, la recherche doit être là, même ouverte par-dessus une vidéo : elle ne repart pas.
+                        surVideo = false
+                        versTitre(it, Principal.RECHERCHE)
+                    }
+                    EcranRecherche(services, menu, recherche, choisir, enLigne, regarder, versUnTitre, fermer)
+                }
                 Mode.ACTIONS ->
                     cible?.let {
                         val voir: () -> Unit = {
@@ -546,13 +566,16 @@ internal fun EcranTele(
     }
 }
 
+/** Pas encore d'image, mais elle vient : du fournisseur, ou de l'enregistrement qui commence. */
+private val ARRIVENT = setOf<EtatLecture?>(EtatLecture.Chargement, EtatLecture.VersFichier)
+
 /** Sans image, une vidéo se rouvrirait toute seule derrière l'accueil ; verrouillée, elle y montrerait la sienne. */
 private fun Vision.resteDerriereLAccueil(): Boolean =
-    !regard.chaine.verrouillee && (etat is EtatLecture.Image || etat == EtatLecture.Chargement)
+    !regard.chaine.verrouillee && (etat is EtatLecture.Image || etat in ARRIVENT)
 
 internal fun occupation(etat: EtatLecture?): Occupation =
     when (etat) {
-        EtatLecture.Chargement -> Occupation.OUVERTURE
+        in ARRIVENT -> Occupation.OUVERTURE
         is EtatLecture.Image -> Occupation.IMAGE
         // Des coupures répétées viennent peut-être du guide, si le compte n'admet qu'une connexion.
         is EtatLecture.Essai -> if (etat.refus || etat.numero > 1) Occupation.REFUSEE else Occupation.OUVERTURE

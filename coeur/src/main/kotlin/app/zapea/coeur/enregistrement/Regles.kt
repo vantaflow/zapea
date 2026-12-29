@@ -64,6 +64,19 @@ private const val MARGE_DEPART = 200_000_000L
 /** Vrai s'il reste de quoi enregistrer plus que quelques instants. */
 fun placePourCommencer(libre: Long): Boolean = libre >= PLACE_GARDEE + MARGE_DEPART
 
+/** L'enregistrement le plus long. Android 15 n'en permet pas plus par jour à une application derrière une autre. */
+const val DUREE_MAX_MS = 21_600_000L
+
+/** Arrêts dus au contenu, d'ordinaire dès les premiers octets. */
+private val CONTENUS_REFUSES = setOf(CauseFin.PROTEGE, CauseFin.FMP4, CauseFin.SON_SEPARE, CauseFin.FORMAT)
+private const val DEBUT_REFUSE = 1_000_000L
+
+/** Faux s'il ne reste rien à regarder : ni ses fichiers, ni sa trace ne se gardent. */
+fun seGarde(
+    cause: CauseFin,
+    octets: Long,
+): Boolean = octets > 0 && (cause !in CONTENUS_REFUSES || octets >= DEBUT_REFUSE)
+
 /** Temps laissé, sans rien recevoir, à une connexion perdue. */
 const val PATIENCE_MS = 600_000L
 
@@ -81,6 +94,20 @@ fun attenteListe(
     annonceMs: Long,
     neuve: Boolean,
 ): Long = (if (neuve) annonceMs else annonceMs / 2).coerceIn(ATTENTE_MIN_MS, ATTENTE_MAX_MS)
+
+/** Bouts de suite, d'une couture à l'autre, qui peuvent ne rien montrer avant de ralentir. */
+private const val BOUTS_SANS_IMAGE = 3
+
+/**
+ * Temps à laisser avant le bout suivant quand [bouts] de suite n'ont donné aucune image : un flux peut être fait de
+ * milliers de ruptures, et le lecteur se referait à chacune.
+ */
+fun pauseSansImage(bouts: Int): Long {
+    if (bouts < BOUTS_SANS_IMAGE) return 0
+    // Au-delà de cinq doublements, la limite est atteinte.
+    val doublements = minOf(bouts - BOUTS_SANS_IMAGE, 5)
+    return minOf(ATTENTE_MIN_MS shl doublements, ATTENTE_MAX_MS)
+}
 
 private val NOM_PARTIE = Regex("zapea-\\d{8}-\\d{6}-\\d{1,19}-\\d{2,6}\\.ts")
 

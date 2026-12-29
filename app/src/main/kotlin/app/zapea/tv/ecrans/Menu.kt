@@ -44,7 +44,6 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.zapea.tv.R
-import app.zapea.tv.donnees.Commence
 import app.zapea.tv.donnees.DonneesCatalogue
 
 /** Écrans du menu, dans l'ordre. [nom] sert aux essais. */
@@ -69,14 +68,15 @@ internal val FILMS_ET_SERIES = setOf(Principal.FILMS, Principal.SERIES)
  * Où remettre la sélection en revenant sur l'accueil. En mémoire seulement : la clé d'un film M3U contient son nom, et
  * Android garde le reste hors de l'application.
  */
-sealed interface Retrouver {
+internal sealed interface Retrouver {
     /** Sur l'icône de l'écran quitté. */
     data class DansLeMenu(
         val ecran: Principal,
     ) : Retrouver
 
-    data class UnFilm(
-        val film: Commence,
+    /** Sur la carte de ce titre, commencé ou favori. */
+    class UnFilm(
+        val vise: Vise,
     ) : Retrouver
 
     /** Sur la carte dont on vient de fermer les actions. */

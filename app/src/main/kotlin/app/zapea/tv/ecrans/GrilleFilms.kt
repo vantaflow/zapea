@@ -3,7 +3,7 @@ package app.zapea.tv.ecrans
 import android.view.KeyEvent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +72,7 @@ class ActionsFilms(
     val ouvrir: (Titre) -> Unit,
     /** Vrai si la touche OK est encore maintenue. */
     val options: (Categorie, clavier: Boolean) -> Unit,
+    val optionsDuTitre: (Titre, clavier: Boolean) -> Unit,
 )
 
 /** Un seul élément reçoit les flèches, et seul ce qui est visible existe : 20 000 titres n'en coûtent pas plus. */
@@ -86,7 +87,11 @@ internal fun GrilleFilms(
 ) {
     Effet(etat.categorie?.id, etat.planche.premiere, etat.planche.nombre, etat.planche.colonnes) { etat.charger() }
     val options: (Boolean) -> Unit = { clavier ->
-        if (!etat.dansTitres) etat.categorie?.let { actions.options(it, clavier) }
+        if (etat.dansTitres) {
+            etat.choisi?.let { actions.optionsDuTitre(it, clavier) }
+        } else {
+            etat.categorie?.takeIf { !it.favoris }?.let { actions.options(it, clavier) }
+        }
     }
     val valider: () -> Unit = {
         if (etat.dansTitres) {
@@ -133,14 +138,26 @@ internal fun GrilleFilms(
         }
         val large = LesMesures.large
         val place = if (large) Modifier.width(LARGEUR_CATEGORIES) else Modifier.weight(1f)
-        ColonneChoix(etat.gauche, !etat.dansTitres, place, "categorie", choisir, appuyer) { index, encre, choisie ->
+        ColonneChoix(
+            fenetre = etat.gauche,
+            active = !etat.dansTitres,
+            modifier = place,
+            nom = "categorie",
+            choisir = choisir,
+            appuyer = appuyer,
+            avecActions = { etat.categories?.getOrNull(it)?.favoris != true },
+        ) { index, encre, choisie ->
             etat.categories?.getOrNull(index)?.let { UneCategorie(it, plusieursListes, encre, choisie) }
         }
         BoxWithConstraints(Modifier.weight(if (large) 1f else 2f).fillMaxHeight()) {
             val colonnes = (maxWidth / LARGEUR_CARTE).toInt().coerceIn(2, COLONNES_MAX)
             val lignes = (maxHeight / HAUTEUR_CARTE).toInt().coerceIn(1, LIGNES_MAX)
             Effet(colonnes, lignes) { etat.cadrer(colonnes, lignes) }
-            Cartes(etat, affiches) {
+            val appuyerSurUnTitre: (Int) -> Unit = {
+                etat.viserTitre(it)
+                options(false)
+            }
+            Cartes(etat, affiches, appuyerSurUnTitre) {
                 etat.viserTitre(it)
                 etat.choisi?.let(actions.ouvrir)
             }
@@ -165,6 +182,7 @@ private fun EtatFilms.traiter(touche: Int): Boolean {
 private fun Cartes(
     etat: EtatFilms,
     affiches: Affiches,
+    appuyer: (Int) -> Unit,
     choisir: (Int) -> Unit,
 ) {
     val planche = etat.planche
@@ -186,7 +204,11 @@ private fun Cartes(
                                         .weight(1f)
                                         .fillMaxHeight()
                                         .focusProperties { canFocus = false }
-                                        .clickable(null, indication = null) { choisir(rang) }
+                                        .combinedClickable(
+                                            interactionSource = null,
+                                            indication = null,
+                                            onLongClick = { appuyer(rang) },
+                                        ) { choisir(rang) }
                                         .testTag(if (choisie) "titre-choisi" else "titre"),
                             )
                         } else {
@@ -218,10 +240,12 @@ private fun RowScope.UneCategorie(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (categorie.verrouillee) Dessin(Icone.CADENAS, encre, cote = 16.dp)
+        if (categorie.favoris) Dessin(Icone.FAVORI, encre, cote = 16.dp, plein = true)
         Column(Modifier.weight(1f)) {
-            val nom = categorie.nom.ifEmpty { stringResource(R.string.groupe_sans_nom) }
-            Texte(nom, taille = 17, lignes = 1, couleur = encre, gras = choisie)
-            if (plusieursListes) Texte(categorie.nomListe, taille = 12, lignes = 1, couleur = encre)
+            Texte(categorie.nomLisible(), taille = 17, lignes = 1, couleur = encre, gras = choisie)
+            // Les favoris viennent de toutes les listes : aucun nom de liste à dire.
+            val liste = categorie.nomListe.takeIf { plusieursListes && !categorie.favoris }
+            if (liste != null) Texte(liste, taille = 12, lignes = 1, couleur = encre)
         }
         // Jamais ouverte, elle n'a pas encore de nombre à montrer.
         if (categorie.titres > 0) Texte("${categorie.titres}", taille = 14, couleur = encre)
@@ -326,12 +350,19 @@ internal fun Titre.enClair(): String =
     if (verrouille && nom.isEmpty()) stringResource(R.string.titre_verrouille) else nom
 
 @Composable
+private fun Categorie.nomLisible(): String =
+    when {
+        favoris -> stringResource(R.string.groupe_favoris)
+        else -> nom.ifEmpty { stringResource(R.string.groupe_sans_nom) }
+    }
+
+@Composable
 internal fun Categorie.titre(
     plusieursListes: Boolean,
     vu: Boolean = false,
 ): String {
-    val propre = nom.ifEmpty { stringResource(R.string.groupe_sans_nom) }
-    val situe = if (plusieursListes) stringResource(R.string.chaine_annonce, propre, nomListe) else propre
+    val propre = nomLisible()
+    val situe = if (plusieursListes && !favoris) stringResource(R.string.chaine_annonce, propre, nomListe) else propre
     // Jamais ouverte, elle n'a pas encore de nombre à montrer.
     val compte = if (titres > 0) stringResource(R.string.groupe_nombre, situe, titres) else situe
     return if (verrouillee) verrouille(compte, vu) else compte

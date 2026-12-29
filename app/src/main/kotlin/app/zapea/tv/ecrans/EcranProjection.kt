@@ -62,10 +62,10 @@ private const val SANS_SAUTS_MS = 7_000L
 
 private enum class ModeFilm { VIDEO, COMMANDES, SON_ET_IMAGE }
 
-/** Épisode proposé à la fin d'un autre. [seul] : il part de lui-même. */
+/** Épisode proposé à la fin d'un autre. */
 private class Suivant(
     val episode: Episode,
-    val seul: Boolean,
+    val suite: Suite,
 )
 
 /**
@@ -85,6 +85,7 @@ internal fun EcranProjection(
     val donnees = services.donnees
     val titre = demande.titre
     val surface = remember { SurfaceView(contexte) }
+    val devant = rememberDevant()
     val projecteur =
         remember {
             Projecteur(
@@ -94,10 +95,12 @@ internal fun EcranProjection(
                 portee = portee,
                 enLigne = services.enLigne,
                 gardien = services.gardien,
+                devant = devant,
                 garder = services.films::garder,
                 ceder = services.films::ceder,
                 compte = services.compte,
                 rythme = services.rythme,
+                horloge = services.chrono,
             )
         }
     var ici by remember { mutableStateOf(demande) }
@@ -111,9 +114,11 @@ internal fun EcranProjection(
     // Appui long encore maintenu : il a ouvert le bandeau, il ne doit pas y choisir un bouton.
     var avaler by remember { mutableStateOf(false) }
     val annonce = remember { Annonce() }
+    val enchainement = remember { Enchainement() }
     val seance by projecteur.etat.observer()
     val sousTitres by projecteur.sousTitres.observer()
     val marquages by donnees.marquages.observer()
+    val changements by donnees.films.changements.observer()
     // Déjà en mémoire, ou rien : aucune image ne se demande pendant la lecture.
     val affiche by rememberLu<ImageBitmap?>(null, titre) {
         value = services.affiches.gardee(titre, demande.accord)?.asImageBitmap()
@@ -122,6 +127,7 @@ internal fun EcranProjection(
     // Garde l'endroit, ferme la connexion et oublie le code. Au retour d'une autre application, rien ne repart seul.
     val liberer: () -> Unit = {
         projecteur.fermer()
+        ici = ici.avec(accord = null)
         services.guides.lecture(Occupation.LIBRE)
     }
     DisposableEffect(Unit) { onDispose { liberer() } }
@@ -149,13 +155,17 @@ internal fun EcranProjection(
     // Lu à la source : la copie de l'écran peut avoir une image de retard sur ce qui vient d'être lancé.
     Effet(lancee, seance == null) { if (lancee && projecteur.etat.value == null) sortir() }
     Effet(seance?.etat) { services.guides.lecture(occupation(seance?.etat)) }
-    Effet(marquages) {
-        // Un verrou posé pendant la lecture : le projecteur ne le relirait qu'à sa prochaine ouverture.
-        if (ici.accord == null && donnees.films.actuel(titre)?.verrouille != false) {
+    // Un verrou posé pendant la lecture : le projecteur ne le relirait qu'à sa prochaine ouverture. Vidéo déjà fermée,
+    // derrière une autre application par exemple : il n'y a plus rien à faire ici.
+    val fermerSi: (Boolean) -> Unit = { verrouille ->
+        if (verrouille && ici.accord == null && projecteur.etat.value != null) {
             liberer()
             quitter()
         }
     }
+    Effet(marquages) { fermerSi(donnees.films.actuel(titre)?.verrouille != false) }
+    // Une mise à jour a pu le ranger ailleurs. S'il manque un instant pendant qu'elle s'écrit, il continue.
+    Effet(changements) { fermerSi(donnees.films.actuel(titre)?.verrouille == true) }
     Effet(ici) { suiteConnue = suiteDe(ici, services) }
     val finie = seance?.finie == true
     Effet(finie, ici.video) {
@@ -163,8 +173,10 @@ internal fun EcranProjection(
         // Plus rien n'est ouvert : la fiche peut être demandée, si l'épisode est parti de l'accueil sans elle.
         val complete = if (titre.serie) avecSesEpisodes(ici, porte, services) else ici
         val episode = suiteDe(complete, services) ?: return@Effet sortir()
+        // Quittée pendant cette demande : la suite ne doit rien rouvrir, ni reprendre le code oublié.
+        if (projecteur.etat.value !== fin) return@Effet
         ici = complete
-        suivant = Suivant(episode, seul = fin.enchainer)
+        suivant = Suivant(episode, enchainement.suite(fin.enchainer))
     }
     Effet(seance?.avancer == false) {
         if (seance?.avancer != false || sansSautsDit) return@Effet
@@ -185,10 +197,11 @@ internal fun EcranProjection(
             .background(Color.Black)
             .onPreviewKeyEvent { evenement ->
                 gestes++
+                enchainement.geste()
                 val avalee = avaler && evenement.nativeKeyEvent.keyCode in VALIDER
                 if (avalee && evenement.type == KeyEventType.KeyUp) avaler = false
                 avalee
-            },
+            }.surGesteDeSouris(enchainement::geste),
         contentAlignment = Alignment.Center,
     ) {
         val image = etat as? EtatLecture.Image
@@ -205,8 +218,28 @@ internal fun EcranProjection(
             // Fin d'un épisode repris de l'accueil : ses voisins sont en train d'être demandés.
             val attente = if (finie && titre.serie && suivant == null) stringResource(R.string.chargement) else null
             val messages = listOfNotNull(seance?.let { messageFilm(it) }, gardee, attente)
-            val dessous = textes.dessus.takeIf { titre.serie }
-            VoileFilm(nom, dessous, affiche, messages, muet = etat == EtatLecture.Verrou)
+            val encart: (@Composable () -> Unit)? =
+                suivant?.takeIf { finie }?.let { prochain ->
+                    {
+                        val sien = titre.demande(ici.accord, porte.bilan, null, prochain.episode)
+                        key(sien.video) {
+                            EncartSuite(
+                                nom = sien.textes(nom).titre.orEmpty(),
+                                suite = prochain.suite,
+                                partir = {
+                                    enchainement.parti()
+                                    enchainer(prochain.episode)
+                                },
+                                lancer = {
+                                    enchainement.geste()
+                                    enchainer(prochain.episode)
+                                },
+                                annuler = sortir,
+                            )
+                        }
+                    }
+                }
+            VoileFilm(nom, ici.situation(), affiche, messages, muet = etat == EtatLecture.Verrou, cote = encart)
         } else {
             SousTitres(sousTitres, ratio, sousBandeau = informe || mode == ModeFilm.COMMANDES)
         }
@@ -222,21 +255,14 @@ internal fun EcranProjection(
                 suivant = suiteConnue?.let { episode -> { enchainer(episode) } },
             )
         val courante = seance
-        val prochain = suivant
         when {
             courante == null -> Unit
-            finie -> {
-                if (prochain != null) {
-                    val sien = titre.demande(ici.accord, porte.bilan, null, prochain.episode)
-                    val appele = sien.textes(nom).titre.orEmpty()
-                    key(sien.video) {
-                        EncartSuite(appele, prochain.seul, { enchainer(prochain.episode) }, sortir)
-                    }
-                }
-            }
+            // Déjà posé avec le voile, à côté du texte.
+            finie -> Unit
             etat == EtatLecture.Verrou ->
                 Panneau {
                     DemanderCode(services.parental, sortir) { donne ->
+                        porte.accorder(donne)
                         lancer(ici.avec(accord = donne, departMs = projecteur.position()))
                     }
                 }
@@ -303,6 +329,15 @@ private fun Demande.textes(nom: String): TexteBandeau {
             TexteBandeau(stringResource(R.string.avec_point, nom, place), sien, "film-titre")
         }
     }
+}
+
+/** « Saison 1, épisode 4 · Brouillard », sans répéter le nom de la série ; nul pour un film. */
+@Composable
+private fun Demande.situation(): String? {
+    val saison = video.saison
+    val numero = video.numero
+    val place = if (saison == null || numero == null) null else stringResource(R.string.saison_episode, saison, numero)
+    return listOfNotNull(place, episode?.nom?.ifEmpty { null }).joinToString(" · ").ifEmpty { null }
 }
 
 /** L'image seule : les flèches avancent et reculent, OK met en pause. [ouvrir] : vrai si OK est encore maintenu. */

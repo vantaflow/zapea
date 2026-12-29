@@ -51,6 +51,8 @@ class ContrasteTest {
             verifier("doux", c.texteDoux, fond)
             verifier("contour", c.contour, fond, VISIBLE)
         }
+        // Cœur d'un favori, sur son affiche.
+        pastilles.forEach { verifier("cœur", c.accent, it, VISIBLE) }
         // Exemple d'un champ vide, puis icône d'une ligne choisie.
         verifier("discret sur bouton", c.texteDiscret, c.bouton)
         verifier("sur le corail", c.surAccent, c.accent)

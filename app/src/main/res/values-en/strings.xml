@@ -304,7 +304,7 @@
     <string name="sauvegarde_faite_telephone">Backup sent. Check that the file is on the phone.</string>
     <string name="sauvegarde_du">Backup from %1$s: %2$s</string>
     <string name="sauvegarde_remplace">Will be replaced, with your settings: %1$s</string>
-    <string name="sauvegarde_contenu">lists %1$d, favorites %2$d, hidden %3$d, locks %4$d, added guides %5$d</string>
+    <string name="sauvegarde_contenu">lists %1$d, favorites %2$d, hidden %3$d, locks %4$d, added guides %5$d, favorite movies and series %6$d, started %7$d</string>
     <string name="sauvegarde_remplacer">Replace everything</string>
     <string name="sauvegarde_avec_code">This backup contains a parental code.</string>
     <string name="sauvegarde_garder_code">Keep the backup’s code</string>
@@ -366,6 +366,32 @@
     <string name="ensuite">Next: %1$s</string>
     <string name="plus">More</string>
     <string name="et_plus">%1$s · hold OK: more</string>
+
+    <!-- S-35 -->
+    <string name="enregistrement_canal">Recording in progress</string>
+    <string name="enregistrement_canal_fin">End of a recording</string>
+    <string name="enregistrement_en_cours">Recording in progress</string>
+    <string name="enregistrement_de">Recording: %1$s</string>
+    <string name="enregistrement_arreter">Stop</string>
+    <string name="enregistrement_fini">Recording stopped</string>
+    <string name="enregistrement_garde">What was already recorded has been kept.</string>
+    <string name="fin_arrete">You stopped it.</string>
+    <string name="fin_terminee">The channel stopped broadcasting.</string>
+    <string name="fin_duree">The longest duration has been reached.</string>
+    <string name="fin_place">There is not enough space left.</string>
+    <string name="fin_support">The USB stick or drive was removed.</string>
+    <string name="fin_ecriture">The recording could not be written. The USB stick or drive may be damaged.</string>
+    <string name="fin_connexion">The connection to the channel was lost.</string>
+    <string name="fin_refus">Your provider refused access, or too many devices are connected.</string>
+    <string name="fin_protege">This channel is copy-protected.</string>
+    <string name="fin_fmp4">This channel uses a format that cannot be recorded (fMP4).</string>
+    <string name="fin_son_separe">This channel’s sound arrives separately: it cannot be recorded.</string>
+    <string name="fin_format">This channel’s format cannot be recorded.</string>
+    <string name="fin_verrouillee">The channel has been locked. The code is needed to record it.</string>
+    <string name="fin_absente">The channel is no longer in your list, or its login details must be entered again.</string>
+    <string name="fin_deja_en_cours">Another recording is already in progress.</string>
+    <string name="fin_android">Android did not allow recording right now.</string>
+    <string name="fin_interrompu">The app closed during the recording.</string>
     <!-- S-49 -->
     <string name="avec_point">%1$s · %2$s</string>
     <string name="un_film">Movie</string>
@@ -389,4 +415,24 @@
     <string name="film_coupe">The connection was lost. This video can only restart from the beginning.</string>
     <string name="place_gardee">Your place is kept: %1$s</string>
     <string name="film_recharge">Looking for this title at your provider…</string>
+    <string name="toujours_la">Still watching?</string>
+    <string name="suite_arreter">Stop</string>
+    <!-- S-29 -->
+    <string name="recherche_verrous">Locked items do not appear here.</string>
+    <string name="vos_films">Your films</string>
+    <string name="voir_la_fiche">Open details</string>
+    <string name="films_et_series">Movies and series</string>
+    <string name="titres_partiels">Many titles: be more specific</string>
+    <string name="index_limite">Movies and series: search limited to categories already opened (%1$d of %2$d)</string>
+    <string name="index_limite_vide">Movies and series: search limited to categories already opened</string>
+    <string name="index_preparer">Prepare full search</string>
+    <string name="index_avant">Zapéa reads the list of movies and series, one category at a time. Allow about fifteen minutes, and up to 100 MB on this device. It pauses while a video is open, then resumes.</string>
+    <string name="index_commencer">Start</string>
+    <string name="index_avance">%1$d categories read out of %2$d</string>
+    <string name="index_pause">Paused while a video is open, %1$d of %2$d</string>
+    <string name="index_attente">Waiting for the network, %1$d of %2$d</string>
+    <string name="index_reprendre">Resume</string>
+    <string name="index_place">Not enough space: 300 MB must be free</string>
+    <string name="index_complete">Full search of %1$s, %2$s titles</string>
+    <string name="index_sauf">Full search. Unreadable categories: %1$d</string>
 </resources>

@@ -36,6 +36,8 @@ import app.zapea.coeur.lecture.Rythme
 import app.zapea.tv.donnees.Parental
 import app.zapea.tv.ecrans.AppZapea
 import app.zapea.tv.ecrans.Services
+import app.zapea.tv.enregistrement.Enregistreur
+import app.zapea.tv.enregistrement.dossiersApp
 import app.zapea.tv.lecture.Gardien
 import app.zapea.tv.lecture.Lecteur
 import app.zapea.tv.listes.Affiches
@@ -43,6 +45,7 @@ import app.zapea.tv.listes.Catalogues
 import app.zapea.tv.listes.Comptes
 import app.zapea.tv.listes.Delais
 import app.zapea.tv.listes.Guides
+import app.zapea.tv.listes.Indexeur
 import app.zapea.tv.listes.Logos
 import app.zapea.tv.listes.MisesAJour
 import app.zapea.tv.listes.Telechargement
@@ -92,8 +95,15 @@ abstract class EssaiEcrans : EssaiListes() {
     /** Heure vue par le guide des programmes. */
     protected var heureGuide = System.currentTimeMillis()
 
+    /** Temps de lecture ajouté au vrai : une minute de film se regarde alors en un instant. */
+    protected var regardeMs = 0L
+
     /** Temps écoulé depuis le démarrage de l'appareil, pour le code parental. */
     protected var depuisDemarrage = 1_000_000L
+
+    /** Place libre sur l'appareil, pour préparer la recherche complète. */
+    @Volatile
+    protected var placeLibre = PLACE_LIBRE
 
     /** Réponse du faux sélecteur de fichiers. */
     protected var selecteur: () -> Any? = { null }
@@ -118,6 +128,19 @@ abstract class EssaiEcrans : EssaiListes() {
         val telechargement = Telechargement(journal::noter, delais = Delais(5_000, 10_000))
         guides =
             Guides(donnees, telechargement, journal::noter, { reseau.value }, portee, { PLACE_LIBRE }) { maintenant }
+        val gardien = Gardien(donnees::abonnement, journal::noter)
+        val enregistreur =
+            Enregistreur(
+                donnees = donnees,
+                gardien = gardien,
+                enLigne = reseau,
+                portee = portee,
+                noter = journal::noter,
+                // Le vrai service ne connaît que la vraie application : il a ses propres essais.
+                veiller = { true },
+                dossiers = { dossiersApp(contexte) },
+                rythme = rythme,
+            )
         val catalogues = Catalogues(donnees, telechargement, journal::noter, { reseau.value }, portee)
         misesAJour = MisesAJour(donnees, importateur, portee, guides, catalogues) { maintenant }
         services =
@@ -135,6 +158,8 @@ abstract class EssaiEcrans : EssaiListes() {
                         importateur = importateur,
                         misesAJour = misesAJour,
                         guides = guides,
+                        films = catalogues,
+                        gardien = gardien,
                         enLigne = reseau,
                         portee = portee,
                         noter = journal::noter,
@@ -142,15 +167,30 @@ abstract class EssaiEcrans : EssaiListes() {
                         iterations = 100_000,
                     ),
                 films = catalogues,
+                indexeur =
+                    Indexeur(
+                        donnees = donnees,
+                        catalogues = catalogues,
+                        occupe = gardien.occupe,
+                        enLigne = reseau,
+                        libre = { placeLibre },
+                        portee = portee,
+                        noter = journal::noter,
+                        reposMs = 1_000,
+                    ),
                 affiches = Affiches(donnees),
                 enLigne = reseau,
                 compte = Comptes(donnees, journal::noter)::etat,
                 rythme = rythme,
-                gardien = Gardien(donnees::abonnement, journal::noter),
+                gardien = gardien,
+                enregistreur = enregistreur,
                 lecteur = { vraiLecteur(it) ?: lecteur },
                 horloge = { heureGuide },
+                chrono = { SystemClock.elapsedRealtime() + regardeMs },
                 journal = journal::lire,
             )
+        // Comme l'application au départ : elle suit ensuite ce qui est à l'écran.
+        services.indexeur.demarrer()
         android.setContent { if (affiches) key(ouverture) { Factices { AppZapea(services, "TEMOIN") } } }
     }
 

@@ -15,6 +15,7 @@ import app.zapea.coeur.listes.estEchue
 import app.zapea.coeur.listes.lireFicheFilm
 import app.zapea.coeur.listes.lireFicheSerie
 import app.zapea.coeur.listes.lireGroupes
+import app.zapea.coeur.listes.lireUn
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.donnees.Accord
@@ -24,6 +25,7 @@ import app.zapea.tv.donnees.LigneCategorie
 import app.zapea.tv.donnees.Liste
 import app.zapea.tv.donnees.Titre
 import app.zapea.tv.donnees.Video
+import app.zapea.tv.donnees.auRepertoire
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -31,6 +33,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -40,7 +44,22 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.FilterInputStream
 import java.io.IOException
+import java.io.InputStream
+
+/** Titres écrits d'un coup au répertoire de la recherche. */
+private const val LOT_INDEX = 500
+
+/** Insister ferait bloquer le compte, ou remplirait en vain la mémoire de l'appareil. */
+private val ARRETS_NETS =
+    setOf(
+        CauseEchec.REFUSE,
+        CauseEchec.EXPIRE,
+        CauseEchec.A_RESSAISIR,
+        CauseEchec.CERTIFICAT,
+        CauseEchec.ENREGISTREMENT,
+    )
 
 /** Âge à partir duquel une catégorie est reprise à son ouverture. */
 private const val DELAI_CATALOGUE_MS = 24 * HEURE_MS
@@ -61,6 +80,23 @@ sealed interface BilanFiche {
     data class Echec(
         val raison: CauseEchec,
     ) : BilanFiche
+}
+
+/** Ce qu'a donné la lecture d'une catégorie pour la seule recherche. */
+sealed interface BilanIndex {
+    /** [caracteres] : ceux des textes gardés. */
+    class Faite(
+        val caracteres: Long,
+    ) : BilanIndex
+
+    /** Passée après une demande de la personne, une vidéo, ou une liste en train de changer : à reprendre. */
+    data object Cedee : BilanIndex
+
+    /** [net] : aucune autre catégorie ne doit être demandée. */
+    class Echec(
+        val raison: CauseEchec,
+        val net: Boolean,
+    ) : BilanIndex
 }
 
 /**
@@ -92,6 +128,9 @@ class Catalogues(
     private var ouverte = 0L
     private var forcee = false
 
+    /** Lecture pour la recherche : la seule demande que personne n'attend. */
+    private var fond: Job? = null
+
     /** Change à chaque arrêt : ce qui se faisait en plusieurs demandes ne continue pas. */
     @Volatile
     private var arrets = 0
@@ -102,6 +141,7 @@ class Catalogues(
     /** Relit les listes de catégories échues des comptes actifs. Aucun titre n'est demandé. */
     suspend fun rafraichir(forcer: Boolean = false) {
         val depart = arrets
+        passerDevant()
         for (liste in donnees.listes().filter { it.estUnCompteOuvert() }) {
             for (sorte in Sorte.entries) {
                 if (arrets != depart) return
@@ -125,6 +165,7 @@ class Catalogues(
         // Rouvrir la même ne recommence pas tout.
         travail?.takeIf { !forcer && ouverte == categorie && it.isActive }?.let { return it }
         travail?.cancel()
+        passerDevant()
         ouverte = categorie
         forcee = forcer
         val nouveau =
@@ -164,25 +205,35 @@ class Catalogues(
     private fun retenir(
         demande: Job,
         liste: Long,
+        deFond: Boolean,
     ): Boolean {
         if (liste in fermees) return false
         demandes[demande] = liste
+        if (deFond) fond = demande
         return true
     }
 
     @Synchronized
     private fun rendre(demande: Job) {
         demandes -= demande
+        if (fond === demande) fond = null
+    }
+
+    /** La personne attend : ce qui se lit pour la recherche rend la connexion, et reprendra ensuite. */
+    @Synchronized
+    private fun passerDevant() {
+        fond?.cancel()
     }
 
     /** Une seule connexion à la fois, et rien pour une liste en train de changer. */
     private suspend fun demander(
         liste: Long,
+        deFond: Boolean = false,
         action: suspend () -> Unit,
     ) {
         coroutineScope {
             val demande = launch(start = CoroutineStart.LAZY) { uneSeule.withLock { action() } }
-            if (retenir(demande, liste)) {
+            if (retenir(demande, liste, deFond)) {
                 demande.invokeOnCompletion { rendre(demande) }
                 demande.start()
             } else {
@@ -203,6 +254,7 @@ class Catalogues(
         // Liste en train de changer, ou demande arrêtée par ce changement.
         var bilan: BilanFiche = BilanFiche.Echec(CauseEchec.COUPEE)
         val interrompue = interrompre()
+        passerDevant()
         demander(actuel.liste) {
             val echec =
                 essayer {
@@ -221,6 +273,72 @@ class Catalogues(
         // Fiche quittée avant la fin : l'écran rouvre lui-même sa catégorie.
         interrompue?.let(::reprendre)
         return bilan
+    }
+
+    /**
+     * Lit une catégorie pour la recherche, sans la garder au catalogue. Passe après tout ce que la personne demande.
+     * Coupée, elle laisse au répertoire ce qui y était déjà. Ne lève jamais d'erreur.
+     */
+    suspend fun repertorier(ligne: LigneCategorie): BilanIndex {
+        var bilan: BilanIndex = BilanIndex.Cedee
+        demander(ligne.liste, deFond = true) {
+            if (donnees.listes().none { it.id == ligne.liste && it.estUnCompteOuvert() }) return@demander
+            var net = false
+            val echec =
+                essayer {
+                    val adresse = compte(ligne.liste).titres(ligne.sorte, ligne.cle)
+                    if (adresse == null) throw EchecLecture(CauseEchec.PAS_UNE_LISTE)
+                    telechargement.lire(adresse) { recu ->
+                        val gardes = garderPourChercher(ligne, recu) { net = true }
+                        bilan = BilanIndex.Faite(gardes)
+                    }
+                }
+            if (echec != null) {
+                val raison = noterCause("Recherche", echec)
+                bilan = BilanIndex.Echec(raison, net || raison in ARRETS_NETS)
+            }
+        }
+        return bilan
+    }
+
+    /**
+     * Rend le nombre de caractères gardés. [renoncer] : le fournisseur ignore la catégorie demandée et enverrait tout
+     * son catalogue à chaque fois, ou le répertoire est plein. Rien ne sert alors de continuer avec une autre.
+     */
+    private suspend fun garderPourChercher(
+        ligne: LigneCategorie,
+        recu: Recu,
+        renoncer: () -> Unit,
+    ): Long {
+        val suivi = donnees.repertoire.suivre(ligne)
+        lateinit var lecteur: LecteurTitres
+        val verifier: () -> Unit = {
+            if (lecteur.etrangers > 0) {
+                renoncer()
+                throw EchecLecture(CauseEchec.PAS_UNE_LISTE)
+            }
+        }
+        lecteur = LecteurTitres(FluxVeille(recu.flux, verifier), ligne.sorte, ligne.cle)
+        var caracteres = 0L
+        try {
+            for (lot in lecteur.titres().chunked(LOT_INDEX)) {
+                currentCoroutineContext().ensureActive()
+                val lignes = lot.map { it.auRepertoire(ligne) }
+                caracteres += lignes.sumOf { it.nom.length + it.cle.length + it.verrous.length }
+                suivi.recevoir(lignes)
+                if (suivi.plein) {
+                    renoncer()
+                    throw EchecLecture(CauseEchec.TROP_GROS)
+                }
+            }
+        } catch (e: EchecLecture) {
+            verifier()
+            // Une catégorie peut être vide : elle est lue, et ce qui y était reste cherchable.
+            if (e.raison != CauseEchec.VIDE) throw e
+        }
+        verifier()
+        suivi.finir()
+        return caracteres
     }
 
     private suspend fun ficheM3u(
@@ -274,6 +392,9 @@ class Catalogues(
             }
         }
     }
+
+    /** Rend la main quand toutes les positions déjà demandées à [garder] sont écrites. */
+    suspend fun finirEcritures() = uneEcriture.withLock { }
 
     /** Une fiche demandée passe avant la catégorie en route. Rend de quoi la reprendre, ou nul. */
     @Synchronized
@@ -385,6 +506,23 @@ class Catalogues(
         val raison = causeDe(erreur, enLigne)
         noter("$quoi : échec $raison", erreur.takeIf { it !is EchecLecture })
         return raison
+    }
+}
+
+/** Appelle [verifier] entre deux morceaux : une réponse sans fin s'arrête sans attendre son dernier titre. */
+private class FluxVeille(
+    flux: InputStream,
+    private val verifier: () -> Unit,
+) : FilterInputStream(flux) {
+    override fun read(): Int = lireUn()
+
+    override fun read(
+        b: ByteArray,
+        off: Int,
+        len: Int,
+    ): Int {
+        verifier()
+        return super.read(b, off, len)
     }
 }
 

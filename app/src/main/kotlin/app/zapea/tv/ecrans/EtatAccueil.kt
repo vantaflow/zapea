@@ -13,6 +13,7 @@ import app.zapea.coeur.lecture.Vues
 import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.donnees.Commence
 import app.zapea.tv.donnees.Donnees
+import app.zapea.tv.donnees.Titre
 import app.zapea.tv.donnees.VUES
 import app.zapea.tv.lecture.Regard
 import app.zapea.tv.lecture.regard
@@ -60,6 +61,10 @@ class EtatAccueil(
         private set
     var films by mutableStateOf(emptyList<Commence>())
         private set
+
+    /** Favoris, à la suite des films commencés. Un titre commencé n'y est pas une seconde fois. */
+    var favoris by mutableStateOf(emptyList<Titre>())
+        private set
     var placeChaines by mutableStateOf(Fenetre(0, chainesEntieres))
         private set
     var placeFilms by mutableStateOf(Fenetre(0, filmsEntiers))
@@ -71,6 +76,11 @@ class EtatAccueil(
 
     val chaine: CarteChaine? get() = chaines.getOrNull(placeChaines.choisie)
     val film: Commence? get() = films.getOrNull(placeFilms.choisie)
+
+    /** Nul si la carte choisie est celle d'un film commencé. */
+    val favori: Titre? get() = favoris.getOrNull(placeFilms.choisie - films.size)
+    val nombreDeFilms: Int get() = films.size + favoris.size
+    internal val titreChoisi: Vise? get() = film?.let { Vise.Reprise(it) } ?: favori?.vise()
 
     /** [regardee] : la chaîne ouverte derrière l'accueil. Les cartes choisies le restent, même déplacées. */
     suspend fun rafraichir(regardee: Regard?) {
@@ -92,17 +102,20 @@ class EtatAccueil(
         val lue = grande?.let { donnees.guides.fiche(it.chaine.id, instant) }
         val passent = donnees.guides.enCours(rangee.map { it.chaine.id }, instant)
         val commences = donnees.positions.commences(CARTES_MAX)
+        val dejaLa = commences.map { it.liste to Vise.Reprise(it).trace }.toSet()
+        val aimes = donnees.favoris.page(null, 0, CARTES_MAX).filter { it.liste to it.trace !in dejaLa }
 
         val choisie = chaine?.regard?.enVue()
-        val filmChoisi = film
+        val filmChoisi = titreChoisi
         montrees = actives.size
         listes = toutes
         vedette = grande
         fiche = lue
         chaines = rangee.map { CarteChaine(it, passent[it.chaine.id]) }
         films = commences
+        favoris = aimes.take(CARTES_MAX - commences.size)
         placeChaines = placeChaines.retrouver(rangee.size, rangee.indexOfFirst { it.enVue().memeChaine(choisie) })
-        placeFilms = placeFilms.retrouver(commences.size, commences.indexOfFirst { it.memeQue(filmChoisi) })
+        placeFilms = placeFilms.retrouver(nombreDeFilms, filmChoisi?.let(::rangDe) ?: -1)
         pret = true
     }
 
@@ -143,11 +156,21 @@ class EtatAccueil(
         placeFilms = placeFilms.viser(rang)
     }
 
-    /** Vrai si ce film est encore dans la rangée. */
-    fun viserFilm(voulu: Commence): Boolean {
-        val rang = films.indexOfFirst { it.memeQue(voulu) }
+    /** Vrai si ce titre est encore dans la rangée, commencé ou favori. */
+    internal fun viserFilm(voulu: Vise): Boolean {
+        val rang = rangDe(voulu)
         if (rang >= 0) viserFilm(rang)
         return rang >= 0
+    }
+
+    /** Le même épisode d'abord, sinon un autre de la même série, sinon le favori ; négatif s'il n'y est plus. */
+    private fun rangDe(voulu: Vise): Int {
+        val meme = films.indexOfFirst { it.memeQue((voulu as? Vise.Reprise)?.commence) }
+        if (meme >= 0) return meme
+        val autre = films.indexOfFirst { it.liste == voulu.liste && Vise.Reprise(it).trace == voulu.trace }
+        if (autre >= 0) return autre
+        val favori = favoris.indexOfFirst { it.liste == voulu.liste && it.trace == voulu.trace }
+        return if (favori >= 0) films.size + favori else -1
     }
 
     private fun oublierSiChange() {

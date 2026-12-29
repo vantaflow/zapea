@@ -44,6 +44,24 @@ class Style(unittest.TestCase):
                         debut = avant.rstrip().endswith(('{', '(', ',', '->'))
                         self.assertTrue(debut, f'{f.relative_to(RACINE)}:{n} ligne vide attendue avant')
 
+    def test_une_aide_d_essai_ne_porte_pas_le_nom_d_une_fonction_heritee(self):
+        """« demarrer() » de la classe mère passe avant « demarrer(x = …) » : l'essai lisait alors Unit, sans erreur."""
+        classes = {}
+        for f in (RACINE / 'app/src/androidTest').rglob('*.kt'):
+            texte = f.read_text(encoding='utf-8')
+            entete = re.search(r'^(?:abstract |open )?class (\w+)(?:\([^)]*\))? : (\w+)\(', texte, re.M)
+            nom = entete[1] if entete else f.stem
+            aides = re.findall(r'^    (?:\w+ )*fun (\w+)\(([^)]*)\)', texte, re.M)
+            classes[nom] = (entete[2] if entete else None, [(a, p.strip()) for a, p in aides])
+        for nom, (mere, aides) in classes.items():
+            while mere in classes:
+                sans_parametre = {a for a, p in classes[mere][1] if not p}
+                for aide, parametres in aides:
+                    morceaux = [x for x in re.split(r',\s*(?=\w+:)', parametres.rstrip(', \n')) if x]
+                    facultatifs = morceaux and all('=' in re.sub(r'->', '', x) for x in morceaux)
+                    self.assertFalse(facultatifs and aide in sans_parametre, f'{nom}.{aide} et {mere}.{aide}()')
+                mere = classes[mere][0]
+
     def test_les_ecrans_ne_travaillent_que_sur_le_fil_principal(self):
         """Deux fils sur le même écran le font planter à sa fermeture : tout passe par FilPrincipal.kt."""
         for f in (RACINE / 'app/src/main/kotlin').rglob('*.kt'):

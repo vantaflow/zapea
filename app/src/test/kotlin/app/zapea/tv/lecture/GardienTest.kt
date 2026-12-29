@@ -139,6 +139,50 @@ class GardienTest {
             assertEquals(attendus, gestes.toList())
         }
 
+    /** Avant une restauration : la vidéo laisse la place, et sa dernière position est demandée avant la suite. */
+    @Test
+    fun arreterLesLecturesLaisseLEnregistrement() =
+        essai {
+            launch { tenir("film", Usage.ENREGISTREMENT, liste = 2) }
+            attendre("film ouverte")
+            val coupure = CompletableDeferred<Unit>()
+            val vue = async { tenir("vue", liste = 2, fermer = { coupure.await() }) }
+            attendre("vue ouverte")
+            val arret = async { gardien.arreterLectures() }
+            attendre("vue se ferme")
+            delay(50)
+            assertFalse(arret.isCompleted)
+            coupure.complete(Unit)
+            arret.await()
+            assertEquals("vue fermée", gestes.last())
+            // Comme remplacée par une autre vidéo : elle ne se rouvre pas, et l'écran n'accuse aucun enregistrement.
+            assertEquals(REMPLACEE, vue.await())
+            assertFalse("$gestes", "film se ferme" in gestes)
+            gardien.arreterLectures()
+            assertTrue("$notes", notes.isEmpty())
+        }
+
+    @Test
+    fun touteVideoOuverteLeDitJusquASaCoupure() =
+        essai {
+            val dits = CopyOnWriteArrayList<Boolean>()
+            launch(Dispatchers.Unconfined) { gardien.occupe.collect { dits += it } }
+            assertEquals(listOf(false), dits.toList())
+            for (usage in Usage.entries) {
+                val coupure = CompletableDeferred<Unit>()
+                val tenue = launch { tenir("$usage", usage, fermer = { coupure.await() }) }
+                attendre("$usage ouverte")
+                assertEquals(true, dits.last())
+                tenue.cancel()
+                attendre("$usage se ferme")
+                assertEquals("connexion pas encore coupée", true, dits.last())
+                coupure.complete(Unit)
+                tenue.join()
+                while (dits.last()) delay(5)
+            }
+            assertEquals(listOf(false, true, false, true, false), dits.toList())
+        }
+
     @Test
     fun uneFermetureLenteFaitAttendre() =
         essai {

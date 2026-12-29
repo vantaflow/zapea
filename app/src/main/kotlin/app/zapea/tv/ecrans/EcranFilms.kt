@@ -42,7 +42,6 @@ import androidx.lifecycle.LifecycleOwner
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.Sorte
 import app.zapea.tv.R
-import app.zapea.tv.donnees.Commence
 import app.zapea.tv.donnees.Titre
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -68,15 +67,15 @@ private val GardeFilms =
 
 /**
  * Films et séries : catégories, affiches et fiches. Rien n'y est demandé au fournisseur sans être ouvert. [sorte] :
- * onglet ouvert d'abord ; [aller] apprend aussi quand il change. [vise] : film commencé choisi sur l'accueil ; sa fiche
- * s'ouvre, et la quitter y ramène.
+ * onglet ouvert d'abord ; [aller] apprend aussi quand il change. [vise] : titre choisi sur l'accueil ou trouvé par la
+ * recherche ; il s'ouvre, et le quitter y ramène.
  */
 @Composable
 internal fun EcranFilms(
     services: Services,
     menu: EtatMenu,
     sorte: Sorte,
-    vise: Commence?,
+    vise: Vise?,
     aller: (Principal) -> Unit,
     ouvrir: (Route) -> Unit,
     retour: () -> Unit,
@@ -86,7 +85,10 @@ internal fun EcranFilms(
     val portee = rememberPortee()
     var place by rememberSaveable(stateSaver = GardeFilms) { mutableStateOf(null) }
     // Au retour d'Android, l'onglet gardé avec la place l'emporte.
-    val etat = remember { EtatFilms(films, place).also { if (place == null) it.changerSorte(sorte) } }
+    val etat =
+        remember {
+            EtatFilms(films, place, donnees.favoris).also { if (place == null) it.changerSorte(sorte) }
+        }
     val porte = remember { PorteFilms(films) }
     val enLecture = porte.mode == ModeFilms.LECTURE
     var enRoute by remember { mutableStateOf(true) }
@@ -96,15 +98,18 @@ internal fun EcranFilms(
     var sansRien by remember { mutableStateOf(false) }
     var protection by remember { mutableStateOf<Int?>(null) }
     var aRevoir by remember { mutableStateOf(false) }
-    // Rien n'est montré avant de savoir si la fiche demandée s'ouvre.
-    var cherche by remember { mutableStateOf(vise != null) }
-    var absent by remember { mutableStateOf(false) }
+    // Rien n'est montré avant de savoir si le titre demandé s'ouvre.
+    var arrive by remember { mutableStateOf(vise == null) }
+    // Vrai si quitter une fiche ramène à la grille, et non à l'écran d'où l'on vient.
+    var chezSoi by remember { mutableStateOf(vise == null) }
+    val cherche = !arrive || porte.enRecherche
     // Appui long encore maintenu : il a ouvert les actions, il ne doit pas en choisir une.
     var avaler by remember { mutableStateOf(false) }
     val listes = listes(services)?.filter { it.active }
     val enLigne by services.enLigne.observer()
     val marquages by donnees.marquages.observer()
     val changements by films.changements.observer()
+    val favoris by donnees.favoris.changements.observer()
     val enCours by services.films.enCours.observer()
     val lues = etat.categorie?.let { enCours[it.id] }
     val identifiants = listes?.map { it.id }
@@ -112,11 +117,13 @@ internal fun EcranFilms(
     DisposableEffect(Unit) { onDispose { services.films.arreter() } }
     Effet(Unit) {
         if (vise == null) return@Effet
-        val titre = films.titreDe(vise) ?: recharger(vise, services)
-        absent = titre == null || !porte.ouvrir(titre, vise.verrouille, commence = vise)
-        cherche = false
+        chezSoi = !porte.ouvrir(vise) { recharger(vise, services) }
+        arrive = true
     }
-    val revenir: () -> Unit = { if (vise == null || absent) porte.revenir() else retour() }
+    val revenir: () -> Unit = {
+        if (porte.enRecherche) services.films.arreter()
+        if (chezSoi) porte.revenir() else retour()
+    }
     val presence =
         rememberPresence {
             // Une saisie, ou ce que le code a ouvert, ne reste pas sans surveillance ; une connexion non plus.
@@ -125,8 +132,9 @@ internal fun EcranFilms(
             if (porte.mode != ModeFilms.FICHE || porte.accord != null) revenir()
             services.films.arreter()
         }
-    // Rien pendant un film, ni avant de savoir s'il part : beaucoup de comptes n'acceptent qu'une connexion.
-    val libre = !enLecture && !cherche
+    // Rien pendant un film, ni pour un titre choisi ailleurs : la grille ne se voit pas, et beaucoup de comptes
+    // n'acceptent qu'une connexion.
+    val libre = chezSoi && !enLecture && !cherche
     Effet(identifiants, relance, enLigne, presence.retours, libre) {
         if (identifiants == null || !presence.devant || !libre) return@Effet
         enRoute = true
@@ -137,17 +145,17 @@ internal fun EcranFilms(
             enRoute = false
         }
     }
-    Effet(etat.sorte, identifiants, changements, marquages, lues == null, enRoute) {
+    Effet(etat.sorte, identifiants, changements, marquages, favoris, lues == null, enRoute) {
         etat.rafraichir()
         cause = films.cause(etat.sorte)
         sansRien = Sorte.entries.all { films.montrees(it).isEmpty() }
         aRevoir = donnees.verrousARevoir()
     }
-    Effet(etat.sorte, etat.categorie?.liste, changements, marquages) {
+    Effet(etat.sorte, etat.categorie?.liste, etat.categorie?.favoris, changements, marquages) {
         val liste = etat.categorie?.liste
         protection =
             when {
-                liste == null || !services.parental.existe() -> null
+                liste == null || etat.categorie?.favoris == true || !services.parental.existe() -> null
                 etat.sorte == Sorte.SERIE -> R.string.protection_series
                 films.marqueDesAdultes(liste) -> R.string.protection_films_signales
                 else -> R.string.protection_films
@@ -166,7 +174,15 @@ internal fun EcranFilms(
     val visee = porte.visee?.let { voulue -> etat.categories?.firstOrNull { it.id == voulue.id } }
     // Retirée par le fournisseur pendant la saisie : le code ne doit pas servir à une autre.
     Effet(porte.visee, visee == null) { if (porte.visee != null && visee == null) porte.revenir() }
-    BackHandler(enabled = !surGrille, onBack = revenir)
+    val ouvrirUn: (Titre) -> Unit = { voulu ->
+        portee.launch {
+            // Un favori a pu quitter le catalogue, ou y changer de nom.
+            val vise = voulu.vise().takeIf { etat.categorie?.favoris == true }
+            val ouvert = if (vise == null) porte.ouvrir(voulu) else porte.ouvrir(vise) { recharger(vise, services) }
+            if (!ouvert) etat.rafraichir()
+        }
+    }
+    BackHandler(enabled = !surGrille || porte.enRecherche, onBack = revenir)
     Box(
         Modifier.fillMaxSize().testTag("ecran-films").onPreviewKeyEvent { evenement ->
             val avalee = avaler && evenement.nativeKeyEvent.keyCode in VALIDER
@@ -178,6 +194,7 @@ internal fun EcranFilms(
         val titre = porte.titre
         val demande = porte.demande
         when {
+            cherche -> Recharge(porte.enRecherche)
             enLecture && demande != null -> key(demande) { EcranProjection(demande, porte, services, revenir) }
             porte.mode == ModeFilms.FICHE && titre != null ->
                 // Une fiche par titre : ce qui a été lu pour l'un ne paraît jamais sous le nom d'un autre.
@@ -185,12 +202,21 @@ internal fun EcranFilms(
             porte.mode == ModeFilms.CODE && titre != null ->
                 Panneau {
                     DemanderCode(services.parental, revenir) { donne ->
-                        portee.launch { porte.autoriser(titre, donne) }
+                        portee.launch {
+                            porte.autoriser(titre, donne)
+                            if (porte.absent) chezSoi = true
+                        }
                     }
                 }
+            porte.mode == ModeFilms.ACTIONS && titre != null -> {
+                val voirLaFiche: () -> Unit = {
+                    porte.revenir()
+                    ouvrirUn(titre)
+                }
+                PanneauTitre(titre, services, voirLaFiche, porte::revenir)
+            }
             porte.mode == ModeFilms.ACTIONS ->
                 visee?.let { PanneauCategorie(it, protection, services, porte::revenir) }
-            cherche -> Recharge()
             listes != null ->
                 Accueil(
                     etat = etat,
@@ -201,7 +227,7 @@ internal fun EcranFilms(
                     message = messageDe(etat, lues, enRoute, cause, sansRien, listes.isEmpty()),
                     avis =
                         listOfNotNull(
-                            R.string.film_absent.takeIf { absent },
+                            R.string.film_absent.takeIf { porte.absent },
                             R.string.verrous_a_revoir.takeIf { aRevoir },
                             protection,
                         ),
@@ -217,10 +243,14 @@ internal fun EcranFilms(
                     actions =
                         ActionsFilms(
                             charger = { services.films.ouvrir(it.id) },
-                            ouvrir = { voulu -> portee.launch { if (!porte.ouvrir(voulu)) etat.rafraichir() } },
+                            ouvrir = ouvrirUn,
                             options = { categorie, clavier ->
                                 avaler = clavier
                                 porte.agir(categorie)
+                            },
+                            optionsDuTitre = { voulu, clavier ->
+                                avaler = clavier && !voulu.verrouille
+                                porte.agir(voulu)
                             },
                         ),
                     ajouter = { ouvrir(Route(Ecran.AJOUTER)) },
@@ -230,23 +260,33 @@ internal fun EcranFilms(
     }
 }
 
-/** Le catalogue de ce film commencé n'est plus gardé : sa catégorie est redemandée. Nul si elle ne l'a plus. */
+/** Le catalogue ne garde plus ce titre : sa catégorie est redemandée. Nul si elle ne l'a plus. */
 private suspend fun recharger(
-    vise: Commence,
+    vise: Vise,
     services: Services,
 ): Titre? {
-    val donnees = services.donnees
-    for (categorie in donnees.positions.categories(vise)) {
+    val films = services.donnees.films
+    // Juste après une restauration, le compte n'a encore aucune catégorie.
+    if (services.categoriesDe(vise).isEmpty()) services.films.rafraichir()
+    for (categorie in services.categoriesDe(vise)) {
         services.films.ouvrir(categorie, forcer = true).join()
-        donnees.films.titreDe(vise)?.let { return it }
+        films.titre(vise.liste, vise.trace)?.let { return it }
     }
     return null
 }
 
-/** Le temps de cette demande ; rien si elle est immédiate, pour ne pas faire un éclair avant le film. */
+private suspend fun Services.categoriesDe(vise: Vise): List<Long> =
+    when (vise) {
+        is Vise.Reprise -> donnees.positions.categories(vise.commence)
+        is Vise.Fiche ->
+            (listOfNotNull(vise.categorie) + donnees.favoris.categories(vise.liste, vise.trace)).distinct()
+    }
+
+/** Le temps de cette demande ; rien si elle est immédiate, pour ne pas faire un éclair avant la suite. */
 @Composable
-private fun Recharge() {
-    val visible by rememberLu(false) {
+private fun Recharge(demandee: Boolean) {
+    val visible by rememberLu(false, demandee) {
+        if (!demandee) return@rememberLu
         delay(REPOS_CATEGORIE_MS)
         value = true
     }

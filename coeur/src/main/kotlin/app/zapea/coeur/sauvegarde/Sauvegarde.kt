@@ -1,5 +1,6 @@
 package app.zapea.coeur.sauvegarde
 
+import app.zapea.coeur.guide.JOUR_MS
 import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.listes.JsonInvalide
 import app.zapea.coeur.listes.Lignes
@@ -31,6 +32,30 @@ private const val NOM_MAX = 1_000
 private const val TEXTE_MAX = 70_000
 private val JOURS_PERMIS = 0..3_650
 
+/** Favoris et positions, toutes listes comprises. */
+private const val TITRES_MAX = 100_000
+private const val VERROUS_MAX = 1_000
+private const val CONTENEUR_MAX = 10
+private val DUREES_PERMISES = 0..JOUR_MS
+private val NUMEROS_PERMIS = 0..9_999
+
+/** Films, séries et épisodes, d'un compte ou d'une liste M3U. */
+private val DEBUTS_DE_CLE = listOf("f:", "s:", "e:", "m:", "sm:")
+
+/** Catégories de films ou de séries d'un compte, et groupes d'une liste M3U. */
+private val DEBUTS_DE_VERROU = listOf("cf:", "cs:", "g:")
+
+/** Le caractère qui sépare les verrous en base en couperait un en deux, et le perdrait. */
+private fun estUnVerrou(texte: String) =
+    texte.length <= TEXTE_MAX && DEBUTS_DE_VERROU.any(texte::startsWith) && texte.none { it.isISOControl() }
+
+/**
+ * Verrous à écrire pour un favori ou une position. S'ils ne peuvent pas tous l'être, aucun ne l'est : sans verrou
+ * connu, le titre restera fermé dès qu'un code existe.
+ */
+fun verrousAEcrire(verrous: List<String>): List<String> =
+    if (verrous.size <= VERROUS_MAX && verrous.all(::estUnVerrou)) verrous else emptyList()
+
 /** Mêmes règles à l'écriture et à la lecture : ce qui s'écrit se relit toujours. */
 private class Regles {
     private var lignes = 0L
@@ -39,6 +64,7 @@ private class Regles {
     private var guides = 0
     private var marques = 0
     private var chaines = 0
+    private var titres = 0
     private var enFichier = false
     private var empreintes = false
     private var code = false
@@ -76,6 +102,16 @@ private class Regles {
                 borner(TEXTE_MAX, element.marque.trace.cle, element.marque.trace.empreinte)
                 verrou = verrou || element.marque.genre == Genre.VERROU
             }
+            is Element.FilmFavori -> {
+                compterTitre()
+                borner(NOM_MAX, element.nom, element.annee, element.note)
+                verifierTitre(element.empreinte, element.conteneur, element.verrous, element.affiche, element.cle)
+                if (element.quand < 0) refuser()
+            }
+            is Element.Position -> {
+                compterTitre()
+                verifier(element)
+            }
             is Element.Guide -> {
                 borner(TEXTE_MAX, element.adresse)
                 if (++guides > GUIDES_MAX) trop()
@@ -95,6 +131,35 @@ private class Regles {
         val relecture = chaine.relecture ?: return
         borner(TEXTE_MAX, relecture.mode, relecture.source)
         if (relecture.jours !in JOURS_PERMIS) refuser()
+    }
+
+    private fun compterTitre() {
+        if (listes == 0) refuser()
+        if (++titres > TITRES_MAX) trop()
+    }
+
+    private fun verifier(position: Element.Position) {
+        borner(NOM_MAX, position.nom)
+        val cles = arrayOf(position.cle, position.titre)
+        verifierTitre(position.empreinte, position.conteneur, position.verrous, position.affiche, *cles)
+        val numeros = listOfNotNull(position.saison, position.episode)
+        val durees = listOf(position.positionMs, position.dureeMs)
+        if (numeros.any { it !in NUMEROS_PERMIS } || durees.any { it !in DUREES_PERMISES }) refuser()
+        if (position.quand < 0) refuser()
+    }
+
+    /** Ce qu'un favori et une position ont en commun. */
+    private fun verifierTitre(
+        empreinte: String,
+        conteneur: String,
+        verrous: List<String>,
+        affiche: String?,
+        vararg cles: String,
+    ) {
+        borner(CONTENEUR_MAX, conteneur)
+        borner(TEXTE_MAX, empreinte, affiche, *cles)
+        if (verrous.size > VERROUS_MAX) trop()
+        if (!verrous.all(::estUnVerrou) || cles.any { cle -> DEBUTS_DE_CLE.none(cle::startsWith) }) refuser()
     }
 
     private fun borner(

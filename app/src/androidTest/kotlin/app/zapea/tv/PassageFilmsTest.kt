@@ -291,6 +291,48 @@ class PassageFilmsTest : EssaiListes() {
             assertTrue(donnees.films.passage(autre.video()) is Passage.Libre)
         }
 
+    /** La catégorie verrouillée a cédé sa place : seul le répertoire de la recherche sait que le film en vient. */
+    @Test
+    fun leRepertoireProtegeUnFilmDontLaCategorieEstPartie() =
+        runBlocking {
+            val liste = compte()
+            val (nuit, drames) = remplir(liste, Sorte.FILM, listOf(film(1), film(3)), listOf(film(1), film(2)))
+            val accord = code()
+            donnees.verrouillerCategorie(nuit)
+            // Comme au-delà de 50 000 titres : elle reste dans la liste des catégories, mais vide.
+            executer("DELETE FROM titre WHERE categorie = $nuit")
+            val (partage, libre) = titres(drames)
+            assertEquals(listOf("" to true, "Film 2" to false), listOf(partage, libre).map { it.nom to it.verrouille })
+            verifierVerrouille(partage, accord, "Film 1")
+            // Absent du catalogue, il demande déjà le code : rien n'est à demander au fournisseur pour le savoir.
+            assertTrue(donnees.films.ferme(liste, Trace("f:3", "")))
+            assertFalse(donnees.films.ferme(liste, libre.trace))
+            assertNull(donnees.films.titre(liste, Trace("f:3", "")))
+            donnees.deverrouillerCategorie(nuit, accord)
+            assertEquals(listOf("Film 1", "Film 2"), titres(drames).map { it.nom })
+            assertFalse(donnees.films.ferme(liste, Trace("f:3", "")))
+        }
+
+    /** Choisi dans une catégorie verrouillée, disparue depuis ; le fournisseur range maintenant le film ailleurs. */
+    @Test
+    fun unFavoriSousVerrouResteFermeAilleurs() =
+        runBlocking {
+            val liste = compte()
+            val (nuit) = remplir(liste, Sorte.FILM, listOf(film(1), film(2)))
+            val accord = code()
+            donnees.verrouillerCategorie(nuit)
+            assertTrue(donnees.favoris.poser(titres(nuit).first()))
+            donnees.films.ranger(liste, Sorte.FILM, mapOf("9" to "Libre"))
+            val libre = donnees.films.categories(liste, Sorte.FILM).single()
+            donnees.films.remplir(libre.id, sequenceOf(film(1), film(2)))
+            val (favori, autre) = titres(libre.id)
+            assertEquals(Passage.Verrouille, donnees.films.passage(favori.video()))
+            assertNull(donnees.films.affiche(favori))
+            assertTrue(donnees.films.ferme(liste, favori.trace))
+            assertTrue(donnees.films.passage(favori.video(), accord) is Passage.Libre)
+            assertTrue(donnees.films.passage(autre.video()) is Passage.Libre)
+        }
+
     /** Un épisode se lit avec sa série, un film avec lui-même : personne d'autre ne construit une vidéo. */
     @Test
     fun uneVideoSeConstruitDepuisUneSeuleFiche() =

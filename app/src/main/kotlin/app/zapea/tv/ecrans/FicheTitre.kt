@@ -3,6 +3,7 @@ package app.zapea.tv.ecrans
 import android.view.KeyEvent
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -17,8 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -34,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
@@ -41,6 +45,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.zapea.coeur.lecture.Fenetre
@@ -84,6 +89,10 @@ private const val SERIE_X = 0.845f
 private const val SERIE_Y = 0.4f
 private val HAUTEUR_SERIE = 300.dp
 private val HAUTEUR_PETIT_ECRAN = 150.dp
+
+/** Écart gardé entre les boutons et l'affiche, puis nom d'un rond, au-dessus de lui. */
+private val AVANT_L_AFFICHE = 10.dp
+private val HAUTEUR_DU_NOM = 31.dp
 
 /** Saisons à gauche, épisodes à droite, déjà rangés par le lecteur de fiches. */
 @Stable
@@ -174,8 +183,10 @@ internal fun FicheTitre(
     val films = services.donnees.films
     val positions = services.donnees.positions
     val portee = rememberPortee()
+    val devant = rememberDevant()
     val enLigne by services.enLigne.observer()
     val marquages by services.donnees.marquages.observer()
+    val changements by films.changements.observer()
     val gardees by positions.changements.observer()
     var relance by remember { mutableIntStateOf(0) }
     val selection = rememberSelection(if (titre.serie) "fermer" else LIRE)
@@ -187,6 +198,10 @@ internal fun FicheTitre(
         if (lue is BilanFiche.Film || lue is BilanFiche.Serie) return@Effet
         porte.bilan = null
         porte.bilan = services.films.fiche(titre, accord)
+    }
+    Effet(changements) {
+        // Une mise à jour a pu le verrouiller. S'il manque un instant pendant qu'elle s'écrit, la fiche reste.
+        if (accord == null && films.actuel(titre)?.verrouille == true) fermer()
     }
     val lue = porte.bilan
     val episodes = (lue as? BilanFiche.Serie)?.fiche?.episodes.orEmpty()
@@ -201,15 +216,18 @@ internal fun FicheTitre(
             avancee = Avancee(positions.avancement(titre.video()))
         }
     }
+    val favoris = services.donnees.favoris
+    val poses by favoris.changements.observer()
+    val favori by rememberLu<Boolean?>(null, titre.liste, titre.trace, poses) { value = favoris.est(titre) }
     // Les boutons attendent de savoir s'il faut reprendre : ils ne changent pas de nom sous le doigt.
-    val pret = avancee != null
+    val pret = avancee != null && favori != null
     Effet(pret) { if (pret && saisons == null) selection.viser(if (titre.serie) "fermer" else LIRE) }
     val lancer: (Episode?, Avancement?) -> Unit = { episode, avancement ->
         portee.launch {
             // Sa durée démasque un message envoyé à la place du film ; mais un fournisseur lent ne doit pas l'empêcher.
             withTimeoutOrNull(ATTENTE_FICHE_MS) { snapshotFlow { porte.bilan }.first { it != null } }
-            // Un second appui pendant cette attente ne doit pas ouvrir la vidéo deux fois.
-            if (porte.mode != ModeFilms.FICHE) return@launch
+            // Un second appui pendant cette attente, ou une autre application passée devant : rien ne s'ouvre.
+            if (porte.mode != ModeFilms.FICHE || !devant()) return@launch
             porte.lire(titre.demande(accord, porte.bilan, avancement, episode))
         }
     }
@@ -221,9 +239,11 @@ internal fun FicheTitre(
         val centreX = if (serie) SERIE_X else FILM_X
         val centreY = if (serie) SERIE_Y else FILM_Y
         FondVedette(titre.nom, image = false, bas = 1f, centreX = centreX, centreY = centreY)
+        val hauteur = if (serie) HAUTEUR_SERIE else HAUTEUR_FILM
+        val x = maxWidth * centreX - hauteur * PROPORTION / 2
+        // Les boutons passent à la ligne avant l'affiche.
+        val borne = x - (mesures.contenu - mesures.contour) - AVANT_L_AFFICHE
         if (mesures.large) {
-            val hauteur = if (serie) HAUTEUR_SERIE else HAUTEUR_FILM
-            val x = maxWidth * centreX - hauteur * PROPORTION / 2
             affiche(Modifier.offset(x, maxHeight * centreY - hauteur / 2).height(hauteur))
             Heure(rememberMaintenant(services.horloge), surImage = false, mesures)
         }
@@ -241,25 +261,59 @@ internal fun FicheTitre(
                 Presentation(titre, genre, infos.joinToString(" · "), compacte = serie)
             }
             Spacer(Modifier.height(if (serie) 8.dp else 16.dp))
-            Boutons {
-                if (!pret) return@Boutons
-                val episode = saisons?.choisi
-                if (!titre.serie) {
-                    PourLire(null, avancee?.film, selection) { lancer(null, it) }
-                } else if (episode != null) {
-                    PourLire(episode, saisons.avancement(episode), selection) { lancer(episode, it) }
-                }
-                Bouton(stringResource(R.string.fermer), selection.de("fermer"), action = fermer)
-                if (lue is BilanFiche.Echec) {
-                    Bouton(stringResource(R.string.reessayer), selection.de("fiche-reessayer")) {
-                        relance++
-                        selection.viser("fermer")
+            Box(if (mesures.large) Modifier.widthIn(max = borne) else Modifier) {
+                Boutons {
+                    if (!pret) return@Boutons
+                    val episode = saisons?.choisi
+                    if (!titre.serie) {
+                        PourLire(null, avancee?.film, selection) { lancer(null, it) }
+                    } else if (episode != null) {
+                        PourLire(episode, saisons.avancement(episode), selection) { lancer(episode, it) }
                     }
+                    val aime = favori == true
+                    val texte = stringResource(if (aime) R.string.favori_retirer else R.string.favori_ajouter)
+                    RondNomme(Icone.FAVORI, texte, selection.de("film-favori"), plein = aime) {
+                        portee.launch { if (aime) favoris.retirer(titre) else favoris.poser(titre) }
+                    }
+                    RondNomme(Icone.FERMER, stringResource(R.string.fermer), selection.de("fermer"), action = fermer)
+                    if (lue is BilanFiche.Echec) {
+                        Bouton(stringResource(R.string.reessayer), selection.de("fiche-reessayer")) {
+                            relance++
+                            selection.viser("fermer")
+                        }
+                    }
+                    if (!enLigne) HorsLigne()
                 }
-                if (!enLigne) HorsLigne()
             }
             Spacer(Modifier.height(if (serie) 8.dp else 14.dp))
             Apport(lue, saisons) { episode -> lancer(episode, saisons?.avancement(episode)) }
+        }
+    }
+}
+
+/**
+ * Rond dont le nom paraît au-dessus quand il est choisi, comme dans le bandeau, sans rien déplacer. En toutes lettres,
+ * ces boutons passeraient sous l'affiche.
+ */
+@Composable
+private fun RondNomme(
+    icone: Icone,
+    nom: String,
+    modifier: Modifier,
+    plein: Boolean = false,
+    action: () -> Unit,
+) {
+    val mesures = LesMesures
+    var choisi by remember { mutableStateOf(false) }
+    Box(Modifier.size(mesures.rond + mesures.contour * 2), contentAlignment = Alignment.TopCenter) {
+        val suivi = modifier.onFocusChanged { choisi = it.isFocused }
+        BoutonRond(icone, nom, suivi, surImage = true, plein = plein, action = action)
+        if (choisi) {
+            Pastille(Modifier.wrapContentWidth(unbounded = true).offset(y = -HAUTEUR_DU_NOM), LesCouleurs.panneau) {
+                // Le lecteur d'écran a déjà lu ce nom sur le bouton.
+                val muet = Modifier.testTag("rond-nom").semantics { hideFromAccessibility() }
+                Texte(nom, muet, taille = 14, lignes = 1)
+            }
         }
     }
 }
@@ -289,9 +343,11 @@ private fun PourLire(
             episode == null -> stringResource(R.string.reprendre_a, ou)
             else -> stringResource(R.string.reprendre_episode, episode.numero, ou)
         }
-    Bouton(texte, selection.de(LIRE), principal = true) { lancer(avancement) }
+    // Celui d'un épisode dit plus de choses : un peu plus petit, tout tient encore sur une ligne.
+    val taille = if (episode == null) 18 else 17
+    Bouton(texte, selection.de(LIRE), taille, principal = true) { lancer(avancement) }
     if (reprise != null) {
-        Bouton(stringResource(R.string.depuis_le_debut), selection.de("film-debut")) { lancer(null) }
+        Bouton(stringResource(R.string.depuis_le_debut), selection.de("film-debut"), taille) { lancer(null) }
     }
 }
 

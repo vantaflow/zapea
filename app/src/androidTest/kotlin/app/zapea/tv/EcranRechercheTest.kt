@@ -85,23 +85,33 @@ class EcranRechercheTest : EssaiTele() {
     }
 
     @Test
-    fun unVerrouPosePendantLaRechercheCacheLeNom() {
-        val liste = ajouter("Une", "Alpha/Info/1", "Bêta/Info/2")
+    fun unVerrouPosePendantLaRechercheRetireLaChaine() {
+        val liste = ajouter("Une", "Alpha/Info/1", "Alphabet/Info/2")
+        ouvrirRechercheVide()
+        // Sans code, rien n'est verrouillé : il n'y a rien à en dire.
+        regle.onNodeWithTag("recherche-verrous").assertDoesNotExist()
         runBlocking { services.parental.choisir("0042", null) }
         commencer()
         regle.attendre("chercher").performClick()
         chercher("alpha")
-        regle.attendre("trouvee-0").assertTextContains("Alpha", substring = true)
-        runBlocking { donnees.marquer(donnees.chaines(liste, 0, 1).single(), Genre.VERROU, true) }
-        val cachee = phrase(R.string.chaine_verrouillee)
+        regle.attendre("trouvee-1").assertTextContains("Alphabet", substring = true)
+        regle.attendre("recherche-verrous").assertTextContains(phrase(R.string.recherche_verrous))
+        val deux = runBlocking { donnees.chaines(liste, 0, 2) }
+        runBlocking { donnees.marquer(deux[0], Genre.VERROU, true) }
         regle.waitUntil(20_000) {
-            runCatching { regle.onNodeWithTag("trouvee-0").assertTextContains(cachee) }.isSuccess
+            val premiere = runCatching { regle.onNodeWithTag("trouvee-0").assertTextContains("Alphabet") }
+            premiere.isSuccess && !regle.onAllNodesPresent("trouvee-1")
         }
-        regle.attendre("trouvee-0").performClick()
-        val demande = phrase(R.string.lecture_verrou)
-        regle.waitUntil(20_000) {
-            runCatching { regle.onNodeWithTag("message-lecture").assertTextContains(demande) }.isSuccess
-        }
-        assertTrue(lecteur.ouvertes.isEmpty())
+        // Plus rien ne répond : la même phrase que pour un nom qui n'existe pas, et la même en bas de l'écran.
+        runBlocking { donnees.marquer(deux[1], Genre.VERROU, true) }
+        attendreEtat(phrase(R.string.recherche_vide, "alpha"))
+        regle.onNodeWithTag("trouvee-0").assertDoesNotExist()
+        regle.onNodeWithTag("recherche-verrous").assertTextContains(phrase(R.string.recherche_verrous))
+    }
+
+    private fun ouvrirRechercheVide() {
+        commencer()
+        regle.attendre("chercher").performClick()
+        attendreEtat(phrase(R.string.recherche_courte))
     }
 }

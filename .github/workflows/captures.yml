@@ -1,0 +1,84 @@
+# Sur une branche jetable seulement (capturer.sh) : photographies de l'application.
+name: captures
+on:
+  push:
+    branches: [captures]
+permissions:
+  contents: read
+jobs:
+  photographier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: tele, api: 34, cible: android-tv, profil: tv_1080p, puce: x86 }
+          - { nom: classique, api: 25, cible: default, profil: pixel, puce: x86_64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fond animé, à la place d'une chaîne
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg > /dev/null
+          mkdir -p app/src/androidTest/assets/captures
+          couleurs='c0=0x16324f:c1=0x2f6f8f:c2=0xe8a15c:c3=0x3b2347:n=4'
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i "gradients=s=960x540:r=25:$couleurs:d=90:speed=0.008" \
+            -f lavfi -i 'anullsrc=r=48000:cl=stereo' -t 90 -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 25 \
+            -b:v 1200k -c:a aac -b:a 64k -f mpegts app/src/androidTest/assets/captures/fond.ts
+          ls -l app/src/androidTest/assets/captures
+      - name: Construire
+        run: |
+          set -euo pipefail
+          mkdir -p sortie
+          bash outils/fabriquer_certificats.sh app/src/main
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee sortie/gradle.txt
+      - name: Autoriser l'accélération
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Photographier
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.cible }}
+          arch: ${{ matrix.puce }}
+          profile: ${{ matrix.profil }}
+          disable-animations: true
+          script: bash outils/capturer-emulateur.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: captures-${{ matrix.nom }}
+          path: sortie/
+          retention-days: 1
+  deposer:
+    needs: photographier
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: captures-*
+          path: sortie
+      - env:
+          JETON: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd sortie
+          git init -q -b rapports-ci-captures
+          git config user.name zapea-construction
+          git config user.email construction@invalid
+          git add -A
+          git commit -qm "Captures de $GITHUB_SHA"
+          git push -qf "https://x-access-token:$JETON@github.com/$GITHUB_REPOSITORY" rapports-ci-captures

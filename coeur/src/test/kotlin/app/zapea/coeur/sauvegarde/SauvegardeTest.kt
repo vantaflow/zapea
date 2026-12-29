@@ -33,6 +33,37 @@ class SauvegardeTest {
         cle: String,
     ) = Element.Choix(Marque(genre, Trace(cle, "e$cle")))
 
+    private fun favori(
+        cle: String = "f:12",
+        nom: String = "Film",
+        verrous: List<String> = listOf("cf:5"),
+        conteneur: String = "mkv",
+        quand: Long = 1,
+    ) = Element.FilmFavori(cle, "e", nom, conteneur, false, verrous, "http://x.invalid/a.jpg", "2019", "7.1", quand)
+
+    private fun position(
+        cle: String = "e:71",
+        titre: String = "s:7",
+        saison: Int? = 2,
+        positionMs: Long = 1_200_000,
+        dureeMs: Long = 2_400_000,
+    ) = Element.Position(
+        cle = cle,
+        empreinte = "",
+        titre = titre,
+        nom = "Série",
+        conteneur = "mkv",
+        adulte = true,
+        verrous = emptyList(),
+        affiche = null,
+        saison = saison,
+        episode = 3,
+        positionMs = positionMs,
+        dureeMs = dureeMs,
+        vu = true,
+        quand = 2,
+    )
+
     private fun tout(): List<Element> =
         base +
             listOf(
@@ -41,6 +72,8 @@ class SauvegardeTest {
                 Element.Liste("M3U", TypeListe.M3U, Acces.M3u("http://x.invalid/liste"), true),
                 marque(Genre.VERROU, "g:Groupe"),
                 Element.Liste("Compte", TypeListe.XTREAM, Acces.Xtream("x.invalid", "moi", secret), false),
+                favori(nom = etrange, verrous = listOf("cf:5", "cs:7", "g:FR| É \uD83D")),
+                position(),
                 Element.Liste("Perdue", TypeListe.XTREAM, null, true),
                 Element.Liste(
                     nom = etrange,
@@ -129,6 +162,73 @@ class SauvegardeTest {
         assertEquals(listOf("http://x.invalid/g"), listes[1].fichier!!.guides)
         assertEquals("http://x.invalid/guide.xml", lus.filterIsInstance<Element.Guide>().single().adresse)
         assertEquals(CauseSauvegarde.REFUSE, raison { lire(temoin, "mot de passe e") })
+    }
+
+    /** Une télé restée à la version 0.2.0 : les films manquent, tout le reste revient. */
+    @Test
+    fun `l'ancienne version relit tout le reste`() {
+        val nouveaux = setOf(Element.FilmFavori::class, Element.Position::class)
+        val connus = tout().filterNot { it::class in nouveaux }
+        assertEquals(tout().size - 2, connus.size)
+        val lus = Lecture020(MOT, ecrire(tout()).inputStream()).use { it.elements().toList() }
+        assertEquals(textes(connus), textes(lus.dropLast(1)))
+        // La fin compte aussi les lignes ignorées : aucune ne passe pour perdue.
+        assertEquals(tout().size + 1L, (lus.last() as Element.Fin).lignes)
+        // La copie est bien l'ancienne : elle ignore la ligne au lieu de la lire.
+        assertEquals(null, elementDepuis020(favori().enChamps()))
+        assertEquals(null, elementDepuis020(position().enChamps()))
+    }
+
+    @Test
+    fun `une ligne de film hors de toute mesure est refusee`() {
+        val compte = Element.Liste("Compte", TypeListe.XTREAM, null, true)
+
+        fun refus(ligne: Element): List<CauseSauvegarde> {
+            // Des deux côtés : un fichier fabriqué ne passe pas par l'écriture.
+            val lignes = listOf(ecrireJson(compte.enChamps()), ecrireJson(ligne.enChamps()), fin(5))
+            val fichier = fabriquer(debut, empreintes, *lignes.toTypedArray())
+            return listOf(raison { ecrire(base + compte + ligne) }, raison { lire(fichier) })
+        }
+        val refusees =
+            listOf(
+                favori(cle = "x:1"),
+                favori(cle = ""),
+                favori(quand = -1),
+                favori(verrous = listOf("cf:5", "m:1")),
+                favori(verrous = listOf("cf:5\u001Fcs:7")),
+                position(titre = "autre"),
+                position(saison = -1),
+                position(saison = 10_000),
+                position(positionMs = -1),
+                position(dureeMs = 24 * 3_600_000L + 1),
+            )
+        val attendu = List(2) { CauseSauvegarde.REFUSE }
+        refusees.forEachIndexed { i, ligne -> assertEquals("refus $i", attendu, refus(ligne)) }
+        val demesurees =
+            listOf(
+                favori(nom = "x".repeat(1_001)),
+                favori(cle = "m:" + "x".repeat(70_000)),
+                favori(conteneur = "x".repeat(11)),
+                favori(verrous = List(1_001) { "cf:$it" }),
+            )
+        val trop = List(2) { CauseSauvegarde.TROP_GROS }
+        demesurees.forEachIndexed { i, ligne -> assertEquals("démesure $i", trop, refus(ligne)) }
+        // Sans liste, un titre ne serait à personne.
+        assertEquals(CauseSauvegarde.REFUSE, raison { ecrire(base + favori()) })
+        assertEquals(CauseSauvegarde.REFUSE, raison { ecrire(base + position()) })
+        val trop100000 = List(100_001) { favori(cle = "f:$it") }
+        assertEquals(CauseSauvegarde.TROP_GROS, raison { ecrire(base + compte + trop100000) })
+        assertEquals(4, lire(ecrire(base + compte + position(dureeMs = 0, saison = null))).size - 1)
+    }
+
+    /** Un verrou qui ne peut pas s'écrire ne se perd pas en silence : le titre part sans aucun, donc fermé. */
+    @Test
+    fun `des verrous impossibles a ecrire ferment le titre`() {
+        val bons = listOf("cf:5", "g:FR| Films")
+        assertEquals(bons, verrousAEcrire(bons))
+        val long = "g:" + "x".repeat(70_000)
+        val mauvais = listOf(List(1_001) { "cf:$it" }, bons + "autre", bons + "g:a\u001Fb", bons + long)
+        mauvais.forEach { assertEquals(emptyList<String>(), verrousAEcrire(it)) }
     }
 
     @Test

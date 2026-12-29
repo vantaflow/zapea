@@ -160,7 +160,7 @@ class EcranSauvegardeTest : EssaiTele() {
         regle.cliquer("code-annuler")
 
         restaurer()
-        attendreLu("remplace", phrase(R.string.sauvegarde_contenu, 2, 0, 0, 1, 0))
+        attendreLu("remplace", phrase(R.string.sauvegarde_contenu, 2, 0, 0, 1, 0, 0, 0))
         regle.attendre("retour").assertIsFocused()
         regle.cliquer("retour")
         assertEquals(listOf("Avant", "Après"), noms())

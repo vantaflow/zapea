@@ -9,6 +9,7 @@ import app.zapea.coeur.listes.EchecLecture
 import app.zapea.coeur.listes.Episode
 import app.zapea.coeur.listes.Sorte
 import app.zapea.coeur.listes.TitreImporte
+import app.zapea.coeur.listes.Trace
 import app.zapea.coeur.listes.cleGroupe
 import app.zapea.coeur.listes.ranger
 import app.zapea.coeur.secrets.Acces
@@ -103,11 +104,28 @@ class DonneesCatalogue internal constructor(
         accord: Accord? = null,
     ): Titre? = requetes.actuel(titre.liste, titre.cle, titre.empreinte, accord != null)
 
-    /** Le film, ou la série de l'épisode, qui a été commencé ; nul si sa catégorie n'est plus gardée. */
-    suspend fun titreDe(commence: Commence): Titre? {
-        val empreinte = if (commence.titre == commence.cle) commence.empreinte else ""
-        return requetes.actuel(commence.liste, commence.titre, empreinte, false)
+    /**
+     * Favori, film commencé ou résultat de recherche, tel qu'il est maintenant au catalogue, verrou compris ; nul si sa
+     * catégorie n'y est plus. Un film M3U renommé se retrouve par son adresse ; déplacé, par son nom (D-6).
+     */
+    suspend fun titre(
+        liste: Long,
+        trace: Trace,
+    ): Titre? {
+        requetes.actuel(liste, trace.cle, trace.empreinte, false)?.let { return it }
+        if (trace.empreinte.isEmpty()) return null
+        val autre = requetes.parAdresse(liste, trace.empreinte) ?: requetes.parNom(liste, trace.cle)
+        return autre?.let { requetes.actuel(liste, it.cle, it.empreinte, false) }
     }
+
+    /**
+     * Vrai s'il faut le code pour ce titre, au catalogue ou non : à savoir avant de demander sa catégorie ou sa fiche
+     * au fournisseur. Aussi strict que [passage].
+     */
+    suspend fun ferme(
+        liste: Long,
+        trace: Trace,
+    ): Boolean = requetes.ferme(liste, trace.cle, trace.empreinte)
 
     /**
      * Seule porte vers l'adresse d'un film ou d'un épisode : le verrou est relu à chaque fois, et rien ne sort sans
@@ -144,14 +162,18 @@ class DonneesCatalogue internal constructor(
         return if (video.titre.cle.startsWith(SERIE_COMPTE)) compte.video(video.episode, video.conteneur) else null
     }
 
-    /** Nulle s'il n'y en a pas, ou si le titre est verrouillé et que l'[accord] manque. */
+    /**
+     * Nulle s'il n'y en a pas, ou si le titre est verrouillé et que l'[accord] manque. Un favori garde la sienne quand
+     * le catalogue ne garde plus sa catégorie.
+     */
     suspend fun affiche(
         titre: Titre,
         accord: Accord? = null,
     ): String? =
         withContext(Dispatchers.IO) {
             val ligne = requetes.sources(titre.liste, titre.cle, titre.empreinte)
-            val permise = ligne?.takeIf { accord != null || !it.verrouille }
+            if (ligne == null) return@withContext donnees.favoris.affiche(titre, accord)
+            val permise = ligne.takeIf { accord != null || !it.verrouille }
             permise?.affiche?.let { coffre.lire()?.dechiffrer(AFFICHE, it) }
         }
 
@@ -235,6 +257,7 @@ class DonneesCatalogue internal constructor(
                 val cible = ligne.generation + 1
                 val vide = ligne.titres == 0
                 if (vide) requetes.viser(categorie, cible)
+                var suivi = suivre(ligne)
                 var ecrits = 0
                 var fini = false
                 try {
@@ -248,6 +271,7 @@ class DonneesCatalogue internal constructor(
                         } else {
                             requetes.ajouterTitres(lignes)
                         }
+                        suivi = suivi.puis { recevoir(lignes.map { it.auRepertoire() }) }
                         avancement(ecrits)
                         if (gardes.size < lot.size) throw EchecLecture(CauseEchec.TROP_GROS)
                     }
@@ -258,6 +282,8 @@ class DonneesCatalogue internal constructor(
                     ecrits
                 } finally {
                     withContext(NonCancellable) {
+                        // Coupée, elle se cherche aussi loin qu'elle a été lue, sans rien retirer.
+                        suivi.puis { if (fini) finir() else vider() }
                         siPossible {
                             if (!fini) garderPartie(ligne, ecrits)
                             requetes.categorie(categorie)?.let { purger(categorie, it.generation) }
@@ -267,6 +293,22 @@ class DonneesCatalogue internal constructor(
                     signaler()
                 }
             }
+        }
+
+    /** Nul si la recherche ne pourra pas suivre : elle attendra la lecture suivante, la catégorie, elle, se remplit. */
+    private suspend fun suivre(ligne: LigneCategorie): Suivi? =
+        try {
+            donnees.repertoire.suivre(ligne)
+        } catch (_: SQLException) {
+            null
+        }
+
+    /** Nul après une panne : la suite n'est plus donnée à la recherche. */
+    private suspend fun Suivi?.puis(action: suspend Suivi.() -> Unit): Suivi? =
+        try {
+            this?.apply { action() }
+        } catch (_: SQLException) {
+            null
         }
 
     private suspend fun garderPartie(
@@ -325,6 +367,8 @@ class DonneesCatalogue internal constructor(
                         CategorieEcrite(une.id, rang, une.generation + 1, montres[rang])
                     }
                 requetes.basculer(liste, ecrites, horloge(), enTrop)
+                signaler()
+                siPossible { donnees.repertoire.copier(liste) }
             } finally {
                 withContext(NonCancellable) { siPossible { nettoyer(liste) } }
             }
@@ -365,7 +409,10 @@ class DonneesCatalogue internal constructor(
 
     /** La liste va être supprimée : effacer ses titres d'un coup bloquerait la base. */
     internal suspend fun purgerListe(liste: Long) {
-        requetes.toutesLesCategories(liste).forEach { purger(it.id, AUCUNE) }
+        requetes.toutesLesCategories(liste).forEach {
+            purger(it.id, AUCUNE)
+            donnees.repertoire.purger(it.id)
+        }
     }
 
     private suspend fun nettoyer(liste: Long) {
@@ -376,6 +423,7 @@ class DonneesCatalogue internal constructor(
     private suspend fun oublierDisparues(liste: Long) {
         requetes.toutesLesCategories(liste).filter { it.ordre < 0 }.forEach {
             purger(it.id, AUCUNE)
+            donnees.repertoire.purger(it.id)
             requetes.effacerCategorie(it.id)
         }
     }
@@ -424,6 +472,10 @@ private fun verrouDe(
     categorie: String,
 ) = if (sorte == Sorte.FILM) "cf:$categorie" else "cs:$categorie"
 
+/** Verrous de toutes ses catégories, ou de celle où il a été lu s'il n'en dit aucune. */
+internal fun TitreImporte.verrousDans(categorie: LigneCategorie): String =
+    verrousDe(categories.map { verrouDe(sorte, it) }.ifEmpty { listOf(categorie.verrou) })
+
 private fun TitreImporte.enLigne(
     categorie: LigneCategorie,
     generation: Int,
@@ -441,7 +493,7 @@ private fun TitreImporte.enLigne(
     nom = episode?.titre?.ifEmpty { null } ?: nom,
     conteneur = conteneur,
     adulte = adulte,
-    verrous = verrousDe(categories.map { verrouDe(sorte, it) }.ifEmpty { listOf(categorie.verrou) }),
+    verrous = verrousDans(categorie),
     annee = annee,
     note = note,
     serie = serie,
