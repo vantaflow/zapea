@@ -79,6 +79,28 @@ class AffichesTest : EssaiListes() {
             assertNull(affiches.charger(titre))
         }
 
+    /** Celle d'une fiche se voit sur les deux tiers de l'écran : elle est relue, plus nette, et suit la même règle. */
+    @Test
+    fun laGrandeAfficheDUneFicheEstPlusNette() =
+        runBlocking {
+            servir()
+            val titre = titre(locale)
+            val affiches = Affiches(donnees)
+            assertNull("rien n'est encore en mémoire", affiches.gardee(titre))
+            assertEquals(0, http.demandes)
+            assertEquals(360, affiches.charger(titre)!!.height)
+            assertEquals(360, affiches.gardee(titre)!!.height)
+            assertEquals(480 to 720, affiches.charger(titre, grande = true)!!.let { it.width to it.height })
+            assertEquals(720, affiches.gardee(titre)!!.height)
+            assertEquals(2, http.demandes)
+
+            Parental(donnees).choisir("1234", null)
+            val groupe = donnees.films.categories(titre.liste, Sorte.FILM).single()
+            donnees.verrouillerCategorie(groupe.id)
+            assertNull(affiches.gardee(titre))
+            assertNull(affiches.charger(titre, grande = true))
+        }
+
     /** Ouvrir une image piégée peut coûter des dizaines de mégaoctets : jamais deux ensemble. */
     @Test
     fun lesGrandesImagesSOuvrentUneParUne() {

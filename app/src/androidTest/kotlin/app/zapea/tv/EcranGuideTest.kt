@@ -1,12 +1,18 @@
 package app.zapea.tv
 
 import android.view.KeyEvent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.essai.FluxFabrique
 import app.zapea.coeur.essai.guideXmltv
+import app.zapea.coeur.guide.Cadre
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.Genre
 import app.zapea.tv.essai.ReponseEssai
@@ -16,6 +22,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+
+private const val MINUTE = 60_000L
 
 @RunWith(AndroidJUnit4::class)
 class EcranGuideTest : EssaiGuide() {
@@ -168,5 +176,86 @@ class EcranGuideTest : EssaiGuide() {
             regle.waitUntil(20_000) { runBlocking { donnees.nombreFavoris() } == 1 - fois }
         }
         assertEquals(listOf("a:A"), lecteur.ouvertes)
+    }
+
+    private fun place(nom: String): Rect = regle.attendre(nom).fetchSemanticsNode().boundsInRoot
+
+    /** Un quart d'heure plus tard, le repère a avancé d'autant ; un autre jour, il n'y est plus. */
+    @Test
+    fun leRepereSuitLHeure() {
+        ajouter("Une", "A/Info/1/a", "B/Info/2/b")
+        guide("a", "b")
+        commencer()
+        regle.attendre("chaines")
+        val avant = depart + HEURE / 2 + 5 * MINUTE
+        val lus =
+            listOf(avant, avant + 15 * MINUTE).map { instant ->
+                heureGuide = instant
+                ouvrirGuide()
+                val lu = place("guide-repere").center.x
+                appuyer(KeyEvent.KEYCODE_BACK)
+                regle.attendre("accueil")
+                lu
+            }
+        ouvrirGuide()
+        // Le temps prend quatre parts sur cinq de la grille, après le nom de la chaîne.
+        val largeur = place("grille").width * 4 / 5
+        val attendu = largeur * 15 * MINUTE / Cadre(debut = 0, fin = HEURE).duree
+        assertEquals("$lus sur $largeur", attendu, lus[1] - lus[0], largeur / 100)
+
+        regle.cliquer("jour-apres")
+        regle.waitUntil(20_000) { !regle.onAllNodesPresent("guide-repere") }
+        regle.cliquer("guide-maintenant")
+        regle.attendre("guide-repere")
+    }
+
+    @Test
+    fun chaqueLigneASonLogo() {
+        val liste = ajouter("Une", "A/Info/1/a", "Secrète/Info/2/b", "C/Sport/3")
+        guide("a", "b")
+        runBlocking {
+            services.parental.choisir("0042", null)
+            donnees.marquer(donnees.chaines(liste, 1, 1).single(), Genre.VERROU, true)
+        }
+        commencer()
+        regle.attendre("chaines")
+        ouvrirGuide()
+        val dansUneLigne = hasTestTag("tuile") and hasAnyAncestor(hasTestTag("rangee"))
+        regle.waitUntil(20_000) { regle.onAllNodes(dansUneLigne).fetchSemanticsNodes().size == 3 }
+        assertEquals(3, regle.onAllNodesWithTag("rangee").fetchSemanticsNodes().size)
+        // La chaîne choisie est aussi en grand, avec son nom et l'horaire ; verrouillée, elle ne dit rien.
+        attendreTexte("fiche-titre", "Émission 2 de a")
+        attendreTexte("fiche-horaire", "A · ")
+        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
+        attendreTexte("fiche-titre", phrase(R.string.programme_masque))
+        attendreTexte("fiche-horaire", phrase(R.string.chaine_verrouillee))
+        regle.onNodeWithText("Secrète", substring = true).assertDoesNotExist()
+    }
+
+    /** « Gauche » remonte le temps, jusqu'à une semaine : le menu s'atteint donc autrement, d'où que l'on soit. */
+    @Test
+    fun leMenuResteProche() {
+        ajouter("Une", "A/Info/1/a", "B/Info/2/a", "C/Info/3/a")
+        guide("a")
+        commencer()
+        regle.attendre("chaines")
+        ouvrirGuide()
+        attendreTexte("grille", "Émission 2 de a")
+        appuyer(KeyEvent.KEYCODE_DPAD_DOWN, fois = 2)
+        appuyer(KeyEvent.KEYCODE_DPAD_LEFT)
+        attendreTexte("grille", "C, Émission 1 de a")
+
+        // La touche Menu, en une fois ; « Droite » rend la case d'où l'on vient.
+        appuyer(KeyEvent.KEYCODE_MENU)
+        regle.attendre("guide").assertIsFocused()
+        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        regle.attendre("grille").assertIsFocused()
+        attendreTexte("grille", "C, Émission 1 de a")
+
+        // Sans elle : au-dessus de la grille, le premier bouton touche le menu.
+        appuyer(KeyEvent.KEYCODE_DPAD_UP, fois = 3)
+        regle.attendre("guide-maintenant").assertIsFocused()
+        appuyer(KeyEvent.KEYCODE_DPAD_LEFT)
+        regle.attendre("guide").assertIsFocused()
     }
 }

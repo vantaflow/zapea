@@ -51,11 +51,15 @@ fun EcranAPropos(
     val selection = rememberSelection("droits")
     Page(stringResource(R.string.a_propos), selection, retour) {
         val version = stringResource(R.string.version_simple, BuildConfig.VERSION_NAME)
-        Texte(version, Modifier.testTag("version"), taille = 22)
-        Bouton(stringResource(R.string.rappel_droits), selection.de("droits")) { ouvrir(Route(Ecran.DROITS)) }
-        Bouton(stringResource(R.string.licences), selection.de("licences")) { ouvrir(Route(Ecran.LICENCES)) }
-        Bouton(stringResource(R.string.journal), selection.de("journal")) { ouvrir(Route(Ecran.JOURNAL)) }
-        Bouton(stringResource(R.string.ouvrir_essais), selection.de("essais")) { ouvrir(Route(Ecran.ESSAIS)) }
+        TexteDePage(version, Modifier.testTag("version"), taille = 18)
+        val suite: @Composable (Color) -> Unit = { Dessin(Icone.SUITE, it, cote = 18.dp) }
+        val ligne: @Composable (String, Int, Ecran) -> Unit = { nom, texte, ecran ->
+            Ligne(stringResource(texte), selection.de(nom), apres = suite) { ouvrir(Route(ecran)) }
+        }
+        ligne("droits", R.string.rappel_droits, Ecran.DROITS)
+        ligne("licences", R.string.licences, Ecran.LICENCES)
+        ligne("journal", R.string.journal, Ecran.JOURNAL)
+        ligne("essais", R.string.ouvrir_essais, Ecran.ESSAIS)
     }
 }
 
@@ -98,11 +102,14 @@ private fun LongTexte(
     val defilement = rememberScrollState()
     val portee = rememberPortee()
     var choisi by remember { mutableStateOf(false) }
+    val couleurs = LesCouleurs
+    val contour = LesMesures.contour
+    Halo(TeinteDesPages)
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize().padding(LesMesures.bordsDePage),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Texte(stringResource(titre), taille = 28)
+        TitreDePage(stringResource(titre))
         val modifier =
             selection
                 .de("long-texte")
@@ -117,15 +124,16 @@ private fun LongTexte(
                 }.onFocusChanged { choisi = it.isFocused }
                 .focusProperties { canFocus = true }
                 .focusable()
-                .background(FondBouton, Forme)
-                .border(3.dp, if (choisi) Accent else Color.Transparent, Forme)
+                .border(contour, if (choisi) couleurs.contour else Color.Transparent, Forme)
+                .padding(contour)
+                .background(couleurs.panneau, Forme)
                 .verticalScroll(defilement)
                 .padding(16.dp)
                 .semantics(mergeDescendants = true) { }
         // Paragraphe par paragraphe : un seul bloc de douze mille lettres arrête Android 7.1.
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val paragraphes = texte.split("\n\n").flatMap { it.chunked(PARAGRAPHE_MAX) }
-            paragraphes.forEach { Texte(it, taille = 14) }
+            paragraphes.forEach { Texte(it, taille = 14, couleur = couleurs.texteDoux) }
         }
         Bouton(stringResource(R.string.retour), selection.de("retour"), action = retour)
     }

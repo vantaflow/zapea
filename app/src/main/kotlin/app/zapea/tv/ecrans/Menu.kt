@@ -114,7 +114,7 @@ class EtatMenu(
 
 /**
  * Écran principal et son menu. [versContenu] remet la sélection dans l'écran, là où elle était. L'écran garde libre la
- * place du menu avec [Mesures.bords] ; [fond] va d'un bord à l'autre.
+ * place du menu avec [Mesures.bordsDePage] ; [fond] va d'un bord à l'autre.
  */
 @Composable
 internal fun AvecMenu(
@@ -134,10 +134,18 @@ internal fun AvecMenu(
     BackHandler(enabled = menu.dedans, onBack = versContenu)
     DisposableEffect(menu) { onDispose { menu.dedans = false } }
     Box(
-        Modifier.fillMaxSize().then(fond).onPreviewKeyEvent {
-            menu.maintenue = it.nativeKeyEvent.repeatCount > 0
-            false
-        },
+        Modifier
+            .fillMaxSize()
+            .then(fond)
+            .onPreviewKeyEvent {
+                menu.maintenue = it.nativeKeyEvent.repeatCount > 0
+                false
+            }.onKeyEvent {
+                // Là où elle n'ouvre pas d'actions : dans le guide, « Gauche » remonte le temps, le menu serait loin.
+                val touche = it.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MENU
+                if (touche && it.type == KeyEventType.KeyUp) menu.viser(ici)
+                touche
+            },
     ) {
         Box(Modifier.fillMaxSize().focusGroup(), content = contenu)
         if (menu.dedans) VoileDuMenu()

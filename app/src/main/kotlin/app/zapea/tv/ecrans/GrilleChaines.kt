@@ -716,7 +716,11 @@ internal fun Chaine.titre(): String {
     return if (favorite) stringResource(R.string.favori_marque, titre) else titre
 }
 
-/** Colonne où le parent reçoit les flèches. [appuyer] : appui long, ou « ⋮ » ; nul s'il n'y a pas d'actions. */
+/**
+ * Colonne où le parent reçoit les flèches. [active] : elles agissent ici, et la ligne choisie est corail, comme dans la
+ * liste des chaînes. [appuyer] : appui long, ou « ⋮ » ; nul s'il n'y a pas d'actions. [contenu] reçoit l'encre, et si
+ * la ligne est choisie.
+ */
 @Composable
 internal fun ColonneChoix(
     fenetre: Fenetre,
@@ -725,27 +729,33 @@ internal fun ColonneChoix(
     nom: String,
     choisir: (Int) -> Unit,
     appuyer: ((Int) -> Unit)?,
-    contenu: @Composable RowScope.(Int) -> Unit,
+    contenu: @Composable RowScope.(rang: Int, encre: Color, choisie: Boolean) -> Unit,
 ) {
+    val couleurs = LesCouleurs
     Column(modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (rang in fenetre.visibles) {
             key(rang) {
                 val choisie = rang == fenetre.choisie
+                val (fond, encre) =
+                    when {
+                        !choisie -> Color.Transparent to couleurs.texteDoux
+                        active -> couleurs.accent to couleurs.surAccent
+                        else -> couleurs.choisi to couleurs.texte
+                    }
                 Row(
                     modifier =
                         Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .clip(Forme)
-                            .background(if (choisie) FondChoisi else FondBouton)
-                            .border(3.dp, if (choisie && active) Accent else Color.Transparent, Forme)
+                            .background(fond)
                             .focusProperties { canFocus = false }
                             .combinedClickable(onLongClick = appuyer?.let { { it(rang) } }) { choisir(rang) }
                             .testTag(if (choisie) "$nom-choisi" else nom),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    contenu(rang)
-                    if (choisie && active && appuyer != null) Options(TexteClair) { appuyer(rang) }
+                    contenu(rang, encre, choisie)
+                    if (choisie && active && appuyer != null) Options(encre) { appuyer(rang) }
                 }
             }
         }

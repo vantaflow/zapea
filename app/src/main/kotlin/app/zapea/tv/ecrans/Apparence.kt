@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.sp
  * couleurs et une autre échelle de texte. `ContrasteTest` recalcule chaque contraste à partir d'ici.
  */
 
+/** Force du halo d'une page, à son plus vif : ses textes s'y lisent tous. */
+internal const val HALO_DE_PAGE = 0.3f
+
 /** Part de la teinte dans le fond d'une carte. */
 internal const val PART_DE_TEINTE = 0.34f
 
@@ -32,6 +35,8 @@ internal class Couleurs(
     val pastille: Color,
     val bouton: Color,
     val choisi: Color,
+    /** Programme du guide ; [choisi] en remplit la part déjà passée. */
+    val case: Color,
     val accent: Color,
     val surAccent: Color,
     /** Écran ou groupe affiché. */
@@ -70,6 +75,7 @@ internal val SALON =
         pastille = Color(0xCC241C18),
         bouton = Color(0xFF3C3835),
         choisi = Color(0xFF4A3A32),
+        case = Color(0xFF2E2621),
         accent = Color(0xFFFF7A59),
         surAccent = Color(0xFF17120F),
         actif = Color(0xFFFFFFFF),
@@ -154,8 +160,11 @@ internal class Mesures(
     /** Autour d'un élément choisi. Réservé tout le temps : rien ne bouge quand la sélection passe. */
     val contour: Dp = 3.dp
 
-    /** Marges d'un écran principal, menu compris. */
-    val bords: PaddingValues get() = PaddingValues(contenu, haut, marge, haut)
+    /**
+     * Marges d'une page, ou d'un écran qui commence par des boutons : leurs fonds s'alignent sur le reste, et leur
+     * contour déborde.
+     */
+    val bordsDePage: PaddingValues get() = PaddingValues(contenu - contour, haut, marge - contour, haut)
 }
 
 internal val GRAND =
@@ -191,25 +200,9 @@ internal val Fond: Color
     @Composable @ReadOnlyComposable
     get() = LesCouleurs.fond
 
-internal val FondBouton: Color
-    @Composable @ReadOnlyComposable
-    get() = LesCouleurs.bouton
-
 internal val FondVoile: Color
     @Composable @ReadOnlyComposable
     get() = LesCouleurs.voile
-
-internal val FondChoisi: Color
-    @Composable @ReadOnlyComposable
-    get() = LesCouleurs.choisi
-
-internal val Accent: Color
-    @Composable @ReadOnlyComposable
-    get() = LesCouleurs.accent
-
-internal val TexteClair: Color
-    @Composable @ReadOnlyComposable
-    get() = LesCouleurs.texte
 
 /** Cases, lignes et cartes. */
 internal val Forme: Shape = RoundedCornerShape(11.dp)

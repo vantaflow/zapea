@@ -1,17 +1,22 @@
 package app.zapea.tv.ecrans
 
 import android.view.KeyEvent
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -20,12 +25,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -44,7 +49,26 @@ import app.zapea.tv.listes.BilanFiche
 
 private const val LIGNES_EPISODES = 6
 private const val MINUTE_MS = 60_000L
-private const val LIGNES_RESUME = 6
+private const val LIGNES_RESUME = 12
+
+/** Au-delà, un titre passe sur deux lignes, plus petit. */
+private const val TITRE_COURT = 22
+
+/** Les textes s'arrêtent avant l'affiche, là où le fond est encore sombre. */
+internal val LARGEUR_DE_FICHE = 473.dp
+private val LARGEUR_DES_SAISONS = 590.dp
+
+/** Affiche d'un film : au milieu de la hauteur, et le haut des textes à la hauteur du sien. */
+private const val FILM_X = 0.8f
+private const val FILM_Y = 0.5f
+private val HAUTEUR_FILM = 363.dp
+private val HAUT_DU_FILM = 61.dp
+
+/** Celle d'une série, plus petite et plus haut : ses épisodes ont besoin de la place. */
+private const val SERIE_X = 0.845f
+private const val SERIE_Y = 0.4f
+private val HAUTEUR_SERIE = 300.dp
+private val HAUTEUR_PETIT_ECRAN = 150.dp
 
 /** Saisons à gauche, épisodes à droite, déjà rangés par le lecteur de fiches. */
 @Stable
@@ -120,22 +144,35 @@ internal fun FicheTitre(
         bilan = null
         bilan = services.films.fiche(titre, accord)
     }
-    Row(
-        modifier =
+    val lue = bilan
+    val mesures = LesMesures
+    val serie = titre.serie
+    BoxWithConstraints(Modifier.fillMaxSize().testTag("ecran-fiche")) {
+        val affiche: @Composable (Modifier) -> Unit = { AfficheEnGrand(titre, accord, services, it) }
+        // Les ondes partent de l'affiche, comme elles partent du logo sur l'accueil.
+        val centreX = if (serie) SERIE_X else FILM_X
+        val centreY = if (serie) SERIE_Y else FILM_Y
+        FondVedette(titre.nom, image = false, bas = 1f, centreX = centreX, centreY = centreY)
+        if (mesures.large) {
+            val hauteur = if (serie) HAUTEUR_SERIE else HAUTEUR_FILM
+            val x = maxWidth * centreX - hauteur * PROPORTION / 2
+            affiche(Modifier.offset(x, maxHeight * centreY - hauteur / 2).height(hauteur))
+            Heure(rememberMaintenant(services.horloge), surImage = false, mesures)
+        }
+        Column(
             Modifier
-                .fillMaxSize()
-                .background(Fond)
-                .padding(horizontal = 48.dp, vertical = 27.dp)
-                .testTag("ecran-fiche"),
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        AfficheEnGrand(titre, accord, services, Modifier.weight(1f))
-        Column(Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Texte(titre.enClair(), Modifier.testTag("film-nom"), taille = 28, lignes = 2)
-            val lue = bilan
-            val infos = titre.infos((lue as? BilanFiche.Film)?.fiche, (lue as? BilanFiche.Serie)?.fiche?.genre)
-            if (infos.isNotEmpty()) Texte(infos, Modifier.testTag("film-infos"), lignes = 1)
+                .fillMaxHeight()
+                .padding(mesures.bordsDePage)
+                .padding(top = if (mesures.large && !serie) HAUT_DU_FILM else 0.dp),
+        ) {
+            val genre = (lue as? BilanFiche.Film)?.fiche?.genre ?: (lue as? BilanFiche.Serie)?.fiche?.genre
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!mesures.large) affiche(Modifier.height(HAUTEUR_PETIT_ECRAN))
+                Presentation(titre, genre, titre.infos((lue as? BilanFiche.Film)?.fiche), compacte = serie)
+            }
+            Spacer(Modifier.height(if (serie) 8.dp else 16.dp))
             Boutons {
+                // S-28 : « Regarder » ou « Reprendre à… » vient ici, en bouton principal, avant « Fermer ».
                 Bouton(stringResource(R.string.fermer), selection.de("fermer"), action = fermer)
                 if (lue is BilanFiche.Echec) {
                     Bouton(stringResource(R.string.reessayer), selection.de("fiche-reessayer")) {
@@ -143,25 +180,63 @@ internal fun FicheTitre(
                         selection.viser("fermer")
                     }
                 }
-                if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
+                if (!enLigne) HorsLigne()
             }
-            when (lue) {
-                null, BilanFiche.Verrouillee ->
-                    Texte(stringResource(R.string.chargement), Modifier.testTag("fiche-attente"))
-                is BilanFiche.Echec ->
-                    Texte(stringResource(texteEchecFilms(lue.raison)), Modifier.testTag("fiche-erreur"))
-                is BilanFiche.Film -> Resume(lue.fiche.resume, LIGNES_RESUME * 2)
-                is BilanFiche.Serie -> {
-                    Resume(lue.fiche.resume, 2)
-                    if (lue.fiche.episodes.isEmpty()) {
-                        Texte(stringResource(R.string.serie_sans_episode), Modifier.testTag("sans-episode"))
-                    } else {
-                        val saisons = remember(lue) { EtatSaisons(lue.fiche.episodes) }
-                        GrilleSaisons(saisons, Modifier.weight(1f))
-                    }
-                }
-            }
+            Spacer(Modifier.height(if (serie) 8.dp else 14.dp))
+            Suite(lue)
         }
+    }
+}
+
+/** Ce que la fiche apporte, sous les boutons : son arrivée ne les déplace pas. */
+@Composable
+private fun ColumnScope.Suite(lue: BilanFiche?) {
+    when (lue) {
+        null, BilanFiche.Verrouillee ->
+            TexteDePage(stringResource(R.string.chargement), Modifier.testTag("fiche-attente"))
+        is BilanFiche.Echec ->
+            MessageDePage(stringResource(texteEchecFilms(lue.raison)), Modifier.testTag("fiche-erreur"))
+        is BilanFiche.Film -> Resume(lue.fiche.resume, LIGNES_RESUME)
+        is BilanFiche.Serie ->
+            if (lue.fiche.episodes.isEmpty()) {
+                Resume(lue.fiche.resume, LIGNES_RESUME)
+                MessageDePage(stringResource(R.string.serie_sans_episode), Modifier.testTag("sans-episode"))
+            } else {
+                Resume(lue.fiche.resume, 2)
+                val saisons = remember(lue) { EtatSaisons(lue.fiche.episodes) }
+                val contour = LesMesures.contour
+                val place = Modifier.weight(1f).widthIn(max = LARGEUR_DES_SAISONS)
+                GrilleSaisons(saisons, place.padding(start = contour, top = 10.dp))
+            }
+    }
+}
+
+/** Sorte et genre en corail, titre, puis ce que l'on sait déjà. La première ligne a sa place dès le début. */
+@Composable
+private fun Presentation(
+    titre: Titre,
+    genre: String?,
+    infos: String,
+    compacte: Boolean,
+) {
+    val sorte = stringResource(if (titre.serie) R.string.une_serie else R.string.un_film)
+    val large = LesMesures.large
+    Column(Modifier.widthIn(max = LARGEUR_DE_FICHE).padding(start = LesMesures.contour)) {
+        val dessus = if (genre == null) sorte else stringResource(R.string.avec_point, sorte, genre)
+        val accent = LesCouleurs.accent
+        Texte(dessus, Modifier.testTag("film-genre"), taille = 16, lignes = 1, couleur = accent, gras = true)
+        val nom = titre.enClair()
+        val taille =
+            when {
+                !large -> 24
+                compacte || nom.length > TITRE_COURT -> 32
+                else -> 42
+            }
+        val place = Modifier.padding(top = 6.dp).testTag("film-nom")
+        Texte(nom, place, taille, lignes = 2, gras = true, interligne = 1.1f)
+        // Sa place est gardée : ce que le fournisseur ajoute ne doit pas déplacer les boutons.
+        val dessous = Modifier.padding(top = 8.dp).heightIn(min = 19.dp).testTag("film-infos")
+        Texte(infos, dessous, taille = 16, lignes = 1, couleur = LesCouleurs.texteDoux)
     }
 }
 
@@ -171,43 +246,42 @@ private fun AfficheEnGrand(
     accord: Accord?,
     services: Services,
     modifier: Modifier,
-) {
-    val image = rememberAffiche(titre, accord, services.affiches)
-    Box(modifier.fillMaxHeight().clip(Forme).background(FondBouton), contentAlignment = Alignment.Center) {
-        if (image == null) {
-            Texte(titre.enClair(), Modifier.padding(12.dp), taille = 20, lignes = 6)
-        } else {
-            Image(image, contentDescription = null, modifier = Modifier.fillMaxSize().testTag("affiche"))
-        }
-    }
-}
+) = Affiche(
+    nom = titre.enClair(),
+    image = rememberAffiche(titre, accord, services.affiches, grande = true),
+    teinte = titre.nom,
+    verrouillee = false,
+    modifier = modifier.aspectRatio(PROPORTION, matchHeightConstraintsFirst = true).clip(FormePanneau),
+    taille = if (LesMesures.large) 24 else 15,
+)
 
 @Composable
-private fun Resume(
+private fun ColumnScope.Resume(
     texte: String?,
     lignes: Int,
 ) {
-    if (texte != null) Texte(texte, Modifier.testTag("film-resume"), lignes = lignes)
+    if (texte == null) return
+    // Jamais plus haut que la place qui reste : la fin est alors coupée par des points de suspension.
+    val place = Modifier.weight(1f, fill = false).widthIn(max = LARGEUR_DE_FICHE).padding(start = LesMesures.contour)
+    val couleur = LesCouleurs.texteDoux
+    Texte(texte, place.testTag("film-resume"), taille = 16, lignes = lignes, couleur = couleur, interligne = 1.4f)
 }
 
-/** Année, durée, note et genre : seulement ce que le fournisseur donne. */
+/** Année, durée et note : seulement ce que le fournisseur donne. */
 @Composable
-private fun Titre.infos(
-    fiche: FicheFilm?,
-    genreSerie: String?,
-): String {
+private fun Titre.infos(fiche: FicheFilm?): String {
     val notee = fiche?.note ?: note
     val duree = fiche?.dureeMs?.takeIf { it >= MINUTE_MS }
     return listOfNotNull(
         fiche?.annee ?: annee,
         duree?.let { duree(it) },
         notee?.let { stringResource(R.string.film_note, it) },
-        fiche?.genre ?: genreSerie,
     ).joinToString(" · ")
 }
 
+/** Une heure et demie, ou quarante minutes. */
 @Composable
-private fun duree(ms: Long): String {
+internal fun duree(ms: Long): String {
     val minutes = (ms / MINUTE_MS).toInt()
     if (minutes < 60) return stringResource(R.string.duree_minutes, minutes)
     return stringResource(R.string.duree_heures, minutes / 60, minutes % 60)
@@ -243,11 +317,13 @@ private fun GrilleSaisons(
                 .defilement { etat.deplacer(it) },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ColonneChoix(etat.gauche, !etat.dansEpisodes, Modifier.weight(1f), "saison", etat::viserSaison, null) {
-            Ligne(nomSaison(etat.saisons[it]))
+        val gauche = Modifier.weight(1f)
+        ColonneChoix(etat.gauche, !etat.dansEpisodes, gauche, "saison", etat::viserSaison, null) { i, encre, choisie ->
+            UneLigne(nomSaison(etat.saisons[i]), encre, choisie)
         }
-        ColonneChoix(etat.droite, etat.dansEpisodes, Modifier.weight(2f), "episode", etat::viserEpisode, null) {
-            etat.choisis().getOrNull(it)?.let { episode -> Ligne(episode.enClair()) }
+        val droite = Modifier.weight(2.6f)
+        ColonneChoix(etat.droite, etat.dansEpisodes, droite, "episode", etat::viserEpisode, null) { i, encre, choisie ->
+            etat.choisis().getOrNull(i)?.let { UneLigne(it.enClair(), encre, choisie) }
         }
     }
 }
@@ -264,7 +340,11 @@ private fun EtatSaisons.traiter(touche: Int): Boolean =
     }
 
 @Composable
-private fun Ligne(texte: String) = Texte(texte, Modifier.padding(horizontal = 8.dp), lignes = 1)
+private fun UneLigne(
+    texte: String,
+    encre: Color,
+    choisie: Boolean,
+) = Texte(texte, Modifier.padding(horizontal = 13.dp), taille = 17, lignes = 1, couleur = encre, gras = choisie)
 
 @Composable
 private fun nomSaison(numero: Int): String =

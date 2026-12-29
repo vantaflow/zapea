@@ -51,8 +51,8 @@ class ContrasteTest {
             verifier("doux", c.texteDoux, fond)
             verifier("contour", c.contour, fond, VISIBLE)
         }
-        // Les anciennes listes entourent encore en corail ce qui est choisi.
-        verifier("accent sur choisi", c.accent, c.choisi, VISIBLE)
+        // Exemple d'un champ vide, puis icône d'une ligne choisie.
+        verifier("discret sur bouton", c.texteDiscret, c.bouton)
         verifier("sur le corail", c.surAccent, c.accent)
         verifier("sur le blanc", c.surActif, c.actif)
     }
@@ -137,6 +137,37 @@ class ContrasteTest {
         c.teintes.forEach { teinte ->
             val lueur = teinte.copy(alpha = LUEUR).compositeOver(c.fond)
             verifier("message sur $teinte", c.texteDoux, lueur)
+        }
+    }
+
+    /** Pages, films et réglages : l'heure, l'état des listes et les textes sont posés dessus. */
+    @Test
+    fun `les textes se lisent sur le halo d'une page`() {
+        c.teintes.forEach { teinte ->
+            val fond = teinte.copy(alpha = HALO_DE_PAGE).compositeOver(c.fond)
+            listOf(c.texte, c.texteDoux, c.texteDiscret, c.accent).forEach { verifier("$it sur $teinte", it, fond) }
+        }
+    }
+
+    /** Case à venir, part déjà passée de celle en cours, puis celle que l'on a choisie. */
+    @Test
+    fun `chaque case du guide se lit`() {
+        listOf(c.case, c.choisi).forEach { fond ->
+            verifier("programme", c.texte, fond)
+            verifier("programme passé", c.texteDoux, fond)
+        }
+        verifier("case choisie", c.surAccent, c.accent)
+        verifier("repère", c.accent, c.fond, VISIBLE)
+    }
+
+    /** La fiche d'un film a le fond de l'accueil : ses textes s'arrêtent avant l'affiche. */
+    @Test
+    fun `la fiche d'un film se lit sur ses couleurs`() {
+        val bout = SOUS_LES_TEXTES.opacite((GRAND.contenu.value + LARGEUR_DE_FICHE.value) / LARGEUR_TELE)
+        c.teintes.forEach { teinte ->
+            val vif = teinte.copy(alpha = HALO).compositeOver(teinte.copy(alpha = CIEL).compositeOver(c.fond))
+            val fond = c.fond.copy(alpha = bout).compositeOver(vif)
+            listOf(c.texte, c.texteDoux, c.accent).forEach { verifier("$it sur $teinte", it, fond) }
         }
     }
 

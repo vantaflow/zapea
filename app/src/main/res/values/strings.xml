@@ -73,7 +73,6 @@
     <string name="champ_utilisateur">Identifiant</string>
     <string name="champ_code">Mot de passe</string>
     <string name="champ_nom">Nom de la liste</string>
-    <string name="champ">%1$s : %2$s</string>
     <string name="exemple_adresse">http://exemple.invalid/liste.m3u</string>
     <string name="exemple_serveur">http://exemple.invalid:8080</string>
     <string name="nom_propose">Liste %1$d</string>
@@ -265,7 +264,6 @@
     <string name="recherche_vide">Rien trouvé pour « %1$s »</string>
     <string name="recherche_erreur">Recherche impossible, réessayez</string>
     <string name="recherche_partielle">Beaucoup de programmes : précisez</string>
-    <string name="recherche_programme">%1$s — %2$s — %3$s</string>
     <string name="guide_a_revoir">‹ %1$s</string>
     <string name="reglages">Réglages</string>
     <string name="lecture">Lecture</string>
@@ -369,4 +367,8 @@
     <string name="ensuite">Ensuite : %1$s</string>
     <string name="plus">Plus</string>
     <string name="et_plus">%1$s · OK long : plus</string>
+    <!-- S-49 -->
+    <string name="avec_point">%1$s · %2$s</string>
+    <string name="un_film">Film</string>
+    <string name="une_serie">Série</string>
 </resources>

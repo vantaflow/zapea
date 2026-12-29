@@ -5,18 +5,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,7 @@ import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.donnees.Trouvailles
 import app.zapea.tv.donnees.Trouve
 import app.zapea.tv.lecture.Regard
+import app.zapea.tv.listes.Logos
 import kotlinx.coroutines.delay
 import java.util.TimeZone
 
@@ -89,50 +91,41 @@ internal fun EcranRecherche(
         menu = menu,
         aller = aller,
         versContenu = { selection.demander() },
-        fond = Modifier.background(FondVoile),
+        fond = Modifier.background(LesCouleurs.voile),
     ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(LesMesures.bords)
+                    .padding(LesMesures.bordsDePage)
                     .testTag("ecran-recherche"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            val suivant = if (chaines.isNotEmpty()) "trouvee-0" else "recherche"
-            Champ(ReglageChamp("recherche", R.string.recherche, suivant), texte, selection) { texte = it }
+            LigneDuHaut(services.horloge, enLigne, selection.de("fermer"), stringResource(R.string.fermer), fermer) {
+                val suivant = if (chaines.isNotEmpty()) "trouvee-0" else "recherche"
+                val reglage = ReglageChamp("recherche", R.string.recherche, suivant)
+                Champ(reglage, texte, selection, icone = Icone.RECHERCHE) { texte = it }
+            }
             Message(etat, texte)
-            if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
-            Bouton(stringResource(R.string.retour), selection.de("fermer"), action = fermer)
             if (etat == EtatResultats.ERREUR) {
                 Bouton(stringResource(R.string.reessayer), selection.de("recherche-reessayer")) { relance++ }
             }
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Colonne(R.string.chaines_titre, chaines.isNotEmpty()) {
-                    chaines.forEachIndexed { i, chaine ->
-                        Bouton(chaine.titre(), selection.de("trouvee-$i")) { regarder(chaine.enRegard()) }
-                    }
-                }
-                val lus = programmes
-                Colonne(R.string.recherche_programmes, lus != null && lus.lus.isNotEmpty()) {
-                    if (lus?.partiel == true) {
-                        Texte(stringResource(R.string.recherche_partielle), Modifier.testTag("partiel"))
-                    }
-                    lus?.lus.orEmpty().forEachIndexed { i, trouve ->
-                        Bouton(trouve.enClair(), selection.de("programme-$i")) {
-                            val regard = trouve.chaine.enRegard()
-                            val programme = trouve.programme
-                            val enCours = programme == null || services.horloge() in programme.debut until programme.fin
-                            if (enCours) {
-                                regarder(regard)
-                            } else {
-                                choisi = i
-                                vise = programme?.let { ProgrammeVise(regard, it.debut, it.fin, it.titre) }
-                            }
-                        }
-                    }
+            val choisir: (Int, Trouve) -> Unit = { rang, trouve ->
+                val regard = trouve.chaine.enRegard()
+                val programme = trouve.programme
+                val enCours = programme == null || services.horloge() in programme.debut until programme.fin
+                if (enCours) {
+                    regarder(regard)
+                } else {
+                    choisi = rang
+                    vise = programme?.let { ProgrammeVise(regard, it.debut, it.fin, it.titre) }
                 }
             }
+            Resultats(
+                chaines = { LesChaines(chaines, services.logos, selection) { regarder(it.enRegard()) } },
+                programmes = { LesProgrammes(programmes, selection, choisir) },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
     vise?.let { montre ->
@@ -156,31 +149,85 @@ private fun Message(
             EtatResultats.ERREUR -> stringResource(R.string.recherche_erreur)
             EtatResultats.PRETS -> null
         }
-    if (texte != null) Texte(texte, Modifier.testTag("recherche-etat"))
+    if (texte != null) TexteDePage(texte, Modifier.testTag("recherche-etat"), taille = 18)
 }
 
+/** Deux colonnes, chacune avec son défilement ; sur un petit écran, l'une sous l'autre. */
 @Composable
-private fun RowScope.Colonne(
-    titre: Int,
-    visible: Boolean,
-    contenu: @Composable () -> Unit,
+private fun Resultats(
+    chaines: @Composable () -> Unit,
+    programmes: @Composable () -> Unit,
+    modifier: Modifier,
 ) {
-    Column(
-        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (visible) {
-            Texte(stringResource(titre), taille = 20)
+    val colonne: @Composable (Modifier, @Composable () -> Unit) -> Unit = { place, contenu ->
+        Column(place.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             contenu()
+        }
+    }
+    if (LesMesures.large) {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            colonne(Modifier.weight(1f), chaines)
+            colonne(Modifier.weight(1f), programmes)
+        }
+    } else {
+        colonne(modifier) {
+            chaines()
+            programmes()
         }
     }
 }
 
 @Composable
-private fun Trouve.enClair(): String {
-    val lu = programme ?: return chaine.titre()
-    val quand = "${jour(lu.debut)} ${repere(lu.debut, TimeZone.getDefault())}"
-    return stringResource(R.string.recherche_programme, lu.titre, quand, chaine.nom)
+private fun TitreDeColonne(texte: Int) {
+    val place = Modifier.padding(start = LesMesures.contour, top = 6.dp, bottom = 4.dp)
+    Texte(stringResource(texte), place, taille = 18, lignes = 1, gras = true)
+}
+
+/** Verrouillée, une chaîne n'a ni nom, ni numéro, ni logo : la base ne les donne pas. */
+@Composable
+private fun LesChaines(
+    chaines: List<Chaine>,
+    logos: Logos,
+    selection: Selection,
+    choisir: (Chaine) -> Unit,
+) {
+    if (chaines.isEmpty()) return
+    TitreDeColonne(R.string.chaines_titre)
+    chaines.forEachIndexed { i, chaine ->
+        key(chaine.id) {
+            val logo = rememberLogo(chaine, logos)
+            val apres: @Composable (Color) -> Unit = { encre ->
+                if (chaine.favorite) Dessin(Icone.FAVORI, encre, cote = 16.dp, plein = true)
+                chaine.numero?.let { Texte("$it", taille = 14, couleur = encre) }
+            }
+            Ligne(
+                texte = chaine.nomLisible(),
+                modifier = selection.de("trouvee-$i"),
+                avant = { Tuile(chaine.nom, logo, 34.dp) },
+                apres = apres,
+            ) { choisir(chaine) }
+        }
+    }
+}
+
+@Composable
+private fun LesProgrammes(
+    lus: Trouvailles?,
+    selection: Selection,
+    choisir: (Int, Trouve) -> Unit,
+) {
+    if (lus == null || lus.lus.isEmpty()) return
+    TitreDeColonne(R.string.recherche_programmes)
+    if (lus.partiel) TexteDePage(stringResource(R.string.recherche_partielle), Modifier.testTag("partiel"))
+    lus.lus.forEachIndexed { i, trouve ->
+        val lu = trouve.programme
+        val quand = lu?.let { "${jour(it.debut)} ${repere(it.debut, TimeZone.getDefault())}" }
+        Ligne(
+            texte = lu?.titre ?: trouve.chaine.nomLisible(),
+            modifier = selection.de("programme-$i"),
+            detail = quand?.let { stringResource(R.string.avec_point, it, trouve.chaine.nom) },
+        ) { choisir(i, trouve) }
+    }
 }
 
 /** Verrouillée, elle ne dit pas son groupe : le zapping le retrouvera une fois le code donné. */

@@ -365,12 +365,12 @@ private fun Accueil(
         value = Result.success(services.sauvegardes.derniere())
     }
     Page(stringResource(R.string.sauvegarde), selection, retour) {
-        if (message != null) Texte(stringResource(message), Modifier.testTag("message"), taille = 22)
-        if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
-        derniere?.let { Texte(etatDerniere(it.getOrNull()), Modifier.testTag("derniere")) }
-        Bouton(stringResource(R.string.sauvegarder), selection.de("sauvegarder"), action = sauver)
+        if (message != null) MessageDePage(stringResource(message), Modifier.testTag("message"))
+        if (!enLigne) TexteDePage(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
+        derniere?.let { TexteDePage(etatDerniere(it.getOrNull()), Modifier.testTag("derniere")) }
+        Bouton(stringResource(R.string.sauvegarder), selection.de("sauvegarder"), principal = true, action = sauver)
         Bouton(stringResource(R.string.restaurer), selection.de("restaurer"), action = restaurer)
-        Texte(stringResource(R.string.sauvegarde_avis), Modifier.testTag("avis"))
+        TexteDePage(stringResource(R.string.sauvegarde_avis), Modifier.testTag("avis"))
     }
 }
 
@@ -396,9 +396,11 @@ private fun ChoixVoie(
 ) {
     val selection = rememberSelection(if (message == null) "voie-fichier" else "voie-telephone")
     Page(stringResource(R.string.sauvegarde), selection, retour) {
-        if (message != null) Texte(stringResource(message), Modifier.testTag("message"), taille = 22)
-        Bouton(stringResource(R.string.voie_fichier), selection.de("voie-fichier"), action = fichier)
-        Bouton(stringResource(R.string.avec_telephone), selection.de("voie-telephone"), action = telephone)
+        if (message != null) MessageDePage(stringResource(message), Modifier.testTag("message"))
+        val parFichier = stringResource(R.string.voie_fichier)
+        LigneDeReglage(Icone.FICHIER, parFichier, selection.de("voie-fichier"), ouvrir = fichier)
+        val parTelephone = stringResource(R.string.avec_telephone)
+        LigneDeReglage(Icone.TELEPHONE, parTelephone, selection.de("voie-telephone"), ouvrir = telephone)
     }
 }
 
@@ -423,8 +425,8 @@ private fun SaisieMotDePasse(
             val encore = ReglageChamp(CONFIRMATION, R.string.sauvegarde_mot_encore, "continuer", genre = secret)
             Champ(encore, confirmation, selection) { confirmation = it }
         }
-        message?.let { Texte(stringResource(it), Modifier.testTag("message"), taille = 22) }
-        Bouton(stringResource(R.string.continuer), selection.de("continuer")) {
+        message?.let { MessageDePage(stringResource(it), Modifier.testTag("message")) }
+        Bouton(stringResource(R.string.continuer), selection.de("continuer"), principal = true) {
             message =
                 when {
                     mot.length < MOT_DE_PASSE_MIN -> R.string.sauvegarde_mot_court
@@ -433,7 +435,7 @@ private fun SaisieMotDePasse(
                 }
             if (message == null) valider()
         }
-        if (deuxFois) Texte(stringResource(R.string.sauvegarde_avis), Modifier.testTag("avis"))
+        if (deuxFois) TexteDePage(stringResource(R.string.sauvegarde_avis), Modifier.testTag("avis"))
     }
 }
 
@@ -446,7 +448,7 @@ private fun Ecraser(
 ) {
     val selection = rememberSelection("autre-fichier")
     Page(stringResource(R.string.sauvegarde), selection, retour) {
-        Texte(stringResource(R.string.sauvegarde_existe), Modifier.testTag("existe"), taille = 22)
+        MessageDePage(stringResource(R.string.sauvegarde_existe), Modifier.testTag("existe"))
         Bouton(stringResource(R.string.sauvegarde_autre_nom), selection.de("autre-fichier"), action = autre)
         Bouton(stringResource(R.string.sauvegarde_ecraser), selection.de("ecraser"), action = ecraser)
     }
@@ -468,7 +470,7 @@ private fun EnCours(
 private fun Bascule() {
     val selection = rememberSelection("bascule")
     Page(stringResource(R.string.restaurer), selection) {
-        Texte(stringResource(R.string.sauvegarde_bascule), Modifier.testTag("bascule"), taille = 22)
+        MessageDePage(stringResource(R.string.sauvegarde_bascule), Modifier.testTag("bascule"))
     }
 }
 
@@ -480,7 +482,7 @@ private fun Avancement(chaines: Int) {
         } else {
             stringResource(R.string.sauvegarde_avancement, chaines)
         }
-    Texte(texte, Modifier.testTag("avancement"), taille = 22)
+    MessageDePage(texte, Modifier.testTag("avancement"))
 }
 
 @Composable
@@ -497,7 +499,7 @@ private fun ParTelephone(
     val selection = rememberSelection("retour")
     val usage = if (sens == Sens.SAUVER) Usage.SAUVEGARDER else Usage.RESTAURER
     val titre = if (sens == Sens.SAUVER) R.string.sauvegarder else R.string.restaurer
-    Page(stringResource(titre), selection, retour) {
+    Page(stringResource(titre), selection, retour, large = true) {
         PageDuTelephone(services, usage, selection) { _, etat, _ ->
             Avancement(chaines)
             Effet(etat) {
@@ -525,9 +527,9 @@ private fun Confirmation(
     Page(stringResource(R.string.restaurer), selection, retour) {
         if (prete != null) {
             val lu = prete.preparee
-            Texte(stringResource(R.string.sauvegarde_du, jour(lu.quand), resume(lu.contenu)), taille = 22)
+            MessageDePage(stringResource(R.string.sauvegarde_du, jour(lu.quand), resume(lu.contenu)))
         }
-        Texte(stringResource(R.string.sauvegarde_remplace, resume(actuel)), Modifier.testTag("remplace"), taille = 22)
+        MessageDePage(stringResource(R.string.sauvegarde_remplace, resume(actuel)), Modifier.testTag("remplace"))
         Bouton(stringResource(R.string.sauvegarde_remplacer), selection.de("remplacer"), action = confirmer)
     }
 }
@@ -552,7 +554,7 @@ private fun QuelCode(
 ) {
     val selection = rememberSelection("garder-code")
     Page(stringResource(R.string.controle_parental), selection, retour) {
-        Texte(stringResource(R.string.sauvegarde_avec_code), taille = 22)
+        MessageDePage(stringResource(R.string.sauvegarde_avec_code))
         Bouton(stringResource(R.string.sauvegarde_garder_code), selection.de("garder-code"), action = garder)
         Bouton(stringResource(R.string.sauvegarde_nouveau_code), selection.de("choisir-code"), action = nouveau)
     }

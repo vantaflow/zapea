@@ -225,10 +225,6 @@ private fun BoxScope.EnHautADroite(
     }
 }
 
-@Composable
-private fun HorsLigne() =
-    Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"), taille = 16, lignes = 1)
-
 /** Nom de la chaîne ouverte ; sans son image, ce qui lui arrive. Un clic y revient. */
 @Composable
 private fun BoxScope.CeQueLOnRegarde(

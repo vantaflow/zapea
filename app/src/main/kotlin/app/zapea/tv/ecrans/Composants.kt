@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -61,7 +59,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -82,7 +79,6 @@ import androidx.compose.ui.unit.em
 import androidx.tv.material3.Text
 import app.zapea.coeur.guide.repere
 import app.zapea.coeur.lecture.Fenetre
-import app.zapea.tv.R
 import kotlinx.coroutines.delay
 import java.util.TimeZone
 import kotlin.math.roundToInt
@@ -241,29 +237,6 @@ fun rememberSelection(premier: String): Selection {
         selection.demander()
     }
     return selection
-}
-
-/** Titre, contenu qui défile, et bouton « Retour » pour la souris. [bords] : 5 %, car certaines télés rognent. */
-@Composable
-internal fun Page(
-    titre: String,
-    selection: Selection,
-    retour: (() -> Unit)? = null,
-    bords: PaddingValues = PaddingValues(horizontal = 48.dp, vertical = 27.dp),
-    contenu: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(bords),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Texte(titre, taille = 28, gras = true)
-        contenu()
-        if (retour != null) Bouton(stringResource(R.string.retour), selection.de("retour"), action = retour)
-    }
 }
 
 /**

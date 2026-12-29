@@ -72,7 +72,6 @@
     <string name="champ_utilisateur">Username</string>
     <string name="champ_code">Password</string>
     <string name="champ_nom">List name</string>
-    <string name="champ">%1$s: %2$s</string>
     <string name="exemple_adresse">http://example.invalid/list.m3u</string>
     <string name="exemple_serveur">http://example.invalid:8080</string>
     <string name="nom_propose">List %1$d</string>
@@ -264,7 +263,6 @@
     <string name="recherche_vide">Nothing found for “%1$s”</string>
     <string name="recherche_erreur">Search failed, try again</string>
     <string name="recherche_partielle">Many programs: be more specific</string>
-    <string name="recherche_programme">%1$s — %2$s — %3$s</string>
     <string name="guide_a_revoir">‹ %1$s</string>
     <string name="reglages">Settings</string>
     <string name="lecture">Playback</string>
@@ -368,4 +366,8 @@
     <string name="ensuite">Next: %1$s</string>
     <string name="plus">More</string>
     <string name="et_plus">%1$s · hold OK: more</string>
+    <!-- S-49 -->
+    <string name="avec_point">%1$s · %2$s</string>
+    <string name="un_film">Movie</string>
+    <string name="une_serie">Series</string>
 </resources>
