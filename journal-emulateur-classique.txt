@@ -1,0 +1,211 @@
+essai réussi, témoin conservé : 9FRJYT
+Success
+Downloading https://services.gradle.org/distributions/gradle-8.14.3-bin.zip
+.............10%.............20%.............30%.............40%.............50%.............60%.............70%.............80%.............90%..............100%
+
+Welcome to Gradle 8.14.3!
+
+Here are the highlights of this release:
+ - Java 24 support
+ - GraalVM Native Image toolchain selection
+ - Enhancements to test reporting
+ - Build Authoring improvements
+
+For more details see https://docs.gradle.org/8.14.3/release-notes.html
+
+Starting a Gradle Daemon (subsequent builds will be faster)
+
+> Configure project :app
+Passing custom test runner argument android.testInstrumentationRunnerArguments.timeout_msec from gradle.properties or command line is not compatible with configuration caching. Please specify this argument using android gradle dsl.
+
+> Task :coeur:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :coeur:processResources NO-SOURCE
+> Task :app:checkDebugAarMetadata
+> Task :app:processDebugNavigationResources
+> Task :app:compileDebugNavigationResources
+> Task :app:generateDebugResValues
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:parseDebugLocalResources
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:javaPreCompileDebug
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :app:processDebugResources
+> Task :app:processDebugAndroidTestManifest
+> Task :app:generateDebugAndroidTestBuildConfig
+> Task :app:checkDebugAndroidTestAarMetadata
+> Task :app:processDebugAndroidTestNavigationResources
+> Task :app:compileDebugAndroidTestNavigationResources FROM-CACHE
+> Task :app:generateDebugAndroidTestResValues FROM-CACHE
+> Task :app:mapDebugAndroidTestSourceSetPaths
+> Task :app:generateDebugAndroidTestResources
+> Task :app:javaPreCompileDebugAndroidTest
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAndroidTestResources
+> Task :app:mergeDebugAssets
+> Task :app:desugarDebugFileDependencies
+> Task :app:processDebugAndroidTestResources
+> Task :app:compressDebugAssets
+> Task :app:mergeDebugJniLibFolders
+> Task :app:checkDebugDuplicateClasses
+> Task :app:validateSigningDebug
+> Task :coeur:compileKotlin
+> Task :coeur:compileJava NO-SOURCE
+> Task :coeur:classes UP-TO-DATE
+> Task :coeur:jar
+> Task :app:mergeExtDexDebug
+> Task :app:mergeDebugNativeLibs
+> Task :app:mergeLibDexDebug
+> Task :app:writeDebugAppMetadata
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so. Run with --info option to learn more.
+
+> Task :app:writeDebugSigningConfigVersions
+> Task :app:mergeDebugAndroidTestShaders
+> Task :app:compileDebugAndroidTestShaders NO-SOURCE
+> Task :app:generateDebugAndroidTestAssets UP-TO-DATE
+> Task :app:mergeDebugAndroidTestAssets
+> Task :app:desugarDebugAndroidTestFileDependencies FROM-CACHE
+> Task :app:checkDebugAndroidTestDuplicateClasses
+> Task :app:compressDebugAndroidTestAssets
+> Task :app:mergeLibDexDebugAndroidTest
+> Task :app:mergeDebugAndroidTestJniLibFolders
+> Task :app:mergeDebugAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripDebugAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningDebugAndroidTest
+> Task :app:writeDebugAndroidTestSigningConfigVersions
+> Task :app:mergeExtDexDebugAndroidTest
+> Task :app:kspDebugKotlin
+> Task :app:compileDebugKotlin
+> Task :app:compileDebugJavaWithJavac
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics
+> Task :app:processDebugJavaRes
+> Task :app:kspDebugAndroidTestKotlin
+> Task :app:mergeProjectDexDebug
+> Task :app:mergeDebugJavaResource
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:compileDebugAndroidTestKotlin
+> Task :app:compileDebugAndroidTestJavaWithJavac
+> Task :app:dexBuilderDebugAndroidTest
+> Task :app:mergeDebugAndroidTestGlobalSynthetics FROM-CACHE
+> Task :app:processDebugAndroidTestJavaRes
+> Task :app:mergeDebugAndroidTestJavaResource
+> Task :app:mergeProjectDexDebugAndroidTest
+> Task :app:packageDebugAndroidTest
+> Task :app:createDebugAndroidTestApkListingFileRedirect
+[EmulatorConsole]: Failed to start Emulator console for 5554
+
+> Task :app:connectedDebugAndroidTest
+additionalTestOutput is not supported on this device running API level 25 because the additional test output directory could not be found
+Starting 461 tests on emulator-5554 - 7.1.1
+
+emulator-5554 - 7.1.1 Tests 10/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 16/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 26/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 36/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 61/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 65/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 69/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 72/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 77/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 82/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 85/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 86/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 90/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 93/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 97/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 101/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 106/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 111/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 115/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 120/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 123/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 126/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 129/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 134/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 137/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 138/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 142/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 146/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 151/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 155/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 161/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 164/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 167/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 171/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 174/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 176/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 179/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 183/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 184/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 187/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 188/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 191/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 193/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 196/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 208/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 210/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 212/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 217/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 231/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 234/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 235/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 236/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 237/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 238/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 248/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 257/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 258/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 262/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 263/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 266/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 272/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 277/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 281/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 290/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 295/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 298/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 305/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 306/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 314/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 316/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 321/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 325/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 327/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 340/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 347/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 356/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 357/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 364/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 378/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 382/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 388/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 404/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 409/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 414/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 417/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 433/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 440/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 445/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 451/461 completed. (0 skipped) (0 failed)
+emulator-5554 - 7.1.1 Tests 459/461 completed. (0 skipped) (0 failed)
+Finished 461 tests on emulator-5554 - 7.1.1
+
+BUILD SUCCESSFUL in 21m 26s
+75 actionable tasks: 71 executed, 4 from cache
