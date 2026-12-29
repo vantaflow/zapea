@@ -1,0 +1,216 @@
+essai réussi, témoin conservé : 37DYS8
+Success
+Downloading https://services.gradle.org/distributions/gradle-8.14.3-bin.zip
+.............10%.............20%.............30%.............40%.............50%.............60%.............70%.............80%.............90%..............100%
+
+Welcome to Gradle 8.14.3!
+
+Here are the highlights of this release:
+ - Java 24 support
+ - GraalVM Native Image toolchain selection
+ - Enhancements to test reporting
+ - Build Authoring improvements
+
+For more details see https://docs.gradle.org/8.14.3/release-notes.html
+
+Starting a Gradle Daemon (subsequent builds will be faster)
+
+> Configure project :app
+Passing custom test runner argument android.testInstrumentationRunnerArguments.timeout_msec from gradle.properties or command line is not compatible with configuration caching. Please specify this argument using android gradle dsl.
+
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :coeur:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :coeur:processResources NO-SOURCE
+> Task :app:checkDebugAarMetadata
+> Task :app:processDebugNavigationResources
+> Task :app:compileDebugNavigationResources
+> Task :app:generateDebugResValues
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:parseDebugLocalResources
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:javaPreCompileDebug
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :app:processDebugResources
+> Task :app:processDebugAndroidTestManifest
+> Task :app:generateDebugAndroidTestBuildConfig
+> Task :app:checkDebugAndroidTestAarMetadata
+> Task :app:processDebugAndroidTestNavigationResources
+> Task :app:compileDebugAndroidTestNavigationResources FROM-CACHE
+> Task :app:generateDebugAndroidTestResValues FROM-CACHE
+> Task :app:mapDebugAndroidTestSourceSetPaths
+> Task :app:generateDebugAndroidTestResources
+> Task :app:javaPreCompileDebugAndroidTest
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAndroidTestResources
+> Task :app:mergeDebugAssets
+> Task :app:desugarDebugFileDependencies
+> Task :app:processDebugAndroidTestResources
+> Task :app:compressDebugAssets
+> Task :app:mergeDebugJniLibFolders
+> Task :app:checkDebugDuplicateClasses
+> Task :app:validateSigningDebug
+> Task :coeur:compileKotlin
+> Task :coeur:compileJava NO-SOURCE
+> Task :coeur:classes UP-TO-DATE
+> Task :coeur:jar
+> Task :app:mergeExtDexDebug
+> Task :app:mergeDebugNativeLibs
+> Task :app:mergeLibDexDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so. Run with --info option to learn more.
+
+> Task :app:mergeDebugAndroidTestShaders
+> Task :app:compileDebugAndroidTestShaders NO-SOURCE
+> Task :app:generateDebugAndroidTestAssets UP-TO-DATE
+> Task :app:mergeDebugAndroidTestAssets
+> Task :app:desugarDebugAndroidTestFileDependencies FROM-CACHE
+> Task :app:compressDebugAndroidTestAssets
+> Task :app:checkDebugAndroidTestDuplicateClasses
+> Task :app:mergeDebugAndroidTestJniLibFolders
+> Task :app:mergeLibDexDebugAndroidTest
+> Task :app:mergeDebugAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripDebugAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningDebugAndroidTest
+> Task :app:writeDebugAndroidTestSigningConfigVersions
+> Task :app:mergeExtDexDebugAndroidTest
+> Task :app:kspDebugKotlin
+> Task :app:compileDebugKotlin
+> Task :app:compileDebugJavaWithJavac
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics
+> Task :app:processDebugJavaRes
+> Task :app:mergeDebugJavaResource
+> Task :app:kspDebugAndroidTestKotlin
+> Task :app:mergeProjectDexDebug
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:compileDebugAndroidTestKotlin
+> Task :app:compileDebugAndroidTestJavaWithJavac
+> Task :app:dexBuilderDebugAndroidTest
+> Task :app:mergeDebugAndroidTestGlobalSynthetics FROM-CACHE
+> Task :app:processDebugAndroidTestJavaRes
+> Task :app:mergeDebugAndroidTestJavaResource
+> Task :app:mergeProjectDexDebugAndroidTest
+> Task :app:packageDebugAndroidTest
+> Task :app:createDebugAndroidTestApkListingFileRedirect
+[EmulatorConsole]: Failed to start Emulator console for 5554
+
+> Task :app:connectedDebugAndroidTest
+additionalTestOutput is not supported on this device running API level 25 because the additional test output directory could not be found
+Starting 498 tests on emulator-5554 - 7.1.1
+
+emulator-5554 - 7.1.1 Tests 11/498 completed. (0 skipped) (0 failed)
+
+> Task :app:connectedDebugAndroidTest
+
+app.zapea.tv.CatalogueTest > supprimerUneListeArreteSonChargement[emulator-5554 - 7.1.1] [31mFAILED [0m
+
+
+emulator-5554 - 7.1.1 Tests 19/498 completed. (0 skipped) (1 failed)
+Finished 19 tests on emulator-5554 - 7.1.1
+
+> Task :app:connectedDebugAndroidTest
+Tests on emulator-5554 - 7.1.1 failed: There was 1 failure(s).
+Test run failed to complete. Instrumentation run failed due to Process crashed.
+
+> Task :app:connectedDebugAndroidTest FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:connectedDebugAndroidTest'.
+> There were failing tests. See the report at: file:///home/runner/work/zapea/zapea/app/build/reports/androidTests/connected/debug/index.html
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 3m 39s
+75 actionable tasks: 71 executed, 4 from cache
+=== diagnostic
+12-29 05:25:26.325  3591  3607 F libc    : Fatal signal 6 (SIGABRT), code -6 in tid 3607 (DefaultDispatch)
+12-29 05:25:26.331  3687  3687 F DEBUG   : *** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+12-29 05:25:26.332  3687  3687 F DEBUG   : Build fingerprint: 'Android/sdk_phone_x86_64/generic_x86_64:7.1.1/NYC/4931657:userdebug/test-keys'
+12-29 05:25:26.332  3687  3687 F DEBUG   : Revision: '0'
+12-29 05:25:26.332  3687  3687 F DEBUG   : ABI: 'x86_64'
+12-29 05:25:26.332  3687  3687 F DEBUG   : pid: 3591, tid: 3607, name: DefaultDispatch  >>> app.zapea.tv.debug <<<
+12-29 05:25:26.332  3687  3687 F DEBUG   : signal 6 (SIGABRT), code -6 (SI_TKILL), fault addr --------
+12-29 05:25:26.333  3687  3687 F DEBUG   : Abort message: 'art/runtime/gc/collector/mark_sweep.cc:415] Tried to mark 0xebadde09 not contained by any spaces'
+12-29 05:25:26.333  3687  3687 F DEBUG   :     rax 0000000000000000  rbx 00007509f76924f8  rcx ffffffffffffffff  rdx 0000000000000006
+12-29 05:25:26.333  3687  3687 F DEBUG   :     rsi 0000000000000e17  rdi 0000000000000e07
+12-29 05:25:26.333  3687  3687 F DEBUG   :     r8  ffffffffffffffd0  r9  00007509fec029c8  r10 0000000000000008  r11 0000000000000202
+12-29 05:25:26.333  3687  3687 F DEBUG   :     r12 0000000000000e17  r13 0000000000000006  r14 00007509f4788dc0  r15 00007509f768fa81
+12-29 05:25:26.333  3687  3687 F DEBUG   :     cs  0000000000000033  ss  000000000000002b
+12-29 05:25:26.333  3687  3687 F DEBUG   :     rip 0000750a019e9be7  rbp 000000000000000b  rsp 00007509f768f948  eflags 0000000000000202
+12-29 05:25:26.379  3687  3687 F DEBUG   : 
+12-29 05:25:26.379  3687  3687 F DEBUG   : backtrace:
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #00 pc 000000000008dbe7  /system/lib64/libc.so (tgkill+7)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #01 pc 000000000008a681  /system/lib64/libc.so (pthread_kill+65)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #02 pc 00000000000302c1  /system/lib64/libc.so (raise+17)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #03 pc 00000000000287fd  /system/lib64/libc.so (abort+77)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #04 pc 00000000004e215a  /system/lib64/libart.so (_ZN3art7Runtime5AbortEPKc+474)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #05 pc 000000000014ceae  /system/lib64/libart.so (_ZN3art10LogMessageD1Ev+1630)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #06 pc 000000000026a657  /system/lib64/libart.so (_ZNK3art2gc9collector9MarkSweep18MarkObjectSlowPathclEPKNS_6mirror6ObjectE+4055)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #07 pc 000000000026b2e6  /system/lib64/libart.so (_ZN3art2gc9collector9MarkSweep18MarkObjectParallelEPNS_6mirror6ObjectE+262)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #08 pc 000000000026cfb4  /system/lib64/libart.so (_ZThn8_N3art2gc9collector9MarkSweep25CheckpointMarkThreadRoots10VisitRootsEPPPNS_6mirror6ObjectEmRKNS_8
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #09 pc 000000000050cf63  /system/lib64/libart.so (_ZN3art19ReferenceMapVisitorINS_19RootCallbackVisitorEE16VisitShadowFrameEPNS_11ShadowFrameE+307)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #10 pc 000000000051187e  /system/lib64/libart.so (_ZN3art19ReferenceMapVisitorINS_19RootCallbackVisitorEE10VisitFrameEv+14)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #11 pc 00000000004f7053  /system/lib64/libart.so (_ZN3art12StackVisitor9WalkStackEb+1075)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #12 pc 000000000050ccfc  /system/lib64/libart.so (_ZN3art6Thread10VisitRootsEPNS_11RootVisitorE+1356)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #13 pc 000000000026cc9b  /system/lib64/libart.so (_ZN3art2gc9collector9MarkSweep25CheckpointMarkThreadRoots3RunEPNS_6ThreadE+155)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #14 pc 0000000000503806  /system/lib64/libart.so (_ZN3art6Thread21RunCheckpointFunctionEv+166)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #15 pc 0000000000167568  /system/lib64/libart.so (_ZN3art27ScopedObjectAccessUncheckedD2Ev+136)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #16 pc 0000000000161b69  /system/lib64/libart.so (_ZN3art8CheckJNI15GetStringLengthEP7_JNIEnvP8_jstring+905)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #17 pc 000000000001cde0  /system/lib64/libjavacore.so
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #18 pc 00000000007f59b7  /system/framework/x86_64/boot.oat (offset 0x533000) (java.util.regex.Matcher.setInputImpl+227)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #19 pc 00000000007f5821  /system/framework/x86_64/boot.oat (offset 0x533000) (java.util.regex.Matcher.resetForInput+93)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #20 pc 00000000007f570c  /system/framework/x86_64/boot.oat (offset 0x533000) (java.util.regex.Matcher.reset+328)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #21 pc 00000000007f6cc0  /system/framework/x86_64/boot.oat (offset 0x533000) (java.util.regex.Matcher.reset+92)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #22 pc 00000000007f43a4  /system/framework/x86_64/boot.oat (offset 0x533000) (java.util.regex.Matcher.<init>+96)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #23 pc 00000000007f89ad  /system/framework/x86_64/boot.oat (offset 0x533000) (java.util.regex.Pattern.matcher+89)
+12-29 05:25:26.379  3687  3687 F DEBUG   :     #24 pc 000000000005f0ce  /dev/ashmem/dalvik-jit-code-cache (deleted)
+12-29 05:21:11.100 I/am_create_activity( 1507): [0,193073305,4,com.android.launcher3/.Launcher,android.intent.action.MAIN,NULL,NULL,268435712]
+12-29 05:21:46.984 I/am_resume_activity( 1507): [0,193073305,4,com.android.launcher3/.Launcher]
+12-29 05:21:58.000 I/am_resume_activity( 1507): [0,193073305,4,com.android.launcher3/.Launcher]
+    mFocusedApp=Token{6c5df5e ActivityRecord{b821099 u0 com.android.launcher3/.Launcher t4}}
+  mCurrentFocus=Window{d717f85 u0 com.android.launcher3/com.android.launcher3.Launcher}
+  mFocusedApp=AppWindowToken{8df400c token=Token{6c5df5e ActivityRecord{b821099 u0 com.android.launcher3/.Launcher t4}}}
+  mInTouchMode=true mLayoutSeq=207
+12-29 05:25:13.212 I/TestRunner( 3591): run started: 498 tests
+12-29 05:25:13.214 I/TestRunner( 3591): started: uneChaineDitSaListeTantQuElleExiste(app.zapea.tv.AbonnementsTest)
+12-29 05:25:13.312 I/TestRunner( 3591): started: lAbonnementNeLaisseAucuneTrace(app.zapea.tv.AbonnementsTest)
+12-29 05:25:13.381 I/TestRunner( 3591): started: deuxListesDuMemeAbonnementOntLeMemeNombre(app.zapea.tv.AbonnementsTest)
+12-29 05:25:13.491 I/TestRunner( 3591): started: changerDeCompteOublieLeNombreEtUneReponseEnRetardNeLeRendPas(app.zapea.tv.AbonnementsTest)
+12-29 05:25:13.541 I/TestRunner( 3591): started: laVedetteNEstPasRepetee(app.zapea.tv.AccueilBaseTest)
+12-29 05:25:13.621 I/TestRunner( 3591): started: uneChaineRenommeeSeRetrouveEnUnSeulPassage(app.zapea.tv.AccueilBaseTest)
+12-29 05:25:13.671 I/TestRunner( 3591): started: rienNeSortDUneChaineNiDUnFilmVerrouille(app.zapea.tv.AccueilBaseTest)
+12-29 05:25:13.841 I/TestRunner( 3591): started: lesFavoritesPassentAvantLesVuesPuisLesPremieres(app.zapea.tv.AccueilBaseTest)
+12-29 05:25:13.901 I/TestRunner( 3591): started: filmsEtSeriesNeSontRetiresQueSiLOnSaitQuIlNYEnAPas(app.zapea.tv.AccueilBaseTest)
+12-29 05:25:13.962 I/TestRunner( 3591): started: uneSeuleChaineNeDonneAucuneRangee(app.zapea.tv.AccueilBaseTest)
+12-29 05:25:14.001 I/TestRunner( 3591): started: cinquanteMilleChainesSeLisentEnUneSeconde(app.zapea.tv.AccueilBaseTest)
+12-29 05:25:23.035 I/TestRunner( 3591): started: lesGrandesImagesSOuvrentUneParUne(app.zapea.tv.AffichesTest)
+12-29 05:25:23.432 I/TestRunner( 3591): started: laGrandeAfficheDUneFicheEstPlusNette(app.zapea.tv.AffichesTest)
+12-29 05:25:23.602 I/TestRunner( 3591): started: uneListeDInternetNeFaitPasAppelerLaMaison(app.zapea.tv.AffichesTest)
+12-29 05:25:23.681 I/TestRunner( 3591): started: uneAfficheEstReduiteEtGardeeEnMemoire(app.zapea.tv.AffichesTest)
+12-29 05:25:23.762 I/TestRunner( 3591): started: unTitreVerrouilleNeDemandePasSonAffiche(app.zapea.tv.AffichesTest)
+12-29 05:25:23.902 I/TestRunner( 3591): started: uneCategorieDemesureeSArreteAuPlafond(app.zapea.tv.CatalogueTest)
+12-29 05:25:24.943 I/TestRunner( 3591): started: lesPlusAnciennesCategoriesPartentDAbord(app.zapea.tv.CatalogueTest)
+12-29 05:25:26.232 I/TestRunner( 3591): started: supprimerUneListeArreteSonChargement(app.zapea.tv.CatalogueTest)
