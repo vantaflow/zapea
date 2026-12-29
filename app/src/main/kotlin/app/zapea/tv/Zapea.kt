@@ -10,6 +10,11 @@ import app.zapea.tv.donnees.Journal
 import app.zapea.tv.donnees.Parental
 import app.zapea.tv.donnees.ouvrirBase
 import app.zapea.tv.ecrans.Services
+import app.zapea.tv.enregistrement.Enregistreur
+import app.zapea.tv.enregistrement.annoncerFin
+import app.zapea.tv.enregistrement.dossiersApp
+import app.zapea.tv.enregistrement.ecouterSupports
+import app.zapea.tv.enregistrement.veillerEnregistrement
 import app.zapea.tv.lecture.Gardien
 import app.zapea.tv.lecture.LecteurMedia3
 import app.zapea.tv.lecture.suivreReseau
@@ -29,6 +34,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -58,6 +64,17 @@ class Zapea : Application() {
                 libre = { filesDir.usableSpace },
             )
         val enLigne = suivreReseau(reseau)
+        val gardien = Gardien(donnees::abonnement, journal::noter)
+        val enregistreur =
+            Enregistreur(
+                donnees = donnees,
+                gardien = gardien,
+                enLigne = enLigne,
+                portee = portee,
+                noter = journal::noter,
+                veiller = { veillerEnregistrement(this) },
+                dossiers = { dossiersApp(this) },
+            )
         val catalogues =
             Catalogues(
                 donnees = donnees,
@@ -91,7 +108,8 @@ class Zapea : Application() {
             journal = journal::lire,
             compte = Comptes(donnees, journal::noter)::etat,
             rythme = Rythme(),
-            gardien = Gardien(donnees::abonnement, journal::noter),
+            gardien = gardien,
+            enregistreur = enregistreur,
             lecteur = { LecteurMedia3(it, journal::noter) },
             noter = journal::noter,
         )
@@ -102,5 +120,15 @@ class Zapea : Application() {
         programmerMisesAJour(this)
         portee.launch { services.donnees.retirerInachevees() }
         services.guides.demarrer()
+        suivreEnregistrements()
+    }
+
+    /** L'arrêt d'un enregistrement se dit même si l'application n'est plus à l'écran. */
+    private fun suivreEnregistrements() {
+        val enregistreur = services.enregistreur
+        ecouterSupports(this, enregistreur::libererSupport)
+        portee.launch {
+            enregistreur.derniere.filterNotNull().collect { annoncerFin(this@Zapea, services.donnees, it) }
+        }
     }
 }

@@ -64,6 +64,19 @@ private const val MARGE_DEPART = 200_000_000L
 /** Vrai s'il reste de quoi enregistrer plus que quelques instants. */
 fun placePourCommencer(libre: Long): Boolean = libre >= PLACE_GARDEE + MARGE_DEPART
 
+/** L'enregistrement le plus long. Android 15 n'en permet pas plus par jour à une application derrière une autre. */
+const val DUREE_MAX_MS = 21_600_000L
+
+/** Arrêts dus au contenu, d'ordinaire dès les premiers octets. */
+private val CONTENUS_REFUSES = setOf(CauseFin.PROTEGE, CauseFin.FMP4, CauseFin.SON_SEPARE, CauseFin.FORMAT)
+private const val DEBUT_REFUSE = 1_000_000L
+
+/** Faux s'il ne reste rien à regarder : ni ses fichiers, ni sa trace ne se gardent. */
+fun seGarde(
+    cause: CauseFin,
+    octets: Long,
+): Boolean = octets > 0 && (cause !in CONTENUS_REFUSES || octets >= DEBUT_REFUSE)
+
 /** Temps laissé, sans rien recevoir, à une connexion perdue. */
 const val PATIENCE_MS = 600_000L
 

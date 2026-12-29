@@ -1,6 +1,10 @@
 package app.zapea.tv.enregistrement
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
@@ -66,6 +70,42 @@ interface Dossier {
 /** Dossiers de l'application, sur chaque mémoire présente. Android les efface avec elle. */
 fun dossiersApp(contexte: Context): List<DossierApp> =
     contexte.getExternalFilesDirs(null).filterNotNull().map { DossierApp(File(it, SOUS_DOSSIER)) }
+
+/** Le support part, est parti, ou a été arraché. */
+private val DEPARTS =
+    listOf(
+        Intent.ACTION_MEDIA_EJECT,
+        Intent.ACTION_MEDIA_UNMOUNTED,
+        Intent.ACTION_MEDIA_BAD_REMOVAL,
+        Intent.ACTION_MEDIA_REMOVED,
+    )
+
+/**
+ * Tant que l'application vit, donne à [partir] l'endroit où était monté chaque support qui s'en va. Android laisse
+ * ensuite quelques secondes pour fermer les fichiers.
+ */
+fun ecouterSupports(
+    contexte: Context,
+    partir: (String) -> Unit,
+) {
+    val ecoute =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                contexte: Context,
+                intent: Intent,
+            ) {
+                intent.data?.path?.let(partir)
+            }
+        }
+    val annonces = IntentFilter().apply { DEPARTS.forEach(::addAction) }
+    annonces.addDataScheme("file")
+    // Seul Android envoie ces annonces.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        contexte.registerReceiver(ecoute, annonces, Context.RECEIVER_NOT_EXPORTED)
+    } else {
+        contexte.registerReceiver(ecoute, annonces)
+    }
+}
 
 class DossierApp(
     private val racine: File,

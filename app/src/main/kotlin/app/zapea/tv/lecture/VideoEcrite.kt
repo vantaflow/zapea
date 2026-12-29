@@ -7,6 +7,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import app.zapea.coeur.listes.Trace
+import app.zapea.tv.donnees.Chaine
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.flow.StateFlow
 
 /** Ne mène nulle part. Sa fin dit seulement au moteur vidéo d'attendre du MPEG-TS. */
 internal const val ADRESSE_ECRITE = "enregistrement:///video.ts"
@@ -34,6 +38,23 @@ interface VideoEcrite {
 
     /** Couture qui suit [depart], d'où repartir. Nulle : plus rien ne viendra. */
     fun suiteDe(depart: Long): Long?
+}
+
+/** Chaîne en train d'être enregistrée. L'enregistreur a sa connexion : elle ne se regarde que par [video]. */
+class EnCours(
+    val id: Long,
+    private val liste: Long,
+    private val trace: Trace,
+    /** Vrai tant que la connexion est perdue et que l'enregistreur essaie de la retrouver. */
+    val coupee: StateFlow<Boolean>,
+    /** Prête au premier octet écrit. Nulle : refusé avant. */
+    val video: Deferred<VideoEcrite?>,
+) {
+    /** Vrai aussi si une mise à jour de la liste a renommé la chaîne, ou changé son adresse. */
+    fun concerne(chaine: Chaine): Boolean {
+        val memeAdresse = trace.empreinte.isNotEmpty() && trace.empreinte == chaine.empreinte
+        return liste == chaine.liste && (trace.cle == chaine.cle || memeAdresse)
+    }
 }
 
 /** Donne au moteur vidéo ce qui s'écrit à partir de [depart], comme une chaîne : sans taille, et sans connexion. */

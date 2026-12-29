@@ -50,10 +50,16 @@ class Ressources(unittest.TestCase):
         self.assertEqual(v.controler_regles(lire('regles_extraction.xml'), ['cloud-backup', 'device-transfer']), [])
         self.assertEqual(v.controler_regles(lire('regles_sauvegarde.xml'), ['full-backup-content']), [])
 
-    def test_seul_le_reseau_est_demande(self):
+    def test_seuls_le_reseau_et_l_enregistrement_sont_demandes(self):
         racine = ET.parse(RACINE / 'app/src/main/AndroidManifest.xml').getroot()
-        nom = '{http://schemas.android.com/apk/res/android}name'
-        self.assertEqual([e.get(nom) for e in racine if e.tag.startswith('uses-permission')], ['android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'])
+        android = '{http://schemas.android.com/apk/res/android}'
+        demandees = [e.get(android + 'name') for e in racine if e.tag.startswith('uses-permission')]
+        self.assertEqual(demandees, [f'android.permission.{p}' for p in (
+            'INTERNET', 'ACCESS_NETWORK_STATE', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_DATA_SYNC',
+            'POST_NOTIFICATIONS', 'WAKE_LOCK')])
+        devant = [(e.get(android + 'name'), e.get(android + 'foregroundServiceType')) for e in racine.iter('service')
+                  if e.get(android + 'foregroundServiceType')]
+        self.assertEqual(devant, [('.enregistrement.ServiceEnregistrement', 'dataSync')])
 
     def test_un_seul_reglage_reseau_celui_que_l_on_controle(self):
         fichiers = [f.relative_to(RACINE).as_posix() for f in (RACINE / 'app/src').rglob('securite_reseau*.xml')]

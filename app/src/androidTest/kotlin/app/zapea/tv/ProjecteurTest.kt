@@ -399,7 +399,8 @@ class ProjecteurTest : EssaiBase() {
     fun leFilmFermeLaChaineAvantDeSOuvrir() =
         essai {
             val tele = FauxLecteur()
-            val zappeur = Zappeur(donnees, tele, SurfaceView(contexte), portee, reseau, gardien)
+            val surface = SurfaceView(contexte)
+            val zappeur = Zappeur(donnees, tele, surface, portee, reseau, gardien, MutableStateFlow(null))
             zappeur.regarder(donnees.chaines(liste, 0, 1).single(), null)
             attendre { zappeur.etat.value?.etat is EtatLecture.Image }
             val coupure = Job()

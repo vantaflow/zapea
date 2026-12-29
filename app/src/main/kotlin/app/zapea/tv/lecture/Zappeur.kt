@@ -88,6 +88,9 @@ sealed interface EtatLecture {
         val refus: Boolean,
     ) : EtatLecture
 
+    /** Un enregistrement vient de prendre la connexion : l'image reviendra de ce qu'il écrit. */
+    data object VersFichier : EtatLecture
+
     /** La lecture reprendra seule au retour du réseau. */
     data object HorsLigne : EtatLecture
 
@@ -109,16 +112,19 @@ data class Vision(
 
 /** Fin d'une ouverture. [stable] : elle avait duré assez longtemps pour oublier les pannes d'avant. */
 private class Arret(
-    val panne: Panne,
-    val commencee: Boolean,
-    val stable: Boolean,
+    /** Nulle : rien n'est tombé en panne, la chaîne se rouvre aussitôt. */
+    val panne: Panne?,
+    val commencee: Boolean = false,
+    val stable: Boolean = false,
     /** Endroit atteint, compté depuis l'ouverture. */
-    val positionMs: Long,
+    val positionMs: Long = 0,
+    /** La vidéo est arrivée au bout sans erreur. */
+    val terminee: Boolean = false,
 )
 
 /**
- * Passe d'une chaîne à l'autre. Toute ouverture passe par [ouvrir], avec une place donnée par le [Gardien]. À utiliser
- * depuis le fil principal.
+ * Passe d'une chaîne à l'autre. Toute ouverture passe par [ouvrir], avec une place donnée par le [Gardien], sauf la
+ * chaîne enregistrée : elle se lit dans [enCours], sans connexion. À utiliser depuis le fil principal.
  */
 class Zappeur(
     private val donnees: Donnees,
@@ -127,6 +133,7 @@ class Zappeur(
     private val portee: CoroutineScope,
     private val enLigne: StateFlow<Boolean>,
     private val gardien: Gardien,
+    private val enCours: StateFlow<EnCours?>,
     private val compte: suspend (Long) -> EtatCompte? = { null },
     private val rythme: Rythme = Rythme(),
     private val horloge: () -> Long = System::currentTimeMillis,
@@ -155,6 +162,18 @@ class Zappeur(
 
     val etat: StateFlow<Vision?> = vision
     val sousTitres: StateFlow<List<SousTitre>> = textes
+
+    init {
+        portee.launch(Dispatchers.Main.immediate) { enCours.collect { if (it != null) passerAuFichier(it) } }
+    }
+
+    /** La connexion de l'image se ferme tout de suite, même si l'abonnement en permet d'autres. */
+    private fun passerAuFichier(enregistree: EnCours) {
+        val regard = vision.value?.regard ?: return
+        if (regard.revue != null || !enregistree.concerne(regard.chaine)) return
+        viser(regard)
+        changer(EtatLecture.VersFichier)
+    }
 
     fun regarder(
         chaine: Chaine,
@@ -406,7 +425,8 @@ class Zappeur(
         while (true) {
             if (attendreReseau()) essais = Essais()
             val arret = ouvrir(demande) ?: return
-            if (arret.stable) essais = Essais()
+            if (arret.stable || arret.panne == null) essais = Essais()
+            if (arret.panne == null) continue
             val enRevue = demande.revue != null
             demande = vision.value?.regard?.let { reprise(it, arret) } ?: return
             // Coupée pendant une pause : rien ne sert de rouvrir avant la reprise.
@@ -502,6 +522,8 @@ class Zappeur(
             changer(EtatLecture.Echec(refus))
             return null
         }
+        val enregistree = enCours.value?.takeIf { revue == null && it.concerne(chaine) }
+        if (enregistree != null) return lireFichier(regard, enregistree, accord)
         val maintenant = horloge()
         val moment = revue?.let { Moment(it.depuis, it.finDemandee(maintenant), maintenant, it.forme) }
         val rang = ++derniereOuverture
@@ -509,7 +531,12 @@ class Zappeur(
         return gardien.tenir(chaine.liste, Usage.LECTURE, { rendreVideo(rang) }, ::perdre) {
             when (val passage = donnees.passage(chaine.id, accord, moment)) {
                 // Certaines listes ajoutent des options après « | », inconnues du lecteur.
-                is Passage.Libre -> lire(regard, passage.adresse.substringBefore('|'))
+                is Passage.Libre -> {
+                    val adresse = passage.adresse.substringBefore('|')
+                    lire(regard) { montrer, observer ->
+                        lecteur.ouvrir(adresse, surface, montrer, observer, depuisLeDebut = regard.revue != null)
+                    }
+                }
                 Passage.SansRelecture -> null.also { changer(EtatLecture.Echec(CauseArret.SANS_RELECTURE)) }
                 Passage.Verrouille -> null.also { changer(EtatLecture.Verrou) }
                 // Une chaîne ne mène jamais à un fichier.
@@ -517,6 +544,40 @@ class Zappeur(
                     null.also { changer(EtatLecture.Echec(CauseArret.A_RESSAISIR)) }
             }
         }
+    }
+
+    /** Suit la chaîne dans ce qui s'écrit, de couture en couture, sans demander de place. Puis rend le direct. */
+    private suspend fun lireFichier(
+        regard: Regard,
+        enregistree: EnCours,
+        accord: Accord?,
+    ): Arret? {
+        // Une ancienne connexion, qui finirait en retard, ne doit pas fermer cette lecture.
+        derniereOuverture++
+        changer(EtatLecture.VersFichier)
+        val video = enregistree.video.await()
+        // Relu à chaque ouverture, et seulement ici : un verrou a pu arriver pendant l'attente.
+        val passage = donnees.enregistrements.passage(enregistree.id, accord)
+        if (passage == Passage.Verrouille || (regard.chaine.verrouillee && accord == null)) {
+            changer(EtatLecture.Verrou)
+            return null
+        }
+        var depuis = video?.takeIf { passage is Passage.Enregistre }?.direct()
+        while (video != null && depuis != null) {
+            val depart = depuis
+            val arret =
+                lire(regard, attend = true) { montrer, observer ->
+                    lecteur.suivre(video, depart, surface, montrer, observer)
+                }
+            depuis = video.suiteDe(depart)
+            // Un bout trop court pour donner une image n'est pas une panne, s'il a une suite ou si tout est fini.
+            val bloquee = depuis == null && enCours.value?.id == enregistree.id
+            if (!arret.terminee && bloquee) return arret
+        }
+        changer(EtatLecture.Chargement)
+        // Il a déjà rendu sa connexion : le direct peut la reprendre.
+        enCours.first { it?.id != enregistree.id }
+        return Arret(panne = null)
     }
 
     /** Une ouverture plus récente a déjà fermé celle-ci : il ne reste qu'à attendre la coupure. */
@@ -530,7 +591,11 @@ class Zappeur(
         saut?.cancel()
         visee = null
         textes.value = emptyList()
+        val regard = vision.value?.regard
         if (par == Usage.ENREGISTREMENT) {
+            // C'est cette chaîne qui s'enregistre : elle se rouvre dans ce qu'il écrit.
+            val enregistree = regard != null && regard.revue == null && enCours.value?.concerne(regard.chaine) == true
+            if (enregistree) return Arret(panne = null)
             changer(EtatLecture.Echec(CauseArret.ENREGISTREMENT_EN_COURS))
         } else {
             permis = null
@@ -563,13 +628,16 @@ class Zappeur(
             Disponible.SANS_RELECTURE -> CauseArret.SANS_RELECTURE
         }
 
+    /** [lancer] ouvre la vidéo. [attend] : elle attend sa suite, et un long silence n'est alors pas une panne. */
     private suspend fun lire(
         regard: Regard,
-        adresse: String,
+        attend: Boolean = false,
+        lancer: (montrer: (List<SousTitre>) -> Unit, observer: (Constat) -> Unit) -> Unit,
     ): Arret =
         coroutineScope {
             val travail = coroutineContext.job
             val panne = CompletableDeferred<Panne>()
+            var terminee = false
             val sort = MutableStateFlow(false)
             choix.rouvrir()
             var commencee = false
@@ -578,6 +646,7 @@ class Zappeur(
                 // Une ouverture annulée ou finie n'a plus rien à dire.
                 if (!travail.isActive || panne.isCompleted) return@observer
                 constat.arret?.let {
+                    terminee = constat.terminee && constat.panne == null
                     panne.complete(it)
                     return@observer
                 }
@@ -593,7 +662,7 @@ class Zappeur(
                 choix.remettre(constat.pistes)
             }
             val montrer: (List<SousTitre>) -> Unit = { if (travail.isActive) textes.value = it }
-            lecteur.ouvrir(adresse, surface, montrer, observer, depuisLeDebut = regard.revue != null)
+            lancer(montrer, observer)
             val garde =
                 launch {
                     // En pause, le silence est voulu.
@@ -601,7 +670,10 @@ class Zappeur(
                         .collectLatest { sortVraiment ->
                             if (sortVraiment == null) return@collectLatest
                             delay(if (sortVraiment) rythme.stableMs else rythme.silenceMs)
-                            if (sortVraiment) stable = true else panne.complete(Panne.RESEAU)
+                            when {
+                                sortVraiment -> stable = true
+                                !attend -> panne.complete(Panne.RESEAU)
+                            }
                         }
                 }
             val cause = panne.await()
@@ -610,7 +682,7 @@ class Zappeur(
             // Tout de suite : l'essai suivant ne doit jamais ouvrir une seconde connexion.
             lecteur.fermer()
             textes.value = emptyList()
-            Arret(cause, commencee, stable, position)
+            Arret(cause, commencee, stable, position, terminee)
         }
 
     /** Une chaîne n'est « vue » qu'une fois arrivée : une chaîne en panne ne sera pas rouverte au démarrage. */
