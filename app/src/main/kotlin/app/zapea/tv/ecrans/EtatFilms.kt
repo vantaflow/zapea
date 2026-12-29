@@ -286,6 +286,14 @@ internal class PorteFilms(
         mode = ModeFilms.LECTURE
     }
 
+    /**
+     * Le code vient d'être donné devant la vidéo : il vaut aussi pour la fiche où elle ramène, jusqu'à ce qu'elle se
+     * ferme. L'écran sait alors aussi qu'il ne doit pas la laisser derrière une autre application.
+     */
+    fun accorder(donne: Accord) {
+        if (mode == ModeFilms.LECTURE) accord = donne
+    }
+
     /** Vers la fiche. Sans effet si l'écran est déjà parti ailleurs. */
     fun quitterLaVideo() {
         if (mode != ModeFilms.LECTURE) return

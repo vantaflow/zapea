@@ -390,4 +390,6 @@
     <string name="film_coupe">La connexion a été coupée. Cette vidéo ne peut repartir que du début.</string>
     <string name="place_gardee">Votre place est gardée : %1$s</string>
     <string name="film_recharge">Recherche de ce titre chez votre fournisseur…</string>
+    <string name="toujours_la">Toujours là ?</string>
+    <string name="suite_arreter">Arrêter</string>
 </resources>

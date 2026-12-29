@@ -7,9 +7,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.lecture.Panne
 import app.zapea.coeur.lecture.Rythme
+import app.zapea.coeur.listes.Genre
+import app.zapea.coeur.secrets.Acces
 import app.zapea.tv.donnees.video
 import app.zapea.tv.ecrans.ModeFilms
 import app.zapea.tv.ecrans.PorteFilms
+import app.zapea.tv.essai.ReponseEssai
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,7 +61,8 @@ class EcranLectureFilmTest : EssaiLecture() {
         garder(film.video(), 42)
         ouvrirFiche()
         attendreDit("film-lire", reprendreA(42))
-        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        // À côté sur une télé, dessous sur un petit écran.
+        regle.versLa("film-debut") { appuyer(it) }
         attendreChoisi("film-debut")
         appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
         attendreOuvertures(1)
@@ -215,6 +219,62 @@ class EcranLectureFilmTest : EssaiLecture() {
         }
     }
 
+    /**
+     * Commencé dans une catégorie verrouillée, puis rangé ailleurs par le fournisseur : libre dans la grille, il ne se
+     * lit qu'avec le code. Donné une fois, il vaut tant que la fiche reste ouverte, et pas au-delà.
+     */
+    @Test
+    fun leCodeDonnePourUnFilmVautLeTempsDeSaFiche() {
+        val liste = compte()
+        garder(charger(liste).video(), 42)
+        choisirLeCode()
+        verrouiller(liste, "Drames")
+        appels[DRAMES] = { texte(films(2..3)) }
+        appels["get_vod_streams&category_id=6"] = { texte(films(1..1)) }
+        runBlocking {
+            listOf("Drames", "Comédies").forEach { nom ->
+                services.films.ouvrir(categorie(liste, nom).id, forcer = true).join()
+            }
+        }
+        ouvrirFilms()
+        attendreGrille(phrase(R.string.groupe_verrouille, "Drames (2)"))
+        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
+        attendreGrille("Comédies (1)")
+        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        attendreGrille("Film 1")
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        attendreChoisi("film-lire")
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        attendreChoisi("code-1")
+        // Rien ne s'est ouvert, et l'écran ne dit plus de quel film il s'agit.
+        regle.attendre("voile-film")
+        assertFalse("Film 1" in toutLu())
+        assertEquals(emptyList<String>(), lecteur.ouvertes)
+        taper("0042")
+        attendreOuvertures(1)
+        appuyer(KeyEvent.KEYCODE_BACK)
+        attendreChoisi("film-lire")
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        attendreOuvertures(2)
+
+        // La fiche fermée, il est redemandé.
+        appuyer(KeyEvent.KEYCODE_BACK)
+        attendreChoisi("film-lire")
+        appuyer(KeyEvent.KEYCODE_BACK)
+        attendreGrille("Film 1")
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        attendreChoisi("film-lire")
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        attendreChoisi("code-1")
+        taper("0042")
+        attendreOuvertures(3)
+
+        // Une autre application passe devant : ni le film, ni la fiche ouverte avec le code ne sont là au retour.
+        derriere(pendant = 0)
+        attendreGrille("Film 1")
+        regle.onNodeWithTag("ecran-fiche").assertDoesNotExist()
+    }
+
     @Test
     fun unVerrouPosePendantLeFilmLArrete() {
         val liste = compte()
@@ -226,6 +286,54 @@ class EcranLectureFilmTest : EssaiLecture() {
         attendreGrille(phrase(R.string.titre_verrouille))
         assertFalse(lecteur.ouvert)
         assertFalse("Film 1" in toutLu())
+    }
+
+    /** Liste M3U d'un film libre et d'un groupe verrouillé, « Nuit », où [ranger] le fait passer. Rend cette liste. */
+    private fun listeAvecNuit(): Long {
+        ranger("Drames")
+        choisirLeCode()
+        return runBlocking {
+            importateur.ajouter("Liste", Acces.M3u("http://localhost:${http.port}/liste"))
+            val liste = donnees.listes().single().id
+            donnees.marquerGroupe(liste, "Nuit", Genre.VERROU, true)
+            liste
+        }
+    }
+
+    private fun ranger(groupe: String) {
+        val film = "#EXTINF:-1 group-title=\"$groupe\",Film A\nhttp://x.invalid/movie/moi/code/1.mkv\n"
+        val autre = "#EXTINF:-1 group-title=\"Nuit\",Film B\nhttp://x.invalid/movie/moi/code/2.mkv\n"
+        reponses["/liste"] = { texte("#EXTM3U\n#EXTINF:-1,Une\nhttp://x.invalid/1\n$film$autre") }
+    }
+
+    /** Le fournisseur range le film ailleurs pendant qu'il se regarde, ou que sa fiche est ouverte. */
+    @Test
+    fun uneMiseAJourQuiVerrouilleLeTitreLeFerme() {
+        val liste = listeAvecNuit()
+        listOf(false, true).forEach { enLecture ->
+            ranger("Drames")
+            runBlocking { importateur.importer(liste) }
+            ouvrirFilms()
+            attendreGrille("Drames (1)")
+            appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+            attendreGrille("Film A")
+            appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+            attendreChoisi("film-lire")
+            if (enLecture) {
+                appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+                attendreOuvertures(1)
+                // Une mise à jour qui ne change rien pour lui ne le coupe pas.
+                runBlocking { importateur.importer(liste) }
+                regle.waitForIdle()
+                assertTrue(lecteur.ouvert)
+            }
+            ranger("Nuit")
+            runBlocking { importateur.importer(liste) }
+            regle.attendre("grille-films")
+            assertFalse(lecteur.ouvert)
+            regle.waitUntil(20_000) { "Film A" !in toutLu() }
+        }
+        attendreOuvertures(1)
     }
 
     @Test
@@ -251,6 +359,17 @@ class EcranLectureFilmTest : EssaiLecture() {
         attendreGrille("Drames (3)")
         assertFalse(lecteur.ouvert)
         attendreOuvertures(2)
+    }
+
+    /** « Regarder » attend la fiche ; elle est coupée derrière une autre application, et ne doit pas lancer le film. */
+    @Test
+    fun uneFicheLenteNeLancePasLeFilmDerriereUneAutreApplication() {
+        appels["get_vod_info&vod_id=1"] = { ReponseEssai(corps = Lent()) }
+        compte()
+        ouvrirFiche()
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        derriere(pendant = 4_000)
+        attendreDit("film-nom", "Film 1")
     }
 
     @Test
@@ -337,13 +456,20 @@ class EcranLectureFilmTest : EssaiLecture() {
         assertTrue(lecteur.ouvert)
     }
 
+    /** Comme la place rendue par une catégorie ouverte il y a longtemps : ses titres partent, elle reste. */
+    private fun purger(categorie: Long) {
+        val vide = "titres = 0, complete = 0, importee = NULL, tentative = NULL, echec = NULL"
+        executer("UPDATE categorie SET generation = generation + 1, $vide WHERE id = $categorie")
+        executer("DELETE FROM titre WHERE categorie = $categorie")
+    }
+
     /** Le catalogue a été vidé : la catégorie est redemandée, elle seule, puis le film part. */
     @Test
     fun unFilmDontLeCatalogueEstPartiEstRetrouve() {
         val liste = compte()
         val film = charger(liste)
         garder(film.video(), 42)
-        runBlocking { donnees.films.remplir(categorie(liste, "Drames").id, emptySequence()) }
+        purger(categorie(liste, "Drames").id)
         vus.clear()
         reprendreDepuisLAccueil()
         attendreOuvertures(1)
@@ -352,7 +478,7 @@ class EcranLectureFilmTest : EssaiLecture() {
 
         // Retiré par le fournisseur entre-temps : c'est dit, et rien ne s'ouvre.
         appels[DRAMES] = { texte(films(2..3)) }
-        runBlocking { donnees.films.remplir(categorie(liste, "Drames").id, emptySequence()) }
+        purger(categorie(liste, "Drames").id)
         reprendreDepuisLAccueil()
         attendreDit("film-absent", phrase(R.string.film_absent))
         attendreOuvertures(1)

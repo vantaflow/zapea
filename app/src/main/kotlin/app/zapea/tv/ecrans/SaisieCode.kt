@@ -48,7 +48,7 @@ internal fun DemanderCode(
     bon: (Accord) -> Unit,
 ) {
     val portee = rememberPortee()
-    val activite = LocalActivity.current as? LifecycleOwner
+    val devant = rememberDevant()
     var restantes by remember { mutableIntStateOf(0) }
     var attente by remember { mutableLongStateOf(0) }
     var aide by remember { mutableStateOf(false) }
@@ -80,11 +80,8 @@ internal fun DemanderCode(
         ) { code ->
             portee.launch {
                 when (val reponse = parental.essayer(code)) {
-                    is Reponse.Bon -> {
-                        // Personne n'est peut-être plus devant l'écran.
-                        val devant = activite?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED)
-                        if (devant != false) bon(reponse.accord)
-                    }
+                    // Personne n'est peut-être plus devant l'écran.
+                    is Reponse.Bon -> if (devant()) bon(reponse.accord)
                     is Reponse.Faux -> restantes = reponse.restantes
                     is Reponse.Attendre -> {
                         restantes = 0
@@ -204,6 +201,13 @@ internal fun chiffre(touche: Int): Int? =
         in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> touche - KeyEvent.KEYCODE_NUMPAD_0
         else -> null
     }
+
+/** Dit si l'application est devant : ce qui vient d'être demandé ne doit pas s'ouvrir derrière une autre. */
+@Composable
+internal fun rememberDevant(): () -> Boolean {
+    val activite = LocalActivity.current as? LifecycleOwner
+    return remember(activite) { { activite?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != false } }
+}
 
 /** Appelle [action] quand l'application passe derrière une autre. */
 @Composable

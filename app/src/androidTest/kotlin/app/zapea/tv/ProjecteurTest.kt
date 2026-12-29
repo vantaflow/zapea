@@ -60,6 +60,9 @@ class ProjecteurTest : EssaiBase() {
     /** Ce qui se passe, dans l'ordre : textes du catalogue arrêtés, puis ouverture. */
     private val gestes = mutableListOf<String>()
     private var temps = 0L
+
+    /** Faux : une autre application est passée devant. */
+    private var devant = true
     private lateinit var projecteur: Projecteur
     private lateinit var films: List<Titre>
     private lateinit var serie: Titre
@@ -88,6 +91,7 @@ class ProjecteurTest : EssaiBase() {
                     portee = portee,
                     enLigne = reseau,
                     gardien = gardien,
+                    devant = { devant },
                     garder = { video, position, _, finie -> ecrites += Ecrite(video, position / MINUTE, finie) },
                     ceder = { gestes += "céder, ouvert=${lecteur.ouvert}" },
                     rythme = Rythme(listOf(100, 100, 100), refusMs = 100, stableMs = 60_000, silenceMs = 1_000),
@@ -371,6 +375,31 @@ class ProjecteurTest : EssaiBase() {
             projecteur.regarder(films[0].video(), "Film 1")
             attendre { seance().etat == EtatLecture.Verrou }
             assertEquals(3, lecteur.ouvertes.size)
+        }
+
+    /** Une demande partie juste avant peut arriver trop tard : personne n'est plus devant l'écran. */
+    @Test
+    fun derriereUneAutreApplicationRienNeSOuvre() =
+        essai {
+            devant = false
+            val accord = verrouiller()
+            projecteur.regarder(films[0].video(), "Film 1", accord = accord)
+            delay(500)
+            assertEquals(null to 0, projecteur.etat.value to lecteur.ouvertes.size)
+
+            // De retour, rien ne part seul, et le code n'a pas été gardé.
+            devant = true
+            projecteur.reessayer()
+            delay(500)
+            assertEquals(0, lecteur.ouvertes.size)
+            regarder(accord = accord)
+            lecteur.emettre(Constat(panne = Panne.FORMAT))
+            attendreArret(CauseArret.FORMAT)
+            devant = false
+            projecteur.reessayer()
+            delay(500)
+            assertEquals(null to 1, projecteur.etat.value to lecteur.ouvertes.size)
+            assertFalse(lecteur.ouvert)
         }
 
     /** Beaucoup de comptes n'admettent qu'une connexion : tout est fermé avant chaque ouverture. */

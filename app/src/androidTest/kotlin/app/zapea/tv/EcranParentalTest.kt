@@ -176,6 +176,28 @@ class EcranParentalTest : EssaiTele() {
         assertFalse(lecteur.ouvert)
     }
 
+    /** Le fournisseur range la chaîne dans un groupe verrouillé pendant qu'elle se regarde. */
+    @Test
+    fun uneMiseAJourQuiVerrouilleLaChaineDemandeLeCode() {
+        val liste = ajouter("Une", "A/Info/1", "B/Nuit/2")
+        runBlocking {
+            services.parental.choisir("0042", null)
+            donnees.marquerGroupe(liste, "Nuit", Genre.VERROU, true)
+        }
+        commencer()
+        regle.attendre("chaine-choisi").performClick()
+        attendreOuverte("a:A")
+        // Une mise à jour qui ne change rien pour elle ne la coupe pas.
+        remplir(liste, "A/Info/1", "B/Nuit/2", "C/Info/3")
+        Thread.sleep(500)
+        regle.waitForIdle()
+        assertTrue(lecteur.ouvert)
+        remplir(liste, "A/Nuit/1", "B/Nuit/2")
+        attendreVerrou()
+        assertFalse(lecteur.ouvert)
+        assertEquals(listOf("a:A"), lecteur.ouvertes)
+    }
+
     @Test
     fun verrouillerUneAutreChaineNeTouchePasACelleQuiJoue() {
         val liste = ajouter("Une", "A/Info/1", "B/Info/2")

@@ -174,8 +174,10 @@ internal fun FicheTitre(
     val films = services.donnees.films
     val positions = services.donnees.positions
     val portee = rememberPortee()
+    val devant = rememberDevant()
     val enLigne by services.enLigne.observer()
     val marquages by services.donnees.marquages.observer()
+    val changements by films.changements.observer()
     val gardees by positions.changements.observer()
     var relance by remember { mutableIntStateOf(0) }
     val selection = rememberSelection(if (titre.serie) "fermer" else LIRE)
@@ -187,6 +189,10 @@ internal fun FicheTitre(
         if (lue is BilanFiche.Film || lue is BilanFiche.Serie) return@Effet
         porte.bilan = null
         porte.bilan = services.films.fiche(titre, accord)
+    }
+    Effet(changements) {
+        // Une mise à jour a pu le verrouiller. S'il manque un instant pendant qu'elle s'écrit, la fiche reste.
+        if (accord == null && films.actuel(titre)?.verrouille == true) fermer()
     }
     val lue = porte.bilan
     val episodes = (lue as? BilanFiche.Serie)?.fiche?.episodes.orEmpty()
@@ -208,8 +214,8 @@ internal fun FicheTitre(
         portee.launch {
             // Sa durée démasque un message envoyé à la place du film ; mais un fournisseur lent ne doit pas l'empêcher.
             withTimeoutOrNull(ATTENTE_FICHE_MS) { snapshotFlow { porte.bilan }.first { it != null } }
-            // Un second appui pendant cette attente ne doit pas ouvrir la vidéo deux fois.
-            if (porte.mode != ModeFilms.FICHE) return@launch
+            // Un second appui pendant cette attente, ou une autre application passée devant : rien ne s'ouvre.
+            if (porte.mode != ModeFilms.FICHE || !devant()) return@launch
             porte.lire(titre.demande(accord, porte.bilan, avancement, episode))
         }
     }

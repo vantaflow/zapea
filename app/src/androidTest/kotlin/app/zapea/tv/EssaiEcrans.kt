@@ -92,6 +92,9 @@ abstract class EssaiEcrans : EssaiListes() {
     /** Heure vue par le guide des programmes. */
     protected var heureGuide = System.currentTimeMillis()
 
+    /** Temps de lecture ajouté au vrai : une minute de film se regarde alors en un instant. */
+    protected var regardeMs = 0L
+
     /** Temps écoulé depuis le démarrage de l'appareil, pour le code parental. */
     protected var depuisDemarrage = 1_000_000L
 
@@ -149,6 +152,7 @@ abstract class EssaiEcrans : EssaiListes() {
                 gardien = Gardien(donnees::abonnement, journal::noter),
                 lecteur = { vraiLecteur(it) ?: lecteur },
                 horloge = { heureGuide },
+                chrono = { SystemClock.elapsedRealtime() + regardeMs },
                 journal = journal::lire,
             )
         android.setContent { if (affiches) key(ouverture) { Factices { AppZapea(services, "TEMOIN") } } }

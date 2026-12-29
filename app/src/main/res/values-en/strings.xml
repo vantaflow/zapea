@@ -389,4 +389,6 @@
     <string name="film_coupe">The connection was lost. This video can only restart from the beginning.</string>
     <string name="place_gardee">Your place is kept: %1$s</string>
     <string name="film_recharge">Looking for this title at your provider…</string>
+    <string name="toujours_la">Still watching?</string>
+    <string name="suite_arreter">Stop</string>
 </resources>

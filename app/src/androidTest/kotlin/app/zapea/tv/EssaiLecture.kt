@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.Lifecycle
 import app.zapea.coeur.lecture.Constat
 import app.zapea.coeur.listes.Sorte
 import app.zapea.tv.donnees.Titre
@@ -95,6 +96,20 @@ abstract class EssaiLecture : EssaiFilms() {
         regle.waitForIdle()
         assertEquals("${lecteur.ouvertes}", nombre, lecteur.ouvertes.size)
         assertFalse("deux flux en même temps", lecteur.doublee)
+    }
+
+    /** Une autre application passe devant, le temps de [pendant], puis rend l'écran. Rien ne s'est ouvert derrière. */
+    protected fun derriere(pendant: Long) {
+        val scenario = regle.activityRule.scenario
+        scenario.moveToState(Lifecycle.State.CREATED)
+        val avant = lecteur.ouvertes.size
+        assertFalse(lecteur.ouvert)
+        Thread.sleep(pendant)
+        assertEquals("${lecteur.ouvertes}", avant, lecteur.ouvertes.size)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        regle.waitForIdle()
+        Thread.sleep(1_000)
+        attendreOuvertures(avant)
     }
 
     /** La vidéo en est là, et continue. [fin] : elle vient d'arriver au bout. */

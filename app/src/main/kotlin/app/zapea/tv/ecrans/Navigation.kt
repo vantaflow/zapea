@@ -2,6 +2,7 @@ package app.zapea.tv.ecrans
 
 import android.content.Context
 import android.database.SQLException
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -78,6 +79,8 @@ class Services(
     val gardien: Gardien,
     val lecteur: (Context) -> Lecteur,
     val horloge: () -> Long = System::currentTimeMillis,
+    /** Temps depuis le démarrage de l'appareil : mesure ce qui a vraiment été regardé d'un film. */
+    val chrono: () -> Long = SystemClock::elapsedRealtime,
     val journal: () -> String = { "" },
     val noter: (String, Throwable?) -> Unit = { _, _ -> },
 ) {
