@@ -1,0 +1,158 @@
+2026-12-29 06:57:49 Import : 12 chaînes, 0 ignorées, 0 films, 0 s
+2026-12-29 06:57:50 Guide : 164 programmes, 0 ignorés, 0 s
+2026-12-29 06:57:50 Catalogue : 6 catégories, 0 s
+2026-12-29 06:57:50 Catalogue : 3 catégories, 0 s
+2026-12-29 06:57:50 Catalogue : 16 titres, 0 ignorés, 0 s
+2026-12-29 06:58:42 Lecture : ERROR_CODE_IO_BAD_HTTP_STATUS 404 : ExoPlaybackException (ExoPlayerImplInternal:927) < HttpDataSource$InvalidResponseCodeException (SourceVideo:176)
+2026-12-29 06:58:43 Lecture : ERROR_CODE_IO_BAD_HTTP_STATUS 404 : ExoPlaybackException (ExoPlayerImplInternal:927) < HttpDataSource$InvalidResponseCodeException (SourceVideo:176)
+2026-12-29 06:58:46 Lecture : ERROR_CODE_IO_BAD_HTTP_STATUS 404 : ExoPlaybackException (ExoPlayerImplInternal:927) < HttpDataSource$InvalidResponseCodeException (SourceVideo:176)
+2026-12-29 06:58:51 Lecture : ERROR_CODE_IO_BAD_HTTP_STATUS 404 : ExoPlaybackException (ExoPlayerImplInternal:927) < HttpDataSource$InvalidResponseCodeException (SourceVideo:176)
+2026-12-29 06:59:58 Recherche : 9 catégories, 114 titres, 30 s
+2026-12-29 07:00:38 Lecture : ERROR_CODE_IO_BAD_HTTP_STATUS 404 : ExoPlaybackException (ExoPlayerImplInternal:927) < HttpDataSource$InvalidResponseCodeException (SourceVideo:176)
+2026-12-29 07:00:39 Lecture : ERROR_CODE_IO_BAD_HTTP_STATUS 404 : ExoPlaybackException (ExoPlayerImplInternal:927) < HttpDataSource$InvalidResponseCodeException (SourceVideo:176)
+2026-12-29 07:00:42 Lecture : ERROR_CODE_IO_BAD_HTTP_STATUS 404 : ExoPlaybackException (ExoPlayerImplInternal:927) < HttpDataSource$InvalidResponseCodeException (SourceVideo:176)
+2026-12-29 07:00:47 Lecture : ERROR_CODE_IO_BAD_HTTP_STATUS 404 : ExoPlaybackException (ExoPlayerImplInternal:927) < HttpDataSource$InvalidResponseCodeException (SourceVideo:176)
+2026-12-29 07:00:54 Catalogue : 16 titres, 0 ignorés, 0 s
+2026-12-29 07:01:06 Catalogue : 6 titres, 0 ignorés, 0 s
+2026-12-29 07:04:21 Sauvegarde : terminé
+2026-12-29 07:04:30 Restauration : terminé
+
+---
+[01-bienvenue] choisi : [compris]
+[02-ajouter-une-liste] choisi : [telephone]
+[03-avec-mon-telephone] choisi : [retour]
+[14-accueil-sans-liste] choisi : [ajouter]
+/player_api.php 200 OK
+/player_api.php 200 OK
+/player_api.php 200 OK
+/xmltv.php 200 OK
+/player_api.php 200 OK
+/player_api.php 200 OK
+/player_api.php 200 OK
+/logo/0.png 200 OK
+/affiche/1.jpg 200 OK
+/logo/4.png 200 OK
+/logo/0.png 200 OK
+/logo/5.png 200 OK
+/logo/3.png 200 OK
+/affiche/4.jpg 200 OK
+/affiche/2.jpg 200 OK
+/logo/2.png 200 OK
+/affiche/5.jpg 200 OK
+/logo/1.png 200 OK
+/affiche/0.jpg 200 OK
+/affiche/3.jpg 200 OK
+/affiche/6.jpg 200 OK
+[15-accueil] choisi : [regarder]
+[16-accueil-menu] choisi : [ouvrir-chaines]
+[17-accueil-carte] choisi : [accueil-chaines]
+[17b-accueil-film] choisi : [accueil-films]
+/logo/6.png 200 OK
+[04-chaines] choisi : [chaines]
+/live/moi/code/1.ts 200 OK
+[05-lecture] choisi : [liste]
+[05c-plus] choisi : [suivante]
+[05d-liste-sur-l-image] choisi : [chaines]
+[05e-onglets] choisi : [chaines]
+[18-accueil-image-en-direct] choisi : [regarder]
+/timeshift/moi/code/57/2026-12-29:07-02/1.ts 200 OK
+[05f-relecture] choisi : [revue-pause]
+/logo/3.png 200 OK
+/live/moi/code/4.ts null
+/live/moi/code/4.ts null
+/live/moi/code/4.ts null
+/live/moi/code/4.ts null
+[05g-panne] choisi : [reessayer]
+[06-guide] choisi : [grille]
+[06b-guide-programme-passe] choisi : [programme-revoir]
+[06c-guide-menu] choisi : [guide]
+[06d-guide-boutons] choisi : [jour-avant]
+[07-recherche] choisi : [recherche-saisie]
+[07b-recherche] choisi : [recherche-saisie]
+/logo/10.png 200 OK
+[07c-recherche-films] choisi : [recherche-saisie]
+[07d-preparer] choisi : [index-commencer]
+[07e-preparation-en-cours] choisi : [index-arreter]
+/live/moi/code/1.ts 200 OK
+[07f-preparation-en-pause] choisi : [recherche]
+/affiche/9.jpg 200 OK
+/affiche/8.jpg 200 OK
+/affiche/7.jpg 200 OK
+/player_api.php 200 OK
+/player_api.php 200 OK
+/player_api.php 200 OK
+/player_api.php 200 OK
+/player_api.php 200 OK
+/player_api.php 200 OK
+/player_api.php 200 OK
+/player_api.php 200 OK
+[07g-recherche-complete] choisi : [recherche-saisie]
+[08-films] choisi : [grille-films]
+[08b-films-categories] choisi : [grille-films]
+[08c-films-onglet] choisi : [sorte-series]
+/player_api.php 200 OK
+/affiche/0.jpg 200 OK
+[09-fiche-film] choisi : [film-lire]
+/movie/moi/code/100.mkv 302 Found
+/movie/moi/code/100.mkv 302 Found
+/movie/moi/code/100.mkv 302 Found
+[09b-film] choisi : [video]
+[09c-film-boutons] choisi : [film-pause]
+[09d-film-pause] choisi : [video]
+/movie/moi/code/100.mkv 200 OK
+[09e-film-sans-sauts] choisi : [video]
+/movie/moi/code/100.mkv null
+/movie/moi/code/100.mkv null
+/movie/moi/code/100.mkv null
+/movie/moi/code/100.mkv null
+[09f-film-panne] choisi : [film-reessayer]
+[09g-fiche-favorite] choisi : [film-favori]
+/player_api.php 200 OK
+/affiche/12.jpg 200 OK
+/affiche/11.jpg 200 OK
+[09h-rayon-favoris] choisi : [grille-films]
+[09i-panneau-titre] choisi : [action-favori]
+/player_api.php 200 OK
+/serie/3.jpg 200 OK
+/serie/2.jpg 200 OK
+/serie/0.jpg 200 OK
+/serie/1.jpg 200 OK
+/serie/5.jpg 200 OK
+/serie/4.jpg 200 OK
+[10-series] choisi : [grille-films]
+/player_api.php 200 OK
+/player_api.php 200 OK
+/serie/0.jpg 200 OK
+[11-saisons] choisi : [saisons]
+[11b-episodes] choisi : [saisons]
+/series/moi/code/13.mkv 302 Found
+/series/moi/code/13.mkv 302 Found
+/series/moi/code/13.mkv 302 Found
+[11c-episode-suivant] choisi : [suite-lancer]
+[12-reglages] choisi : [vos-listes]
+[12b-vos-listes] choisi : [liste-1]
+[12c-une-liste] choisi : [mettre-a-jour]
+[12d-supprimer] choisi : [annuler]
+[12e-vos-guides] choisi : [guide-adresse]
+[12f-lecture] choisi : [reprise]
+[12g-chaines-masquees] choisi : [retour]
+[12h-parental] choisi : [retour]
+[12i-sauvegarde] choisi : [sauvegarder]
+[12j-mot-de-passe] choisi : [mot]
+[12k-langue] choisi : [langue-francais]
+[12l-a-propos] choisi : [droits]
+[12m-licences] choisi : [long-texte]
+[12n-compte] choisi : [serveur]
+[12o-saisie-ouverte] choisi : [adresse-saisie]
+[17c-accueil-vos-films] choisi : [accueil-films]
+restauration 200
+[12p-restaurer] choisi : [retour]
+[13-categorie-verrouillee] choisi : [grille-films]
+[13b-panneau-categorie] choisi : [grille-films]
+[13c-code-d-un-film] choisi : [films]
+[13d-recherche-avec-un-code] choisi : [recherche-saisie]
+[19-accueil-verrous] choisi : [regarder]
+[05h-verrou] choisi : [video]
+[05i-hors-ligne] choisi : [video]
+[05j-liste-hors-ligne] choisi : [chaines]
+[20-accueil-sans-guide-ni-film] choisi : [regarder]

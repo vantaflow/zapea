@@ -1,0 +1,92 @@
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+
+app.zapea.tv.CapturesTest:s_glBindAttribLocation: bind attrib 0 name position
+s_glBindAttribLocation: bind attrib 1 name color
+s_glBindAttribLocation: bind attrib 2 name localCoord
+.
+
+Time: 558.841
+
+OK (1 test)
+
+
+total 24628
+-rw-r--r-- 1 runner runner  822491 Dec 29 07:06 01-bienvenue.png
+-rw-r--r-- 1 runner runner  162093 Dec 29 07:06 02-ajouter-une-liste.png
+-rw-r--r-- 1 runner runner  232942 Dec 29 07:06 03-avec-mon-telephone.png
+-rw-r--r-- 1 runner runner 1027378 Dec 29 07:06 04-chaines.png
+-rw-r--r-- 1 runner runner  323848 Dec 29 07:06 05-lecture.png
+-rw-r--r-- 1 runner runner  460531 Dec 29 07:06 05c-plus.png
+-rw-r--r-- 1 runner runner  410299 Dec 29 07:06 05d-liste-sur-l-image.png
+-rw-r--r-- 1 runner runner  634913 Dec 29 07:06 05e-onglets.png
+-rw-r--r-- 1 runner runner  336047 Dec 29 07:06 05f-relecture.png
+-rw-r--r-- 1 runner runner  496844 Dec 29 07:06 05g-panne.png
+-rw-r--r-- 1 runner runner  217338 Dec 29 07:06 05h-verrou.png
+-rw-r--r-- 1 runner runner  217338 Dec 29 07:06 05i-hors-ligne-rate.png
+-rw-r--r-- 1 runner runner    3000 Dec 29 07:06 05i-hors-ligne.txt
+-rw-r--r-- 1 runner runner  565768 Dec 29 07:06 05j-liste-hors-ligne-rate.png
+-rw-r--r-- 1 runner runner    3000 Dec 29 07:06 05j-liste-hors-ligne.txt
+-rw-r--r-- 1 runner runner  179646 Dec 29 07:06 06-guide.png
+-rw-r--r-- 1 runner runner  143455 Dec 29 07:06 06b-guide-programme-passe.png
+-rw-r--r-- 1 runner runner  279266 Dec 29 07:06 06c-guide-menu.png
+-rw-r--r-- 1 runner runner  182894 Dec 29 07:06 06d-guide-boutons.png
+-rw-r--r-- 1 runner runner  155720 Dec 29 07:06 07-recherche.png
+-rw-r--r-- 1 runner runner  153675 Dec 29 07:06 07b-recherche.png
+-rw-r--r-- 1 runner runner  164521 Dec 29 07:06 07c-recherche-films.png
+-rw-r--r-- 1 runner runner  174297 Dec 29 07:06 07d-preparer.png
+-rw-r--r-- 1 runner runner  156448 Dec 29 07:06 07e-preparation-en-cours.png
+-rw-r--r-- 1 runner runner   91408 Dec 29 07:06 07f-preparation-en-pause.png
+-rw-r--r-- 1 runner runner  197180 Dec 29 07:06 07g-recherche-complete.png
+-rw-r--r-- 1 runner runner  456896 Dec 29 07:06 08-films.png
+-rw-r--r-- 1 runner runner  454911 Dec 29 07:06 08b-films-categories.png
+-rw-r--r-- 1 runner runner  459940 Dec 29 07:06 08c-films-onglet.png
+-rw-r--r-- 1 runner runner  778926 Dec 29 07:06 09-fiche-film.png
+-rw-r--r-- 1 runner runner  354581 Dec 29 07:06 09b-film.png
+-rw-r--r-- 1 runner runner  548445 Dec 29 07:06 09c-film-boutons.png
+-rw-r--r-- 1 runner runner  354306 Dec 29 07:06 09d-film-pause.png
+-rw-r--r-- 1 runner runner  167885 Dec 29 07:06 09e-film-sans-sauts.png
+-rw-r--r-- 1 runner runner  499979 Dec 29 07:06 09f-film-panne.png
+-rw-r--r-- 1 runner runner  787761 Dec 29 07:06 09g-fiche-favorite.png
+-rw-r--r-- 1 runner runner  348716 Dec 29 07:06 09h-rayon-favoris.png
+-rw-r--r-- 1 runner runner   34596 Dec 29 07:06 09i-panneau-titre.png
+-rw-r--r-- 1 runner runner  341248 Dec 29 07:06 10-series.png
+-rw-r--r-- 1 runner runner  795370 Dec 29 07:06 11-saisons.png
+-rw-r--r-- 1 runner runner  807121 Dec 29 07:06 11b-episodes.png
+-rw-r--r-- 1 runner runner  453240 Dec 29 07:06 11c-episode-suivant.png
+-rw-r--r-- 1 runner runner  323001 Dec 29 07:06 12-reglages.png
+-rw-r--r-- 1 runner runner  176634 Dec 29 07:06 12b-vos-listes.png
+-rw-r--r-- 1 runner runner  157768 Dec 29 07:06 12c-une-liste.png
+-rw-r--r-- 1 runner runner  200661 Dec 29 07:06 12d-supprimer.png
+-rw-r--r-- 1 runner runner  212030 Dec 29 07:06 12e-vos-guides.png
+-rw-r--r-- 1 runner runner  166353 Dec 29 07:06 12f-lecture.png
+-rw-r--r-- 1 runner runner  194082 Dec 29 07:06 12g-chaines-masquees.png
+-rw-r--r-- 1 runner runner  208080 Dec 29 07:06 12h-parental.png
+-rw-r--r-- 1 runner runner  228938 Dec 29 07:06 12i-sauvegarde.png
+-rw-r--r-- 1 runner runner  183520 Dec 29 07:06 12j-mot-de-passe.png
+-rw-r--r-- 1 runner runner  147454 Dec 29 07:06 12k-langue.png
+-rw-r--r-- 1 runner runner  161648 Dec 29 07:06 12l-a-propos.png
+-rw-r--r-- 1 runner runner  182160 Dec 29 07:06 12m-licences.png
+-rw-r--r-- 1 runner runner  154742 Dec 29 07:06 12n-compte.png
+-rw-r--r-- 1 runner runner  233548 Dec 29 07:06 12o-saisie-ouverte.png
+-rw-r--r-- 1 runner runner  283851 Dec 29 07:06 12p-restaurer.png
+-rw-r--r-- 1 runner runner  281622 Dec 29 07:06 13-categorie-verrouillee.png
+-rw-r--r-- 1 runner runner  281814 Dec 29 07:06 13b-panneau-categorie-rate.png
+-rw-r--r-- 1 runner runner    3000 Dec 29 07:06 13b-panneau-categorie.txt
+-rw-r--r-- 1 runner runner  458511 Dec 29 07:06 13c-code-d-un-film-rate.png
+-rw-r--r-- 1 runner runner    3000 Dec 29 07:06 13c-code-d-un-film.txt
+-rw-r--r-- 1 runner runner  126275 Dec 29 07:06 13d-recherche-avec-un-code.png
+-rw-r--r-- 1 runner runner  820331 Dec 29 07:06 14-accueil-sans-liste.png
+-rw-r--r-- 1 runner runner  587756 Dec 29 07:06 15-accueil.png
+-rw-r--r-- 1 runner runner  496593 Dec 29 07:06 16-accueil-menu.png
+-rw-r--r-- 1 runner runner  588035 Dec 29 07:06 17-accueil-carte.png
+-rw-r--r-- 1 runner runner  588591 Dec 29 07:06 17b-accueil-film.png
+-rw-r--r-- 1 runner runner  587542 Dec 29 07:06 17c-accueil-vos-films.png
+-rw-r--r-- 1 runner runner  581002 Dec 29 07:06 18-accueil-image-en-direct.png
+-rw-r--r-- 1 runner runner  327276 Dec 29 07:06 19-accueil-verrous.png
+-rw-r--r-- 1 runner runner  660771 Dec 29 07:06 20-accueil-sans-guide-ni-film.png
+-rw-r--r-- 1 runner runner    4505 Dec 29 06:55 gradle.txt
+-rw-r--r-- 1 runner runner     286 Dec 29 07:06 journal.txt
+-rw-r--r-- 1 runner runner    6418 Dec 29 07:06 zz-journal-zapea.txt

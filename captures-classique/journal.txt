@@ -1,0 +1,136 @@
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+
+app.zapea.tv.CapturesTest:.
+
+Time: 653.952
+
+OK (1 test)
+
+
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: *** FATAL EXCEPTION IN SYSTEM PROCESS: main
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: java.lang.SecurityException: WifiService: Neither user 2000 nor current process has android.permission.CHANGE_WIFI_STATE.
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at android.os.Parcel.readException(Parcel.java:1684)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at android.os.Parcel.readException(Parcel.java:1637)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at android.net.wifi.IWifiManager$Stub$Proxy.setWifiEnabled(IWifiManager.java:1181)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at com.android.commands.svc.WifiCommand.run(WifiCommand.java:55)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at com.android.commands.svc.Svc.main(Svc.java:41)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit.nativeFinishInit(Native Method)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit.main(RuntimeInit.java:262)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: Error reporting crash
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: java.lang.RuntimeException: Bad file descriptor
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at android.os.BinderProxy.transactNative(Native Method)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at android.os.BinderProxy.transact(Binder.java:615)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at android.os.ServiceManagerProxy.getService(ServiceManagerNative.java:123)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at android.os.ServiceManager.getService(ServiceManager.java:55)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at android.app.ActivityManagerNative$1.create(ActivityManagerNative.java:3049)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at android.app.ActivityManagerNative$1.create(ActivityManagerNative.java:3048)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at android.util.Singleton.get(Singleton.java:34)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at android.app.ActivityManagerNative.getDefault(ActivityManagerNative.java:86)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$UncaughtHandler.uncaughtException(RuntimeInit.java:97)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at java.lang.ThreadGroup.uncaughtException(ThreadGroup.java:1068)
+12-29 07:06:04.132  6478  6478 E AndroidRuntime: 	at java.lang.ThreadGroup.uncaughtException(ThreadGroup.java:1063)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: *** FATAL EXCEPTION IN SYSTEM PROCESS: main
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: java.lang.SecurityException: WifiService: Neither user 2000 nor current process has android.permission.CHANGE_WIFI_STATE.
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at android.os.Parcel.readException(Parcel.java:1684)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at android.os.Parcel.readException(Parcel.java:1637)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at android.net.wifi.IWifiManager$Stub$Proxy.setWifiEnabled(IWifiManager.java:1181)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at com.android.commands.svc.WifiCommand.run(WifiCommand.java:55)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at com.android.commands.svc.Svc.main(Svc.java:41)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit.nativeFinishInit(Native Method)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit.main(RuntimeInit.java:262)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: Error reporting crash
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: java.lang.RuntimeException: Bad file descriptor
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at android.os.BinderProxy.transactNative(Native Method)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at android.os.BinderProxy.transact(Binder.java:615)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at android.os.ServiceManagerProxy.getService(ServiceManagerNative.java:123)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at android.os.ServiceManager.getService(ServiceManager.java:55)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at android.app.ActivityManagerNative$1.create(ActivityManagerNative.java:3049)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at android.app.ActivityManagerNative$1.create(ActivityManagerNative.java:3048)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at android.util.Singleton.get(Singleton.java:34)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at android.app.ActivityManagerNative.getDefault(ActivityManagerNative.java:86)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$UncaughtHandler.uncaughtException(RuntimeInit.java:97)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at java.lang.ThreadGroup.uncaughtException(ThreadGroup.java:1068)
+12-29 07:07:00.300  6504  6504 E AndroidRuntime: 	at java.lang.ThreadGroup.uncaughtException(ThreadGroup.java:1063)
+total 16468
+-rw-r--r-- 1 runner runner 334934 Dec 29 07:07 01-bienvenue.png
+-rw-r--r-- 1 runner runner 131514 Dec 29 07:07 02-ajouter-une-liste.png
+-rw-r--r-- 1 runner runner 220220 Dec 29 07:07 03-avec-mon-telephone.png
+-rw-r--r-- 1 runner runner 386072 Dec 29 07:07 04-chaines.png
+-rw-r--r-- 1 runner runner 219191 Dec 29 07:07 05-lecture.png
+-rw-r--r-- 1 runner runner 118929 Dec 29 07:07 05c-plus.png
+-rw-r--r-- 1 runner runner 191584 Dec 29 07:07 05d-liste-sur-l-image.png
+-rw-r--r-- 1 runner runner 171685 Dec 29 07:07 05e-onglets.png
+-rw-r--r-- 1 runner runner 162941 Dec 29 07:07 05f-relecture.png
+-rw-r--r-- 1 runner runner 601771 Dec 29 07:07 05g-panne.png
+-rw-r--r-- 1 runner runner 317987 Dec 29 07:07 05h-verrou.png
+-rw-r--r-- 1 runner runner 318058 Dec 29 07:07 05i-hors-ligne-rate.png
+-rw-r--r-- 1 runner runner   3000 Dec 29 07:07 05i-hors-ligne.txt
+-rw-r--r-- 1 runner runner 262819 Dec 29 07:07 05j-liste-hors-ligne-rate.png
+-rw-r--r-- 1 runner runner   3000 Dec 29 07:07 05j-liste-hors-ligne.txt
+-rw-r--r-- 1 runner runner 159264 Dec 29 07:07 06-guide.png
+-rw-r--r-- 1 runner runner 143692 Dec 29 07:07 06b-guide-programme-passe.png
+-rw-r--r-- 1 runner runner 277207 Dec 29 07:07 06c-guide-menu.png
+-rw-r--r-- 1 runner runner 162970 Dec 29 07:07 06d-guide-boutons.png
+-rw-r--r-- 1 runner runner 121644 Dec 29 07:07 07-recherche.png
+-rw-r--r-- 1 runner runner 139477 Dec 29 07:07 07b-recherche.png
+-rw-r--r-- 1 runner runner 151053 Dec 29 07:07 07c-recherche-films.png
+-rw-r--r-- 1 runner runner 159581 Dec 29 07:07 07d-preparer.png
+-rw-r--r-- 1 runner runner 140344 Dec 29 07:07 07e-preparation-en-cours-rate.png
+-rw-r--r-- 1 runner runner   3000 Dec 29 07:07 07e-preparation-en-cours.txt
+-rw-r--r-- 1 runner runner 111905 Dec 29 07:07 07f-preparation-en-pause-rate.png
+-rw-r--r-- 1 runner runner   3000 Dec 29 07:07 07f-preparation-en-pause.txt
+-rw-r--r-- 1 runner runner 150386 Dec 29 07:07 07g-recherche-complete-rate.png
+-rw-r--r-- 1 runner runner   3000 Dec 29 07:07 07g-recherche-complete.txt
+-rw-r--r-- 1 runner runner 356263 Dec 29 07:07 08-films.png
+-rw-r--r-- 1 runner runner 353647 Dec 29 07:07 08b-films-categories.png
+-rw-r--r-- 1 runner runner 355520 Dec 29 07:07 08c-films-onglet.png
+-rw-r--r-- 1 runner runner 388931 Dec 29 07:07 09-fiche-film.png
+-rw-r--r-- 1 runner runner 118517 Dec 29 07:07 09b-film.png
+-rw-r--r-- 1 runner runner 287348 Dec 29 07:07 09c-film-boutons.png
+-rw-r--r-- 1 runner runner 246720 Dec 29 07:07 09d-film-pause.png
+-rw-r--r-- 1 runner runner 205772 Dec 29 07:07 09e-film-sans-sauts.png
+-rw-r--r-- 1 runner runner 606863 Dec 29 07:07 09f-film-panne.png
+-rw-r--r-- 1 runner runner 388986 Dec 29 07:07 09g-fiche-favorite.png
+-rw-r--r-- 1 runner runner 317543 Dec 29 07:07 09h-rayon-favoris.png
+-rw-r--r-- 1 runner runner  52389 Dec 29 07:07 09i-panneau-titre.png
+-rw-r--r-- 1 runner runner 298418 Dec 29 07:07 10-series.png
+-rw-r--r-- 1 runner runner 412430 Dec 29 07:07 11-saisons.png
+-rw-r--r-- 1 runner runner 409020 Dec 29 07:07 11b-episodes.png
+-rw-r--r-- 1 runner runner 499014 Dec 29 07:07 11c-episode-suivant.png
+-rw-r--r-- 1 runner runner 181057 Dec 29 07:07 12-reglages.png
+-rw-r--r-- 1 runner runner 133242 Dec 29 07:07 12b-vos-listes.png
+-rw-r--r-- 1 runner runner 164711 Dec 29 07:07 12c-une-liste.png
+-rw-r--r-- 1 runner runner 171494 Dec 29 07:07 12d-supprimer.png
+-rw-r--r-- 1 runner runner 169278 Dec 29 07:07 12e-vos-guides.png
+-rw-r--r-- 1 runner runner 127245 Dec 29 07:07 12f-lecture.png
+-rw-r--r-- 1 runner runner 161683 Dec 29 07:07 12g-chaines-masquees.png
+-rw-r--r-- 1 runner runner 189464 Dec 29 07:07 12h-parental.png
+-rw-r--r-- 1 runner runner 196675 Dec 29 07:07 12i-sauvegarde.png
+-rw-r--r-- 1 runner runner 146967 Dec 29 07:07 12j-mot-de-passe.png
+-rw-r--r-- 1 runner runner 112622 Dec 29 07:07 12k-langue.png
+-rw-r--r-- 1 runner runner 143029 Dec 29 07:07 12l-a-propos.png
+-rw-r--r-- 1 runner runner 264376 Dec 29 07:07 12m-licences.png
+-rw-r--r-- 1 runner runner 140051 Dec 29 07:07 12n-compte.png
+-rw-r--r-- 1 runner runner 175326 Dec 29 07:07 12o-saisie-ouverte.png
+-rw-r--r-- 1 runner runner 276623 Dec 29 07:07 12p-restaurer.png
+-rw-r--r-- 1 runner runner 234148 Dec 29 07:07 13-categorie-verrouillee.png
+-rw-r--r-- 1 runner runner 234148 Dec 29 07:07 13b-panneau-categorie-rate.png
+-rw-r--r-- 1 runner runner   3000 Dec 29 07:07 13b-panneau-categorie.txt
+-rw-r--r-- 1 runner runner 305251 Dec 29 07:07 13c-code-d-un-film-rate.png
+-rw-r--r-- 1 runner runner   3000 Dec 29 07:07 13c-code-d-un-film.txt
+-rw-r--r-- 1 runner runner  92673 Dec 29 07:07 13d-recherche-avec-un-code.png
+-rw-r--r-- 1 runner runner 328822 Dec 29 07:07 14-accueil-sans-liste.png
+-rw-r--r-- 1 runner runner 308522 Dec 29 07:07 15-accueil.png
+-rw-r--r-- 1 runner runner 334141 Dec 29 07:07 16-accueil-menu.png
+-rw-r--r-- 1 runner runner 310983 Dec 29 07:07 17-accueil-carte.png
+-rw-r--r-- 1 runner runner 312025 Dec 29 07:07 17b-accueil-film.png
+-rw-r--r-- 1 runner runner 310025 Dec 29 07:07 17c-accueil-vos-films.png
+-rw-r--r-- 1 runner runner 221679 Dec 29 07:07 18-accueil-image-en-direct.png
+-rw-r--r-- 1 runner runner 194767 Dec 29 07:07 19-accueil-verrous.png
+-rw-r--r-- 1 runner runner 283693 Dec 29 07:07 20-accueil-sans-guide-ni-film.png
+-rw-r--r-- 1 runner runner   4504 Dec 29 06:55 gradle.txt
+-rw-r--r-- 1 runner runner   5197 Dec 29 07:07 journal.txt
+-rw-r--r-- 1 runner runner   6145 Dec 29 07:07 zz-journal-zapea.txt
