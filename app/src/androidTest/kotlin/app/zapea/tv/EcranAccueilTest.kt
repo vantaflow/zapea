@@ -8,12 +8,16 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.zapea.coeur.guide.repere
 import app.zapea.coeur.lecture.Constat
 import app.zapea.coeur.lecture.Panne
 import app.zapea.coeur.lecture.Rythme
@@ -31,6 +35,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.TimeZone
 
 private const val MINUTE = 60_000L
 
@@ -132,6 +137,80 @@ class EcranAccueilTest : EssaiGuide() {
         assertEquals(emptyList<String>(), lecteur.ouvertes)
         assertEquals(0, http.demandes)
     }
+
+    private fun avancements(): List<Float> {
+        val barre = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+        val barres = regle.onAllNodes(barre, useUnmergedTree = true).fetchSemanticsNodes()
+        return barres.map { it.config[SemanticsProperties.ProgressBarRangeInfo].current }
+    }
+
+    private fun attendreHeure(instant: Long) {
+        val heure = repere(instant, TimeZone.getDefault())
+        val ecrite = hasText(heure) and hasAnyAncestor(hasTestTag("horloge"))
+        try {
+            regle.waitUntil(20_000) {
+                val lues = regle.onAllNodes(ecrite, useUnmergedTree = true)
+                lues.fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (e: Throwable) {
+            throw AssertionError("$heure n'est pas affichée", e)
+        }
+    }
+
+    /** L'accueil reste ouvert : à la minute suivante, tout ce qui dépend de l'heure avance sans aucune touche. */
+    @Test
+    fun lHeureLaBarreEtLeTempsRestantAvancentSeuls() {
+        ajouter("Une", "A/Info/1/a", "B/Info/2/b")
+        guide("a", "b")
+        val instant = depart + HEURE / 4
+        // L'écran relit l'heure à chaque minute : elle est toute proche.
+        heureGuide = instant - 2_000
+        ouvrirAccueil()
+        attendreTexte("vedette-reste", phrase(R.string.reste_minutes, 46))
+        attendreHeure(heureGuide)
+        attendreTexte("carte-chaine-choisie", "Émission 2 de b")
+        assertEquals(0.25f, avancements().single(), 0.01f)
+        heureGuide = instant + HEURE / 2
+        attendreTexte("vedette-reste", phrase(R.string.reste_minutes, 15))
+        attendreHeure(heureGuide)
+        assertEquals(0.75f, avancements().single(), 0.01f)
+    }
+
+    /** Une chaîne libre se voit derrière l'accueil ; [verrouiller] arrive pendant que l'on y est. */
+    private fun verifierQueLImageDerriereSeFerme(verrouiller: (Long) -> Unit) {
+        val liste = ajouter("Une", "Secrète/Info/1", "B/Nuit/2", "C/Info/3")
+        runBlocking {
+            services.parental.choisir("0042", null)
+            donnees.marquerGroupe(liste, "Nuit", Genre.VERROU, true)
+        }
+        ouvrirAccueil()
+        attendreChoisi("regarder")
+        appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
+        attendreOuverte("a:Secrète")
+        regle.attendre("video")
+        appuyer(KeyEvent.KEYCODE_BACK)
+        attendreChoisi("regarder")
+        assertTrue(lecteur.ouvert)
+        verrouiller(liste)
+        try {
+            regle.waitUntil(20_000) { !lecteur.ouvert }
+        } catch (e: Throwable) {
+            throw AssertionError("la chaîne verrouillée est restée ouverte derrière l'accueil", e)
+        }
+        attendreTexte("vedette-titre", phrase(R.string.chaine_verrouillee))
+        regle.waitUntil(20_000) { "Secrète" !in toutLu() }
+        assertEquals(1, lecteur.ouvertes.size)
+    }
+
+    @Test
+    fun unVerrouPoseSurLAccueilFermeLImageDerriere() =
+        verifierQueLImageDerriereSeFerme { liste ->
+            runBlocking { donnees.marquer(donnees.chaines(liste, 0, 1).single(), Genre.VERROU, true) }
+        }
+
+    @Test
+    fun unVerrouVenuDUneMiseAJourFermeLImageDerriereLAccueil() =
+        verifierQueLImageDerriereSeFerme { remplir(it, "Secrète/Nuit/1", "B/Nuit/2", "C/Info/3") }
 
     @Test
     fun lImageDejaOuverteResteSansSeRouvrir() {

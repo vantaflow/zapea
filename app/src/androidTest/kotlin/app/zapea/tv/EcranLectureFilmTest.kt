@@ -61,7 +61,8 @@ class EcranLectureFilmTest : EssaiLecture() {
         garder(film.video(), 42)
         ouvrirFiche()
         attendreDit("film-lire", reprendreA(42))
-        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        // À côté sur une télé, dessous sur un petit écran.
+        regle.versLa("film-debut") { appuyer(it) }
         attendreChoisi("film-debut")
         appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
         attendreOuvertures(1)
@@ -455,13 +456,20 @@ class EcranLectureFilmTest : EssaiLecture() {
         assertTrue(lecteur.ouvert)
     }
 
+    /** Comme la place rendue par une catégorie ouverte il y a longtemps : ses titres partent, elle reste. */
+    private fun purger(categorie: Long) {
+        val vide = "titres = 0, complete = 0, importee = NULL, tentative = NULL, echec = NULL"
+        executer("UPDATE categorie SET generation = generation + 1, $vide WHERE id = $categorie")
+        executer("DELETE FROM titre WHERE categorie = $categorie")
+    }
+
     /** Le catalogue a été vidé : la catégorie est redemandée, elle seule, puis le film part. */
     @Test
     fun unFilmDontLeCatalogueEstPartiEstRetrouve() {
         val liste = compte()
         val film = charger(liste)
         garder(film.video(), 42)
-        runBlocking { donnees.films.remplir(categorie(liste, "Drames").id, emptySequence()) }
+        purger(categorie(liste, "Drames").id)
         vus.clear()
         reprendreDepuisLAccueil()
         attendreOuvertures(1)
@@ -470,7 +478,7 @@ class EcranLectureFilmTest : EssaiLecture() {
 
         // Retiré par le fournisseur entre-temps : c'est dit, et rien ne s'ouvre.
         appels[DRAMES] = { texte(films(2..3)) }
-        runBlocking { donnees.films.remplir(categorie(liste, "Drames").id, emptySequence()) }
+        purger(categorie(liste, "Drames").id)
         reprendreDepuisLAccueil()
         attendreDit("film-absent", phrase(R.string.film_absent))
         attendreOuvertures(1)

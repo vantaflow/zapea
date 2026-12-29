@@ -102,6 +102,8 @@ data class Place(
     val liste: Long,
     val groupe: String?,
     val rang: Int,
+    /** Le nom de ce groupe ne doit pas sortir de l'application. */
+    val verrouillee: Boolean = false,
 )
 
 @Stable
@@ -128,7 +130,7 @@ class EtatChaines(
     val dansChaines: Boolean get() = !surOnglets && lignes.nombre > 0
     val rayon: Rayon? get() = rayons.getOrNull(onglet)
     val choisie: Chaine? get() = chaine(lignes.choisie)
-    val place: Place? get() = rayon?.let { Place(it.liste?.id ?: 0, it.groupe, lignes.choisie) }
+    val place: Place? get() = rayon?.let { Place(it.liste?.id ?: 0, it.groupe, lignes.choisie, it.verrouille) }
 
     /** L'onglet choisi se montre en deuxième, pour laisser voir celui d'avant. */
     val onglets: IntRange

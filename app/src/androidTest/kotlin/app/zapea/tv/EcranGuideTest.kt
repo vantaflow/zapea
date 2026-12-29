@@ -209,6 +209,28 @@ class EcranGuideTest : EssaiGuide() {
         regle.attendre("guide-repere")
     }
 
+    /** Le guide reste ouvert : à la minute suivante, le repère avance sans que l'on touche à rien. */
+    @Test
+    fun leRepereAvancePendantQueLeGuideEstOuvert() {
+        ajouter("Une", "A/Info/1/a", "B/Info/2/b")
+        guide("a", "b")
+        commencer()
+        regle.attendre("chaines")
+        val instant = depart + HEURE / 2 + 5 * MINUTE
+        // L'écran relit l'heure à chaque minute : elle est toute proche.
+        heureGuide = instant - 2_000
+        ouvrirGuide()
+        val avant = place("guide-repere").center.x
+        val attendu = place("grille").width * 4 / 5 * 15 * MINUTE / Cadre(debut = 0, fin = HEURE).duree
+        heureGuide = instant + 15 * MINUTE
+        try {
+            regle.waitUntil(20_000) { place("guide-repere").center.x > avant + attendu / 2 }
+        } catch (e: Throwable) {
+            throw AssertionError("repère resté à $avant", e)
+        }
+        assertEquals(attendu, place("guide-repere").center.x - avant, attendu / 20)
+    }
+
     @Test
     fun chaqueLigneASonLogo() {
         val liste = ajouter("Une", "A/Info/1/a", "Secrète/Info/2/b", "C/Sport/3")
