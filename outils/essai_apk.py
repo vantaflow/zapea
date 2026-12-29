@@ -117,8 +117,13 @@ def ouvrir(appareil, categorie):
     appareil('shell', 'am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', nom, '-n', f'{PAQUET}/.MainActivity')
 
 
+def installer(appareil, apk, *options):
+    """Copie d'abord le fichier. Envoyé directement, Android 7.1 se bloque 8 fois sur 50 si l'application tourne."""
+    appareil('install', '--no-streaming', *options, apk)
+
+
 def essayer(appareil, premiere, seconde, attendre=time.sleep):
-    appareil('install', premiere)
+    installer(appareil, premiere)
     for categorie in ('LEANBACK_LAUNCHER', 'LAUNCHER'):
         ouvrir(appareil, categorie)
     aller_aux_essais(appareil, attendre, premiere_fois=True)
@@ -132,7 +137,7 @@ def essayer(appareil, premiere, seconde, attendre=time.sleep):
     cliquer(appareil, f'(?:Ligne|Line) {visee}')
     attendre_texte(appareil, CHOIX, attendre, visee)
 
-    appareil('install', '-r', seconde)
+    installer(appareil, seconde, '-r')
     ouvrir(appareil, 'LAUNCHER')
     aller_aux_essais(appareil, attendre, premiere_fois=False)
     attendre_texte(appareil, VERSION, attendre, str(avant + 1))

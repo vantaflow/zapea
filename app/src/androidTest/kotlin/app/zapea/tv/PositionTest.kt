@@ -241,6 +241,25 @@ class PositionTest : EssaiBase() {
             assertEquals(listOf(null, 15 * MINUTE), donnees.positions.avancements(titre, neufs).map { it?.positionMs })
         }
 
+    /** Le film n'est plus au catalogue, mais on sait encore où le redemander, sans rien dire de son nom. */
+    @Test
+    fun laCategorieDUnFilmCommenceSeRetrouve() =
+        runBlocking {
+            val liste = compte()
+            val film = remplir(liste, Sorte.FILM, listOf(film(1)), listOf(film(1), film(2))).single()
+            garder(film.video(), 42)
+            val deux = listOf(0, 1).map { categorie(liste, it) }
+            val commence = donnees.positions.commences(9).single()
+            assertEquals(deux, donnees.positions.categories(commence))
+            donnees.films.ranger(liste, Sorte.FILM, mapOf("9" to "Neuve"))
+            assertEquals(emptyList<Long>(), donnees.positions.categories(commence))
+            // Revenue vide, elle est de nouveau connue : c'est elle qu'il faut recharger.
+            donnees.films.ranger(liste, Sorte.FILM, mapOf("9" to "Neuve", "2" to "Catégorie 2"))
+            val revenue = donnees.films.categories(liste, Sorte.FILM).last()
+            assertEquals(0, revenue.titres)
+            assertEquals(listOf(revenue.id), donnees.positions.categories(commence))
+        }
+
     /** La catégorie verrouillée est purgée ensuite : le verrou ne tient plus qu'à ce que la position a retenu. */
     @Test
     fun leVerrouResteCalculableApresLaPurgeDeLaCategorie() =

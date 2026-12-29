@@ -371,4 +371,23 @@
     <string name="avec_point">%1$s · %2$s</string>
     <string name="un_film">Film</string>
     <string name="une_serie">Série</string>
+    <!-- S-28 -->
+    <string name="reprendre_a">Reprendre à %1$s</string>
+    <string name="regarder_episode">Regarder l’épisode %1$d</string>
+    <string name="reprendre_episode">Reprendre l’épisode %1$d à %2$s</string>
+    <string name="vu">Vu</string>
+    <string name="episodes">Épisodes</string>
+    <string name="saison_episode">Saison %1$d, épisode %2$d</string>
+    <string name="suite">Épisode suivant</string>
+    <string name="suite_dans">Épisode suivant dans %1$d s</string>
+    <string name="lancer">Lancer</string>
+    <string name="en_pause">En pause</string>
+    <string name="film_sans_sauts">Votre fournisseur ne permet pas d’avancer dans cette vidéo : elle se lit depuis le début.</string>
+    <string name="sans_sauts">Sans avance ni recul</string>
+    <string name="film_muet">Cette vidéo ne répond pas</string>
+    <string name="film_refus">Votre fournisseur refuse l’accès à cette vidéo</string>
+    <string name="film_parti">Cette vidéo n’est plus dans votre liste</string>
+    <string name="film_coupe">La connexion a été coupée. Cette vidéo ne peut repartir que du début.</string>
+    <string name="place_gardee">Votre place est gardée : %1$s</string>
+    <string name="film_recharge">Recherche de ce titre chez votre fournisseur…</string>
 </resources>

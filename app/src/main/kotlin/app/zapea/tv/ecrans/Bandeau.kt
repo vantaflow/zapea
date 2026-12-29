@@ -40,7 +40,6 @@ import app.zapea.tv.R
 import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.donnees.Liste
 import app.zapea.tv.lecture.Regard
-import app.zapea.tv.listes.Logos
 import java.util.TimeZone
 
 /** Actions possibles pendant la lecture, pour la télécommande comme pour la souris. */
@@ -77,20 +76,20 @@ internal class TexteBandeau(
 )
 
 /**
- * Bandeau d'une seule ligne, dans le quart bas : en direct, pendant une relecture, et plus tard pendant un film.
- * [selection] nulle : rien à choisir, il ne fait qu'informer. [souris] : un bouton « Plus » s'ajoute ; à la
- * télécommande, c'est un appui long sur OK. [suite] : la ligne du dessous.
+ * Bandeau d'une seule ligne, dans le quart bas : en direct, pendant une relecture et pendant un film. [tuile] : logo
+ * ou affiche, à cette hauteur. [selection] nulle : rien à choisir, il ne fait qu'informer. [plus] : ouvre le reste, nul
+ * s'il n'y en a pas. À la télécommande, c'est un appui long sur OK ; à la [souris], un bouton s'ajoute. [suite] : la
+ * ligne du dessous.
  */
 @Composable
 internal fun BoxScope.CadreBandeau(
     nom: String,
-    chaine: Chaine,
-    logos: Logos,
+    tuile: @Composable (Dp) -> Unit,
     textes: TexteBandeau,
     actions: List<ActionRonde>,
     selection: Selection?,
     souris: Boolean,
-    plus: () -> Unit,
+    plus: (() -> Unit)?,
     suite: @Composable RowScope.() -> Unit,
 ) {
     val mesures = LesMesures
@@ -102,15 +101,17 @@ internal fun BoxScope.CadreBandeau(
             .testTag(nom)
             .padding(start = mesures.marge, end = mesures.marge - mesures.contour, bottom = mesures.haut),
     ) {
-        val toutes = if (souris) actions + ActionRonde("plus", Icone.PLUS, R.string.plus, action = plus) else actions
-        val ronds: @Composable () -> Unit = { if (selection != null) Ronds(toutes, selection, souris) }
+        val bouton = plus?.takeIf { souris }?.let { ActionRonde("plus", Icone.PLUS, R.string.plus, action = it) }
+        val ronds: @Composable () -> Unit = {
+            if (selection != null) Ronds(actions + listOfNotNull(bouton), selection, direPlus = plus != null && !souris)
+        }
         if (mesures.large) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
-                EnTete(chaine, logos, textes, 48.dp)
+                EnTete(tuile, textes, 48.dp)
                 ronds()
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { EnTete(chaine, logos, textes, 40.dp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { EnTete(tuile, textes, 40.dp) }
             ronds()
         }
         Row(
@@ -136,12 +137,11 @@ private fun VoileDuBandeau() {
 
 @Composable
 private fun RowScope.EnTete(
-    chaine: Chaine,
-    logos: Logos,
+    tuile: @Composable (Dp) -> Unit,
     textes: TexteBandeau,
     cote: Dp,
 ) {
-    Tuile(chaine.nom, rememberLogo(chaine, logos), cote)
+    tuile(cote)
     Column(Modifier.weight(1f).height(cote), verticalArrangement = Arrangement.Center) {
         val dessus = textes.dessus
         if (dessus != null) {
@@ -158,7 +158,7 @@ private fun RowScope.EnTete(
 private fun Ronds(
     actions: List<ActionRonde>,
     selection: Selection,
-    souris: Boolean,
+    direPlus: Boolean,
 ) {
     val rang = actions.indexOfFirst { it.nom == selection.courant }
     Column(Modifier.width(IntrinsicSize.Max)) {
@@ -167,7 +167,7 @@ private fun Ronds(
             val choisie = actions.getOrNull(rang)
             if (choisie != null) {
                 val nom = stringResource(choisie.texte)
-                val texte = if (souris) nom else stringResource(R.string.et_plus, nom)
+                val texte = if (direPlus) stringResource(R.string.et_plus, nom) else nom
                 val muet = Modifier.testTag("bandeau-nom").semantics { hideFromAccessibility() }
                 Box(Modifier.clip(FormeRonde).background(LesCouleurs.panneau).padding(horizontal = 10.dp)) {
                     Texte(texte, muet, taille = 13, lignes = 1, interligne = 1.6f)
@@ -225,7 +225,8 @@ internal fun BoxScope.Bandeau(
             ActionRonde("favori", Icone.FAVORI, favori, plein = chaine.favorite, action = commandes.favori),
         )
     val plus = { commandes.plus(false) }
-    CadreBandeau("bandeau", chaine, services.logos, textes, actions, selection, souris, plus) {
+    val logo: @Composable (Dp) -> Unit = { Tuile(chaine.nom, rememberLogo(chaine, services.logos), it) }
+    CadreBandeau("bandeau", logo, textes, actions, selection, souris, plus) {
         Suite(passe, fiche?.suivant, maintenant)
     }
 }

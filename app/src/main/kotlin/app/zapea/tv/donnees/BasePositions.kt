@@ -196,6 +196,19 @@ interface RequetesPositions {
         empreinte: String,
     ): List<LigneProtection>
 
+    /** Catégories où cette vidéo se trouvait, d'après les verrous gardés avec elle. */
+    @Query(
+        "SELECT y.id FROM position p JOIN categorie y ON y.liste = p.liste " +
+            "AND instr(p.verrous, char(31) || y.verrou || char(31)) > 0 " +
+            "WHERE p.liste = :liste AND p.cle = :cle AND p.empreinte = :empreinte ORDER BY y.ordre LIMIT :nombre",
+    )
+    suspend fun categories(
+        liste: Long,
+        cle: String,
+        empreinte: String,
+        nombre: Int,
+    ): List<Long>
+
     @Query("DELETE FROM position WHERE liste = :liste AND cle = :cle AND empreinte = :empreinte")
     suspend fun effacer(
         liste: Long,

@@ -15,6 +15,9 @@ import kotlinx.coroutines.withContext
 /** Films commencés relus au plus : les plus anciens ne se montrent plus. */
 private const val COMMENCES_MAX = 100
 
+/** Un film rangé partout ne doit pas faire recharger tout le catalogue. */
+private const val CATEGORIES_MAX = 3
+
 /** [dureeMs] à 0 : inconnue. */
 data class Avancement(
     val positionMs: Long,
@@ -23,6 +26,14 @@ data class Avancement(
 ) {
     /** Vrai s'il faut proposer « Reprendre à… », même pour un film déjà vu qu'on regarde de nouveau. */
     val aReprendre: Boolean get() = aReprendre(positionMs, dureeMs)
+}
+
+/** Rang de l'épisode à proposer : le premier commencé, sinon celui qui suit le dernier vu, sinon le premier. */
+fun aRegarder(avancements: List<Avancement?>): Int {
+    val commence = avancements.indexOfFirst { it?.aReprendre == true }
+    if (commence >= 0) return commence
+    val suivant = avancements.indexOfLast { it?.vu == true } + 1
+    return if (suivant < avancements.size) suivant else 0
 }
 
 /** Où en est chaque film et chaque épisode, sur cette télé. */
@@ -76,6 +87,10 @@ class DonneesPositions internal constructor(
             val permise = ligne?.takeIf { accord != null || !it.verrouille }
             permise?.affiche?.let { coffre.lire()?.dechiffrer(AFFICHE, it) }
         }
+
+    /** Où recharger ce film quand son catalogue n'est plus gardé ; aucune si sa catégorie a disparu. */
+    suspend fun categories(commence: Commence): List<Long> =
+        requetes.categories(commence.liste, commence.cle, commence.empreinte, CATEGORIES_MAX)
 
     /** Lève une erreur de la base si la mémoire est pleine. [finie] : le lecteur est arrivé au bout. */
     suspend fun garder(

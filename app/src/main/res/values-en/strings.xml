@@ -370,4 +370,23 @@
     <string name="avec_point">%1$s · %2$s</string>
     <string name="un_film">Movie</string>
     <string name="une_serie">Series</string>
+    <!-- S-28 -->
+    <string name="reprendre_a">Resume at %1$s</string>
+    <string name="regarder_episode">Watch episode %1$d</string>
+    <string name="reprendre_episode">Resume episode %1$d at %2$s</string>
+    <string name="vu">Watched</string>
+    <string name="episodes">Episodes</string>
+    <string name="saison_episode">Season %1$d, episode %2$d</string>
+    <string name="suite">Next episode</string>
+    <string name="suite_dans">Next episode in %1$d s</string>
+    <string name="lancer">Play now</string>
+    <string name="en_pause">Paused</string>
+    <string name="film_sans_sauts">Your provider does not allow skipping in this video: it plays from the start.</string>
+    <string name="sans_sauts">No skipping</string>
+    <string name="film_muet">This video is not responding</string>
+    <string name="film_refus">Your provider refuses access to this video</string>
+    <string name="film_parti">This video is no longer in your list</string>
+    <string name="film_coupe">The connection was lost. This video can only restart from the beginning.</string>
+    <string name="place_gardee">Your place is kept: %1$s</string>
+    <string name="film_recharge">Looking for this title at your provider…</string>
 </resources>

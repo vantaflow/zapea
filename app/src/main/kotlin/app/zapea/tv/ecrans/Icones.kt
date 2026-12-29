@@ -57,6 +57,8 @@ internal enum class Icone(
     INFOS("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 7.6h.01"),
     TELEPHONE("M7 3h10v18H7zM11 18h2"),
     FICHIER("M6 3h8l4 4v14H6zM14 3v4h4"),
+    SUIVANT("M6 5l9 7-9 7zM18.5 5v14"),
+    VU("M5 12.5l4.5 4.5L19 7.5"),
     COMPTE("M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"),
     ;
 

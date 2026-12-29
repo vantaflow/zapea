@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,19 +69,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-private const val BANDEAU_MS = 5_000L
 private const val SAISIE_MS = 2_000L
 private const val AVIS_MS = 3_000L
 private val CHANGER_DE_CHAINE = setOf(KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN)
-private val LECTURE_PAUSE =
-    setOf(
-        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-        KeyEvent.KEYCODE_MEDIA_PLAY,
-        KeyEvent.KEYCODE_MEDIA_PAUSE,
-        KeyEvent.KEYCODE_SPACE,
-    )
-private val VALIDER =
-    setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
 private enum class Mode {
     ACCUEIL,
@@ -522,7 +511,10 @@ internal fun EcranTele(
                             mode = if (vision?.etat == EtatLecture.Verrou) Mode.CODE else Mode.COMMANDES
                         }
                     }
-                Mode.SON_ET_IMAGE -> vision?.let { SonEtImage(it, zappeur::choisir, zappeur::changerFormat, fermer) }
+                Mode.SON_ET_IMAGE ->
+                    vision?.let {
+                        SonEtImage(it.pistes, it.format, zappeur::choisir, zappeur::changerFormat, fermer)
+                    }
                 Mode.COMMANDES ->
                     vision?.let {
                         BandeauCommandes(it, fiche, services, commandes, revoir, gestes, parSouris) {
@@ -558,7 +550,7 @@ internal fun EcranTele(
 private fun Vision.resteDerriereLAccueil(): Boolean =
     !regard.chaine.verrouillee && (etat is EtatLecture.Image || etat == EtatLecture.Chargement)
 
-private fun occupation(etat: EtatLecture?): Occupation =
+internal fun occupation(etat: EtatLecture?): Occupation =
     when (etat) {
         EtatLecture.Chargement -> Occupation.OUVERTURE
         is EtatLecture.Image -> Occupation.IMAGE
@@ -585,27 +577,6 @@ private fun BoxScope.Avis(
         taille = 24,
         gras = true,
     )
-}
-
-/** Bandeau d'information : cinq secondes pour chaque nouvelle chaîne, et non à chaque retour sur la vidéo. */
-@Stable
-private class Annonce {
-    var visible by mutableStateOf(false)
-        private set
-    private var derniere: Any? = null
-
-    /** S'arrête avec l'écran : le bandeau ne reste pas derrière un autre. */
-    suspend fun montrer(quoi: Any) {
-        if (quoi == derniere) return
-        derniere = quoi
-        visible = true
-        try {
-            delay(BANDEAU_MS)
-        } finally {
-            // Une chaîne choisie entre-temps a déjà rallumé le bandeau pour elle.
-            if (derniere == quoi) visible = false
-        }
-    }
 }
 
 /** Les flèches zappent ; le bandeau d'information s'efface seul et ne les prend pas. */
@@ -644,8 +615,8 @@ private fun BoxScope.PleinEcran(
                     true
                 } else if (enRelecture && touche !in CHANGER_DE_CHAINE) {
                     if (appui) appuis++
-                    val ouvrir = { montrerCommandes(false) }
-                    revoir.traiter(touche, appui, evenement.nativeKeyEvent.repeatCount, ouvrir)
+                    val gestes = GestesLecture(::saut, revoir.sauter, revoir.pause) { montrerCommandes(false) }
+                    gestes.traiter(touche, appui, evenement.nativeKeyEvent.repeatCount)
                 } else if (touche in VALIDER) {
                     if (!appui) montrerCommandes(false)
                     true
@@ -682,7 +653,7 @@ private fun Commandes.versPlus(
     appui: Boolean,
     repetitions: Int,
 ): Boolean {
-    val long = touche in VALIDER && appui && repetitions == 1
+    val long = estLong(touche, appui, repetitions)
     val menu = touche == KeyEvent.KEYCODE_MENU
     if (long || (menu && !appui)) plus(long)
     return long || menu
@@ -709,30 +680,6 @@ private fun Commandes.fermant(apres: () -> Unit): Commandes =
         depuisLeDebut = depuisLeDebut,
         plus = plus,
     )
-
-/** Bandeau fermé : OK met en pause, gauche et droite reculent et avancent, haut et bas ouvrent le bandeau. */
-private fun CommandesRevue.traiter(
-    touche: Int,
-    appui: Boolean,
-    repetitions: Int,
-    ouvrir: () -> Unit,
-): Boolean {
-    val ecart =
-        when (touche) {
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> -saut(repetitions)
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> saut(repetitions)
-            else -> 0
-        }
-    val basculer = touche in VALIDER || touche in LECTURE_PAUSE
-    val bandeau = touche == KeyEvent.KEYCODE_DPAD_UP || touche == KeyEvent.KEYCODE_DPAD_DOWN
-    when {
-        ecart != 0L -> if (appui) sauter(ecart)
-        basculer -> if (!appui) pause()
-        // Au relâchement : la même touche ne doit pas agir aussi dans le bandeau.
-        bandeau -> if (!appui) ouvrir()
-    }
-    return ecart != 0L || basculer || bandeau
-}
 
 private fun Commandes.pour(touche: Int): (() -> Unit)? =
     when (touche) {

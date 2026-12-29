@@ -26,24 +26,27 @@ import app.zapea.coeur.lecture.FormatImage
 import app.zapea.coeur.lecture.Piste
 import app.zapea.coeur.lecture.TypePiste
 import app.zapea.coeur.lecture.cadre
+import app.zapea.coeur.lecture.nomClair
+import app.zapea.coeur.lecture.proposees
+import app.zapea.coeur.lecture.sousTitresClairs
 import app.zapea.tv.R
 import app.zapea.tv.lecture.SousTitre
-import app.zapea.tv.lecture.Vision
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Panneau « Son et image ». Chaque choix s'applique tout de suite ; Retour le ferme. */
+/** Panneau « Son et image », pour une chaîne ou un film. Chaque choix s'applique tout de suite ; Retour le ferme. */
 @Composable
 internal fun BoxScope.SonEtImage(
-    vision: Vision,
+    pistes: List<Piste>,
+    format: FormatImage,
     choisir: (TypePiste, Int?) -> Unit,
     changerFormat: (FormatImage) -> Unit,
     fermer: () -> Unit,
 ) {
-    val sons = vision.pistes.filter { it.type == TypePiste.SON }
-    val textes = vision.pistes.filter { it.type == TypePiste.TEXTE }
+    val sons = pistes.proposees(TypePiste.SON)
+    val textes = pistes.proposees(TypePiste.TEXTE)
     val sonChoisi = sons.indexOfFirst { it.choisie }.takeIf { it >= 0 && sons.size > 1 }
-    val selection = rememberSelection(sonChoisi?.let { "son-$it" } ?: vision.format.nom())
+    val selection = rememberSelection(sonChoisi?.let { "son-$it" } ?: format.nom())
     Panneau(aDroite(LesMesures).width(320.dp).testTag("son-et-image"), rememberScrollState()) {
         TitreDePanneau(stringResource(R.string.son))
         if (sons.size > 1) {
@@ -65,9 +68,9 @@ internal fun BoxScope.SonEtImage(
             }
         }
         TitreDePanneau(stringResource(R.string.image), Modifier.padding(top = 10.dp))
-        FormatImage.entries.forEach { format ->
-            val texte = stringResource(format.texte())
-            BoutonChoix(texte, format == vision.format, selection.de(format.nom())) { changerFormat(format) }
+        FormatImage.entries.forEach { propose ->
+            val texte = stringResource(propose.texte())
+            BoutonChoix(texte, propose == format, selection.de(propose.nom())) { changerFormat(propose) }
         }
         Spacer(Modifier.height(10.dp))
         Bouton(stringResource(R.string.retour), selection.de("fermer").fillMaxWidth(), action = fermer)
@@ -92,7 +95,7 @@ private fun BoutonPiste(
     choisir: () -> Unit,
 ) {
     val langue = piste.langue?.let { Locale.forLanguageTag(it).getDisplayLanguage(langueCourante()) }?.ifBlank { null }
-    val titre = langue ?: piste.nom ?: stringResource(R.string.piste_numero, rang + 1)
+    val titre = langue ?: piste.nomClair ?: stringResource(R.string.piste_numero, rang + 1)
     if (piste.lisible) {
         BoutonChoix(titre, piste.choisie, selection.de(nom), choisir)
     } else {
@@ -143,7 +146,7 @@ internal fun BoxScope.SousTitres(
             )
         }
     }
-    val texte = lus.mapNotNull { it.texte }.filter { it.isNotBlank() }.joinToString("\n")
+    val texte = sousTitresClairs(lus.mapNotNull { it.texte })
     if (texte.isNotEmpty()) {
         val bas = if (sousBandeau) 150.dp else 40.dp
         val place = Modifier.align(Alignment.BottomCenter).padding(start = 48.dp, end = 48.dp, bottom = bas)

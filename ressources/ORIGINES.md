@@ -27,7 +27,7 @@ Aucune chaîne, aucun lien vers un contenu et aucune œuvre d'un tiers. `outils/
 
 La licence du projet n'est pas encore choisie.
 
-- **Icônes de l'application** : vingt-sept tracés écrits dans `app/src/main/kotlin/app/zapea/tv/ecrans/Icones.kt`, dessinés pour Zapéa. Licence : celle du projet.
+- **Icônes de l'application** : vingt-neuf tracés écrits dans `app/src/main/kotlin/app/zapea/tv/ecrans/Icones.kt`, dessinés pour Zapéa. Licence : celle du projet.
 - **Textes** : écrits pour Zapéa, en français et en anglais.
 - **Bibliothèques** : liste et licence dans `app/src/main/assets/licences`, lisibles dans l'application (Réglages, À propos). `outils/verifier_apk.py` refuse toute autre bibliothèque.
 - **Polices** : celles d'Android, aucune n'est fournie.

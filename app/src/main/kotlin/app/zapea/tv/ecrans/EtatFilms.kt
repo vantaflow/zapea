@@ -7,11 +7,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.zapea.coeur.lecture.Fenetre
 import app.zapea.coeur.lecture.Planche
+import app.zapea.coeur.listes.Episode
 import app.zapea.coeur.listes.Sorte
 import app.zapea.tv.donnees.Accord
+import app.zapea.tv.donnees.Avancement
 import app.zapea.tv.donnees.Categorie
+import app.zapea.tv.donnees.Commence
 import app.zapea.tv.donnees.DonneesCatalogue
 import app.zapea.tv.donnees.Titre
+import app.zapea.tv.donnees.Video
+import app.zapea.tv.donnees.video
+import app.zapea.tv.listes.BilanFiche
 
 const val LIGNES_CATEGORIES = 9
 private const val PAGE = 100
@@ -186,7 +192,51 @@ class EtatFilms(
     }
 }
 
-internal enum class ModeFilms { GRILLE, FICHE, CODE, ACTIONS }
+internal enum class ModeFilms { GRILLE, FICHE, CODE, ACTIONS, LECTURE }
+
+/** Vidéo à lancer, et de quoi la situer. En mémoire seulement : Android n'en garde rien, et le journal non plus. */
+internal class Demande(
+    /** Film, ou série de l'épisode : il porte le nom et le verrou. */
+    val titre: Titre,
+    val video: Video,
+    /** Bon code donné pour [titre], et pour lui seul. */
+    val accord: Accord?,
+    val departMs: Long,
+    /** D'après la fiche, sinon la dernière lecture ; 0 : inconnue. Elle démasque un message envoyé à la place. */
+    val dureeMs: Long,
+    val episode: Episode? = null,
+    /** Ceux de la fiche ; vide pour un épisode repris de l'accueil, qui part sans elle. */
+    val episodes: List<Episode> = emptyList(),
+) {
+    fun avec(
+        accord: Accord? = this.accord,
+        departMs: Long = this.departMs,
+        episode: Episode? = this.episode,
+        episodes: List<Episode> = this.episodes,
+    ) = Demande(titre, video, accord, departMs, dureeMs, episode, episodes)
+}
+
+/** [episode] nul : le film lui-même. [avancement] nul : du début. */
+internal fun Titre.demande(
+    accord: Accord?,
+    fiche: BilanFiche?,
+    avancement: Avancement?,
+    episode: Episode? = null,
+): Demande {
+    val annoncee = if (episode == null) (fiche as? BilanFiche.Film)?.fiche?.dureeMs else episode.dureeMs
+    return Demande(
+        titre = this,
+        video = video(episode),
+        accord = accord,
+        departMs = avancement?.takeIf { it.aReprendre }?.positionMs ?: 0,
+        dureeMs = annoncee?.takeIf { it > 0 } ?: avancement?.dureeMs ?: 0,
+        episode = episode,
+        episodes = (fiche as? BilanFiche.Serie)?.fiche?.episodes.orEmpty(),
+    )
+}
+
+/** La même vidéo, quel que soit l'écran d'où elle vient. */
+internal fun Video.designe(autre: Video) = liste == autre.liste && titre == autre.titre && episode == autre.episode
 
 /** Ce qui est ouvert par-dessus la grille. Lire la base prend un instant : si l'on est parti, rien ne s'ouvre. */
 @Stable
@@ -202,6 +252,19 @@ internal class PorteFilms(
     var accord by mutableStateOf<Accord?>(null)
         private set
 
+    /** Fiche lue pour [titre]. Gardée ici : au retour d'un film, rien n'est redemandé au fournisseur. */
+    var bilan by mutableStateOf<BilanFiche?>(null)
+
+    /** Vidéo à l'écran. */
+    var demande by mutableStateOf<Demande?>(null)
+        private set
+
+    /** Dernière vidéo lancée : la fiche d'une série se rouvre sur cet épisode. */
+    var derniere: Video? = null
+
+    /** Choisi sur l'accueil : il part dès que son titre est ouvert, sans passer par la fiche. */
+    private var aReprendre: Commence? = null
+
     /** Catégorie dont les actions sont ouvertes : celle d'alors, même si la liste change derrière. */
     var visee by mutableStateOf<Categorie?>(null)
         private set
@@ -211,6 +274,23 @@ internal class PorteFilms(
         titre = null
         accord = null
         visee = null
+        bilan = null
+        demande = null
+        derniere = null
+        aReprendre = null
+    }
+
+    fun lire(voulue: Demande) {
+        demande = voulue
+        derniere = voulue.video
+        mode = ModeFilms.LECTURE
+    }
+
+    /** Vers la fiche. Sans effet si l'écran est déjà parti ailleurs. */
+    fun quitterLaVideo() {
+        if (mode != ModeFilms.LECTURE) return
+        demande = null
+        mode = ModeFilms.FICHE
     }
 
     fun agir(categorie: Categorie) {
@@ -221,18 +301,31 @@ internal class PorteFilms(
 
     /**
      * Le verrou est relu maintenant : celui de l'écran peut dater. Faux si le titre n'existe plus. [verrouille] :
-     * l'écran d'où l'on vient le cachait déjà, par une règle plus stricte ; le code est demandé aussi.
+     * l'écran d'où l'on vient le cachait déjà, par une règle plus stricte ; le code est demandé aussi. [commence] :
+     * à reprendre aussitôt, là où il en est.
      */
     suspend fun ouvrir(
         voulu: Titre,
         verrouille: Boolean = false,
+        commence: Commence? = null,
     ): Boolean {
         val actuel = films.actuel(voulu) ?: return false
         if (mode != ModeFilms.GRILLE) return true
         titre = actuel
         accord = null
-        mode = if (actuel.verrouille || verrouille) ModeFilms.CODE else ModeFilms.FICHE
+        aReprendre = commence
+        if (actuel.verrouille || verrouille) mode = ModeFilms.CODE else montrer(actuel)
         return true
+    }
+
+    private fun montrer(actuel: Titre) {
+        val commence = aReprendre
+        aReprendre = null
+        if (commence == null) {
+            mode = ModeFilms.FICHE
+        } else {
+            lire(Demande(actuel, commence.video, accord, commence.position, commence.duree))
+        }
     }
 
     /** Le bon code vient d'être donné pour [demande]. */
@@ -245,6 +338,6 @@ internal class PorteFilms(
         if (actuel == null) return revenir()
         titre = actuel
         accord = donne
-        mode = ModeFilms.FICHE
+        montrer(actuel)
     }
 }

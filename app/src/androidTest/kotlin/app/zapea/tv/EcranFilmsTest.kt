@@ -33,7 +33,7 @@ class EcranFilmsTest : EssaiFilms() {
         attendreDit("film-nom", "Film 2")
         attendreDit("film-resume", "Histoire")
         attendreDit("film-infos", phrase(R.string.duree_heures, 1, 30))
-        regle.attendre("fermer").assertIsFocused()
+        regle.attendre("film-lire").assertIsFocused()
         regle.verifierCadre()
         regle.controlerLesNoms("fiche")
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -13,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.zapea.coeur.guide.repere
 import app.zapea.coeur.lecture.Revue
@@ -78,36 +80,42 @@ internal fun BoxScope.BandeauRevue(
             ActionRonde("reglages", Icone.SON, R.string.son_et_image, action = autres.sonEtImage),
         )
     val plus = { autres.plus(false) }
-    CadreBandeau("bandeau-revue", chaine, logos, textes, actions, selection, souris, plus) {
+    val logo: @Composable (Dp) -> Unit = { Tuile(chaine.nom, rememberLogo(chaine, logos), it) }
+    CadreBandeau("bandeau-revue", logo, textes, actions, selection, souris, plus) {
         val fuseau = TimeZone.getDefault()
         val lue = repere(heure, fuseau)
         Texte(repere(revue.debut, fuseau), taille = 14, lignes = 1)
-        BarreDeTemps(revue, heure, Modifier.weight(1f), commandes.allerA)
+        val duree = maxOf(1, revue.fin - revue.debut)
+        BarreDeTemps((heure - revue.debut).toFloat() / duree, Modifier.weight(1f)) { part ->
+            commandes.allerA(revue.debut + (duree * part).toLong())
+        }
         Texte(repere(revue.fin, fuseau), taille = 14, lignes = 1)
         val ici = if (vision.enPause) stringResource(R.string.revue_en_pause, lue) else lue
         Texte(ici, Modifier.testTag("revue-heure"), 14, lignes = 1, couleur = LesCouleurs.accent, gras = true)
     }
 }
 
-/** Un clic va directement à l'endroit visé : plus haute que ce qu'elle montre, pour une souris. */
+/**
+ * Un clic va directement à l'endroit visé, en part de la vidéo : plus haute que ce qu'elle montre, pour une souris.
+ * [viser] nul : on ne peut pas s'y déplacer.
+ */
 @Composable
-private fun BarreDeTemps(
-    revue: Revue,
-    heure: Long,
+internal fun BarreDeTemps(
+    part: Float,
     modifier: Modifier,
-    allerA: (Long) -> Unit,
+    viser: ((Float) -> Unit)?,
 ) {
-    val duree = maxOf(1, revue.fin - revue.debut)
     val nom = stringResource(R.string.barre_de_temps)
+    val aller by rememberUpdatedState(viser)
     Box(
         modifier =
             modifier
                 .height(16.dp)
                 .semantics { contentDescription = nom }
                 .testTag("barre")
-                .pointerInput(revue.debut, revue.fin) {
-                    detectTapGestures { allerA(revue.debut + (duree * (it.x / size.width)).toLong()) }
+                .pointerInput(Unit) {
+                    detectTapGestures { aller?.invoke((it.x / size.width).coerceIn(0f, 1f)) }
                 },
         contentAlignment = Alignment.Center,
-    ) { Barre((heure - revue.debut).toFloat() / duree, hauteur = 5.dp) }
+    ) { Barre(part, hauteur = 5.dp) }
 }

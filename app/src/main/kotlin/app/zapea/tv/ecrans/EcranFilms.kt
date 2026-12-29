@@ -1,6 +1,5 @@
 package app.zapea.tv.ecrans
 
-import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
@@ -44,6 +43,7 @@ import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.Sorte
 import app.zapea.tv.R
 import app.zapea.tv.donnees.Commence
+import app.zapea.tv.donnees.Titre
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -57,7 +57,6 @@ private const val HALO_DES_SERIES = 6
 
 /** À côté des onglets, avec « Réessayer » : au-delà, il passerait à la ligne. */
 private val LARGEUR_DU_MESSAGE = 260.dp
-private val VALIDER = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
 private val GardeFilms =
     listSaver<PlaceFilms?, Any?>(
@@ -89,6 +88,7 @@ internal fun EcranFilms(
     // Au retour d'Android, l'onglet gardé avec la place l'emporte.
     val etat = remember { EtatFilms(films, place).also { if (place == null) it.changerSorte(sorte) } }
     val porte = remember { PorteFilms(films) }
+    val enLecture = porte.mode == ModeFilms.LECTURE
     var enRoute by remember { mutableStateOf(true) }
     var relance by remember { mutableIntStateOf(0) }
     var relancee by remember { mutableIntStateOf(0) }
@@ -112,8 +112,8 @@ internal fun EcranFilms(
     DisposableEffect(Unit) { onDispose { services.films.arreter() } }
     Effet(Unit) {
         if (vise == null) return@Effet
-        val titre = films.titreDe(vise)
-        absent = titre == null || !porte.ouvrir(titre, vise.verrouille)
+        val titre = films.titreDe(vise) ?: recharger(vise, services)
+        absent = titre == null || !porte.ouvrir(titre, vise.verrouille, commence = vise)
         cherche = false
     }
     val revenir: () -> Unit = { if (vise == null || absent) porte.revenir() else retour() }
@@ -121,11 +121,14 @@ internal fun EcranFilms(
         rememberPresence {
             // Une saisie, ou ce que le code a ouvert, ne reste pas sans surveillance ; une connexion non plus.
             avaler = false
+            if (porte.accord == null) porte.quitterLaVideo()
             if (porte.mode != ModeFilms.FICHE || porte.accord != null) revenir()
             services.films.arreter()
         }
-    Effet(identifiants, relance, enLigne, presence.retours) {
-        if (identifiants == null || !presence.devant) return@Effet
+    // Rien pendant un film, ni avant de savoir s'il part : beaucoup de comptes n'acceptent qu'une connexion.
+    val libre = !enLecture && !cherche
+    Effet(identifiants, relance, enLigne, presence.retours, libre) {
+        if (identifiants == null || !presence.devant || !libre) return@Effet
         enRoute = true
         try {
             services.films.rafraichir(forcer = relance != relancee)
@@ -151,9 +154,9 @@ internal fun EcranFilms(
             }
     }
     val surGrille = porte.mode == ModeFilms.GRILLE
-    Effet(etat.categorie?.id, enLigne, surGrille, presence.retours) {
+    Effet(etat.categorie?.id, enLigne, surGrille && libre, presence.retours) {
         val choisie = etat.categorie
-        if (choisie == null || !surGrille) return@Effet
+        if (choisie == null || !surGrille || !libre) return@Effet
         delay(REPOS_CATEGORIE_MS)
         if (presence.devant) services.films.ouvrir(choisie.id)
     }
@@ -173,10 +176,12 @@ internal fun EcranFilms(
         contentAlignment = Alignment.Center,
     ) {
         val titre = porte.titre
+        val demande = porte.demande
         when {
+            enLecture && demande != null -> key(demande) { EcranProjection(demande, porte, services, revenir) }
             porte.mode == ModeFilms.FICHE && titre != null ->
                 // Une fiche par titre : ce qui a été lu pour l'un ne paraît jamais sous le nom d'un autre.
-                key(titre.liste, titre.trace) { FicheTitre(titre, porte.accord, presence.retours, services, revenir) }
+                key(titre.liste, titre.trace) { FicheTitre(titre, porte, presence.retours, services, revenir) }
             porte.mode == ModeFilms.CODE && titre != null ->
                 Panneau {
                     DemanderCode(services.parental, revenir) { donne ->
@@ -185,7 +190,8 @@ internal fun EcranFilms(
                 }
             porte.mode == ModeFilms.ACTIONS ->
                 visee?.let { PanneauCategorie(it, protection, services, porte::revenir) }
-            listes != null && !cherche ->
+            cherche -> Recharge()
+            listes != null ->
                 Accueil(
                     etat = etat,
                     services = services,
@@ -222,6 +228,30 @@ internal fun EcranFilms(
                 )
         }
     }
+}
+
+/** Le catalogue de ce film commencé n'est plus gardé : sa catégorie est redemandée. Nul si elle ne l'a plus. */
+private suspend fun recharger(
+    vise: Commence,
+    services: Services,
+): Titre? {
+    val donnees = services.donnees
+    for (categorie in donnees.positions.categories(vise)) {
+        services.films.ouvrir(categorie, forcer = true).join()
+        donnees.films.titreDe(vise)?.let { return it }
+    }
+    return null
+}
+
+/** Le temps de cette demande ; rien si elle est immédiate, pour ne pas faire un éclair avant le film. */
+@Composable
+private fun Recharge() {
+    val visible by rememberLu(false) {
+        delay(REPOS_CATEGORIE_MS)
+        value = true
+    }
+    Halo(LesCouleurs.teintes[HALO_DES_FILMS])
+    if (visible) Texte(stringResource(R.string.film_recharge), Modifier.testTag("film-recharge"), taille = 20)
 }
 
 /** Derrière une autre application, un écran ne se redessine plus : [devant] se lit donc sans attendre un dessin. */
