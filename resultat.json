@@ -1,0 +1,12 @@
+{
+  "ref": "refs/heads/s-29",
+  "commit": "04274355c4e0a8476149c7a1abb79644c8126bef",
+  "resultats": {
+    "secrets": "success",
+    "style": "success",
+    "controle": "success",
+    "signature": "skipped",
+    "emulateurs": "failure",
+    "remise": "cancelled"
+  }
+}
