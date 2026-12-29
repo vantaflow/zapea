@@ -41,6 +41,8 @@ class FauxDossier : Dossier {
 
     override fun present(): Boolean = !retire
 
+    override fun placeLibre(): Long = if (retire) 0 else capacite - tailles.sum()
+
     override fun creer(nom: String): Partie {
         controler()
         if (nom in fichiers) throw IOException("déjà là")
@@ -116,7 +118,7 @@ class FauxDossier : Dossier {
             garanties.incrementAndGet()
         }
 
-        override fun placeLibre(): Long = capacite - tailles.sum()
+        override fun placeLibre(): Long = this@FauxDossier.placeLibre()
 
         override fun close() {
             if (!fermee) fermees.incrementAndGet()

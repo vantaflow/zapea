@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.zapea.coeur.enregistrement.CauseFin
 import app.zapea.coeur.guide.cleGuide
 import app.zapea.coeur.guide.recherche
 import app.zapea.coeur.guide.simplifier
@@ -219,6 +220,23 @@ class MigrationTest : EssaiBase() {
             assertEquals(2, donnees.abonnement(2).permises)
             rouvrir()
             assertEquals(listOf(1, 2), listOf(1L, 2L).map { donnees.abonnement(it).permises })
+        }
+
+    @Test
+    fun unEnregistrementSeGarde() =
+        runBlocking {
+            creer(1).use { it.remplir() }
+            ouvrir(EnveloppeKeystore(alias))
+            val (une, deux) = donnees.chaines(1, 0, 2)
+            val libre = donnees.enregistrements.inscrire(une.id, "Le grand soir", "/mnt/essai")!!.id
+            val ferme = donnees.enregistrements.inscrire(deux.id, "Le grand soir", "/mnt/essai")!!.id
+            donnees.enregistrements.noter(libre, 1, 188, emptyList(), CauseFin.ARRETE)
+            rouvrir()
+            val lus = listOf(libre, ferme).map { donnees.enregistrements.enregistrement(it)!! }
+            assertEquals(listOf("Une", ""), lus.map { it.chaine })
+            assertEquals(listOf("Le grand soir", null), lus.map { it.titre })
+            assertEquals(listOf(CauseFin.ARRETE, null), lus.map { it.cause })
+            assertEquals(Passage.Verrouille, donnees.enregistrements.passage(ferme))
         }
 
     @Test

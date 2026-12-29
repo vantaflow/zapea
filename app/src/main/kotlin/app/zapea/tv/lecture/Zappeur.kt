@@ -497,7 +497,9 @@ class Zappeur(
                 is Passage.Libre -> lire(regard, passage.adresse.substringBefore('|'))
                 Passage.SansRelecture -> null.also { changer(EtatLecture.Echec(CauseArret.SANS_RELECTURE)) }
                 Passage.Verrouille -> null.also { changer(EtatLecture.Verrou) }
-                Passage.Illisible -> null.also { changer(EtatLecture.Echec(CauseArret.A_RESSAISIR)) }
+                // Une chaîne ne mène jamais à un fichier.
+                Passage.Illisible, is Passage.Enregistre ->
+                    null.also { changer(EtatLecture.Echec(CauseArret.A_RESSAISIR)) }
             }
         }
     }

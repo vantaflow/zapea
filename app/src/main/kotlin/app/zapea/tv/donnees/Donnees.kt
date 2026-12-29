@@ -96,6 +96,14 @@ sealed interface Passage {
     data object Illisible : Passage
 
     data object SansRelecture : Passage
+
+    /** Fichiers d'un enregistrement, à relire. [dossier] : repère à retrouver parmi les dossiers présents. */
+    class Enregistre(
+        val dossier: String,
+        val nom: String,
+        val parties: Int,
+        val coutures: List<Long>,
+    ) : Passage
 }
 
 data class Verrou(
@@ -128,6 +136,7 @@ class Donnees(
     val guides = DonneesGuide(base.requetesGuide(), coffre, this, horloge)
     val films = DonneesCatalogue(requetesCatalogue, coffre, this, horloge)
     val positions = DonneesPositions(base.requetesPositions(), coffre, horloge)
+    val enregistrements = DonneesEnregistrements(base.requetesEnregistrements(), horloge)
     val sauvegarde = DonneesSauvegarde(base, coffre, unSeulImport, this, horloge)
     private val ecritures = MutableStateFlow(0)
 

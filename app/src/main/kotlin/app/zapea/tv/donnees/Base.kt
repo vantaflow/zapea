@@ -17,6 +17,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import app.zapea.coeur.enregistrement.CauseFin
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.listes.Marque
@@ -210,7 +211,7 @@ internal const val COLONNES =
     "SELECT c.id, c.liste, CASE WHEN c.verrouillee THEN '' ELSE c.nom END AS nom, c.groupe, c.numero, c.relecture, " +
         "c.relecture_jours, c.ordre, c.cle, c.empreinte, c.favorite, c.verrouillee "
 
-private const val PRESENTES =
+internal const val PRESENTES =
     "FROM chaine c JOIN liste l ON l.id = c.liste AND l.generation = c.generation WHERE l.generation > 0"
 
 /** Seul endroit qui dit quelles chaînes se montrent. */
@@ -348,6 +349,7 @@ interface Requetes {
             oublierMarques(liste)
             garderMarques(suivies.map { LigneMarque(liste, it.genre, it.trace.cle, it.trace.empreinte) })
             appliquer(liste, generation, ancienne)
+            figerVerrous(liste, generation)
         }
         return montrer(liste, generation, guide, fuseau, quand, chaines, ignorees, maison) == 1
     }
@@ -459,7 +461,15 @@ interface Requetes {
         retirees.forEach { oublierMarque(it) }
         garderMarques(ajoutees)
         appliquer(liste, generation)
+        figerVerrous(liste, generation)
     }
+
+    /** Après [appliquer] : ce qui vient d'être verrouillé l'est aussi, et pour de bon, dans les enregistrements. */
+    @Query(FIGER_VERROUS)
+    suspend fun figerVerrous(
+        liste: Long,
+        generation: Int,
+    )
 
     @Delete
     suspend fun oublierMarque(marque: LigneMarque)
@@ -728,6 +738,14 @@ class Tolerance {
 
     @TypeConverter
     fun nom(type: TypeListe): String = type.name
+
+    /** Une raison inconnue reste une fin : l'enregistrement ne doit pas passer pour inachevé. */
+    @TypeConverter
+    fun fin(nom: String?): CauseFin? =
+        if (nom == null) null else CauseFin.entries.firstOrNull { it.name == nom } ?: CauseFin.INTERROMPU
+
+    @TypeConverter
+    fun nom(cause: CauseFin?): String? = cause?.name
 }
 
 @Database(
@@ -745,6 +763,7 @@ class Tolerance {
         LigneCategorie::class,
         LigneTitre::class,
         LignePosition::class,
+        LigneEnregistrement::class,
     ],
     version = 2,
 )
@@ -759,6 +778,8 @@ abstract class Base : RoomDatabase() {
     abstract fun requetesCatalogue(): RequetesCatalogue
 
     abstract fun requetesPositions(): RequetesPositions
+
+    abstract fun requetesEnregistrements(): RequetesEnregistrements
 }
 
 /** WAL imposé : sans lui, un import bloquerait les lectures sur les box à faible mémoire. */

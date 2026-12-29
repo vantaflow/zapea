@@ -263,6 +263,18 @@ class EcritureTest {
     }
 
     @Test
+    fun laPlaceSeLitSansRienCreer() {
+        val racine = File(temporaire.root, "enregistrements")
+        val reel = DossierApp(racine)
+        assertTrue("${reel.placeLibre()}", reel.placeLibre() > 0)
+        assertEquals(0, temporaire.root.list()!!.size)
+        racine.mkdirs()
+        assertTrue(reel.placeLibre() > 0)
+        // Clé retirée : surtout pas la place d'un dossier plus haut, qui serait celle de la mémoire de la télé.
+        assertEquals(0L, DossierApp(File(temporaire.root, "cle/files/enregistrements")).placeLibre())
+    }
+
+    @Test
     fun aucunNomNeVientDeLaListe() {
         ecriture().ecrire(fluxTs(15))
         assertEquals(listOf("$nom-01.ts", "$nom-02.ts"), dossier.noms)

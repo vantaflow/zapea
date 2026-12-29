@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "a60ce5ddc1cda0fdf049cbdb446f8cba",
+    "identityHash": "ad9d4977bf6075d8f6a77e677dca36cc",
     "entities": [
       {
         "tableName": "coffre",
@@ -1065,11 +1065,111 @@
             ]
           }
         ]
+      },
+      {
+        "tableName": "enregistrement",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `liste` INTEGER NOT NULL, `cle` TEXT NOT NULL, `empreinte` TEXT NOT NULL, `chaine` TEXT NOT NULL, `titre` TEXT, `verrouille` INTEGER NOT NULL, `debut` INTEGER NOT NULL, `fin` INTEGER NOT NULL, `cause` TEXT, `dossier` TEXT NOT NULL, `nom` TEXT NOT NULL, `parties` INTEGER NOT NULL, `octets` INTEGER NOT NULL, `coutures` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "liste",
+            "columnName": "liste",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cle",
+            "columnName": "cle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "empreinte",
+            "columnName": "empreinte",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chaine",
+            "columnName": "chaine",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titre",
+            "columnName": "titre",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "verrouille",
+            "columnName": "verrouille",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "debut",
+            "columnName": "debut",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fin",
+            "columnName": "fin",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cause",
+            "columnName": "cause",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "dossier",
+            "columnName": "dossier",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nom",
+            "columnName": "nom",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "parties",
+            "columnName": "parties",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "octets",
+            "columnName": "octets",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "coutures",
+            "columnName": "coutures",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a60ce5ddc1cda0fdf049cbdb446f8cba')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ad9d4977bf6075d8f6a77e677dca36cc')"
     ]
   }
 }

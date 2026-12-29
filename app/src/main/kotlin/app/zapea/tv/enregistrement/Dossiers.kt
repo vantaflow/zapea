@@ -51,6 +51,9 @@ interface Dossier {
     /** Faux si la clé est retirée. */
     fun present(): Boolean
 
+    /** Sans rien créer. Zéro si ce dossier ne peut plus rien recevoir. */
+    fun placeLibre(): Long
+
     /** [nom] ne doit pas déjà exister. */
     fun creer(nom: String): Partie
 
@@ -70,6 +73,9 @@ class DossierApp(
     override val repere: String get() = racine.path
 
     override fun present(): Boolean = Environment.getExternalStorageState(racine) == Environment.MEDIA_MOUNTED
+
+    /** Android crée le dossier qui contient celui-ci. Plus haut, ce serait déjà un autre support. */
+    override fun placeLibre(): Long = (racine.takeIf { it.isDirectory } ?: racine.parentFile)?.usableSpace ?: 0
 
     override fun creer(nom: String): Partie {
         val fichier = fichier(nom)

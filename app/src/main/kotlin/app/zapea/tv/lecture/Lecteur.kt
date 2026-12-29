@@ -34,6 +34,18 @@ interface Lecteur {
         origine: String? = null,
     )
 
+    /**
+     * Comme [ouvrir], pour ce qui est déjà écrit : aucune connexion. Lit [video] à partir de [depuis], attend la suite
+     * si elle s'écrit encore, et se dit finie à la fin ou à la première couture.
+     */
+    fun suivre(
+        video: VideoEcrite,
+        depuis: Long,
+        surface: SurfaceView,
+        sousTitres: (List<SousTitre>) -> Unit = {},
+        changement: (Constat) -> Unit = {},
+    )
+
     fun pause(oui: Boolean)
 
     /** Faux si ce flux ne permet pas d'aller à cet endroit. */

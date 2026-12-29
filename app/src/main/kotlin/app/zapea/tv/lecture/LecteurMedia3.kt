@@ -86,6 +86,36 @@ class LecteurMedia3(
             } else {
                 DefaultMediaSourceFactory(reseau)
             }
+        val depart = departMs.takeIf { depuisLeDebut }
+        val ecoute = Ecoute(adresse, reseau, sousTitres, changement, depart)
+        lancer(MediaItem.fromUri(adresse), depart, surface, fabriqueMoteur, fabriqueSources, ecoute)
+    }
+
+    override fun suivre(
+        video: VideoEcrite,
+        depuis: Long,
+        surface: SurfaceView,
+        sousTitres: (List<SousTitre>) -> Unit,
+        changement: (Constat) -> Unit,
+    ) {
+        fermer()
+        constat = Constat()
+        ouvertA = SystemClock.elapsedRealtime()
+        val fabriqueMoteur = ExoPlayer.Builder(contexte, fabrique)
+        val fabriqueSources = DefaultMediaSourceFactory(SourcesEcrites(video, depuis))
+        val ecoute = Ecoute(ADRESSE_ECRITE, null, sousTitres, changement, null)
+        lancer(MediaItem.fromUri(ADRESSE_ECRITE), null, surface, fabriqueMoteur, fabriqueSources, ecoute)
+    }
+
+    /** [departMs] nul : du direct, sans endroit où commencer. */
+    private fun lancer(
+        video: MediaItem,
+        departMs: Long?,
+        surface: SurfaceView,
+        fabriqueMoteur: ExoPlayer.Builder,
+        fabriqueSources: DefaultMediaSourceFactory,
+        ecoute: Ecoute,
+    ) {
         fabriqueSources.setLoadErrorHandlingPolicy(SansNouvelEssai())
         val nouveau =
             fabriqueMoteur
@@ -96,17 +126,15 @@ class LecteurMedia3(
                 .setUsePlatformDiagnostics(false)
                 .build()
         moteur = nouveau
-        nouveau.addListener(Ecoute(adresse, reseau, sousTitres, changement, departMs.takeIf { depuisLeDebut }))
+        nouveau.addListener(ecoute)
         nouveau.setVideoSurfaceView(surface)
         nouveau.playWhenReady = true
         try {
-            val video = MediaItem.fromUri(adresse)
-            if (depuisLeDebut) nouveau.setMediaItem(video, departMs) else nouveau.setMediaItem(video)
+            if (departMs == null) nouveau.setMediaItem(video) else nouveau.setMediaItem(video, departMs)
             nouveau.prepare()
         } catch (_: IllegalStateException) {
             // Genre de vidéo que le lecteur ne connaît pas, par exemple DASH.
-            constat = Constat(panne = Panne.FORMAT)
-            changement(constat)
+            ecoute.observer(Constat(panne = Panne.FORMAT))
         }
     }
 
@@ -169,7 +197,8 @@ class LecteurMedia3(
 
     private inner class Ecoute(
         private val adresse: String,
-        private val reseau: SourcesVideo,
+        /** Nul pour ce qui est déjà écrit. */
+        private val reseau: SourcesVideo?,
         private val sousTitres: (List<SousTitre>) -> Unit,
         private val changement: (Constat) -> Unit,
         /** Nul pour une chaîne en direct. */
@@ -181,7 +210,7 @@ class LecteurMedia3(
         private fun relireEnHls(erreur: PlaybackException): Boolean {
             val inconnu = erreur.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
             val moteur = moteur
-            if (!inconnu || !reseau.listeHls || enHls || moteur == null) return false
+            if (!inconnu || reseau?.listeHls != true || enHls || moteur == null) return false
             enHls = true
             val video = MediaItem.Builder().setUri(adresse).setMimeType(MimeTypes.APPLICATION_M3U8)
             if (departMs == null) moteur.setMediaItem(video.build()) else moteur.setMediaItem(video.build(), departMs)
@@ -189,7 +218,7 @@ class LecteurMedia3(
             return true
         }
 
-        private fun observer(nouveau: Constat) {
+        fun observer(nouveau: Constat) {
             constat = nouveau
             changement(nouveau)
         }

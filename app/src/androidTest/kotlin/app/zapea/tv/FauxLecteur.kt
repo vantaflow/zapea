@@ -6,6 +6,7 @@ import app.zapea.coeur.lecture.Panne
 import app.zapea.coeur.lecture.TypePiste
 import app.zapea.tv.lecture.Lecteur
 import app.zapea.tv.lecture.SousTitre
+import app.zapea.tv.lecture.VideoEcrite
 import kotlinx.coroutines.Job
 
 /** Note ce qui est ouvert, et répond à la place d'une vraie vidéo. */
@@ -15,6 +16,9 @@ class FauxLecteur : Lecteur {
     /** Endroit demandé et liste d'origine, pour chaque ouverture. */
     val departs = mutableListOf<Long>()
     val origines = mutableListOf<String?>()
+
+    /** Enregistrements suivis, et endroit de chaque départ. Ils n'ouvrent aucune connexion. */
+    val suivies = mutableListOf<Pair<VideoEcrite, Long>>()
     var fermetures = 0
         private set
 
@@ -57,6 +61,19 @@ class FauxLecteur : Lecteur {
         val debut = if (deplacable) departMs else 0
         val image = Constat(imageAffichee = true, enLecture = true, ratio = ratio, positionMs = debut)
         emettre(if (muette) Constat() else Constat(panne = panne(adresse)).takeIf { it.panne != null } ?: image)
+    }
+
+    override fun suivre(
+        video: VideoEcrite,
+        depuis: Long,
+        surface: SurfaceView,
+        sousTitres: (List<SousTitre>) -> Unit,
+        changement: (Constat) -> Unit,
+    ) {
+        fermer()
+        suivies += video to depuis
+        suivi = changement
+        emettre(if (muette) Constat() else Constat(imageAffichee = true, enLecture = true, ratio = ratio))
     }
 
     fun emettre(constat: Constat) {

@@ -4,8 +4,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Films et séries, d'où venait chaque liste, et combien de vidéos elle permet. Noms et ordre attendus par Room : à
- * comparer avec `app/schemas` avant de publier.
+ * Films et séries, d'où venait chaque liste, combien de vidéos elle permet, et enregistrements. Noms et ordre attendus
+ * par Room : à comparer avec `app/schemas` avant de publier.
  */
 private val CREATIONS_2 =
     listOf(
@@ -40,6 +40,11 @@ private val CREATIONS_2 =
             "`episode` INTEGER, `position` INTEGER NOT NULL, `duree` INTEGER NOT NULL, `vu` INTEGER NOT NULL, " +
             "`quand` INTEGER NOT NULL, PRIMARY KEY(`liste`, `cle`, `empreinte`), " +
             "FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE TABLE IF NOT EXISTS `enregistrement` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`liste` INTEGER NOT NULL, `cle` TEXT NOT NULL, `empreinte` TEXT NOT NULL, `chaine` TEXT NOT NULL, " +
+            "`titre` TEXT, `verrouille` INTEGER NOT NULL, `debut` INTEGER NOT NULL, `fin` INTEGER NOT NULL, " +
+            "`cause` TEXT, `dossier` TEXT NOT NULL, `nom` TEXT NOT NULL, `parties` INTEGER NOT NULL, " +
+            "`octets` INTEGER NOT NULL, `coutures` TEXT NOT NULL)",
     )
 
 /** Ajoute seulement : rien de la version 0.2.0 n'est touché. */
