@@ -85,7 +85,15 @@ class Donnees(unittest.TestCase):
             self.assertIn(f'{regle} AS verrouille', requete)
         stricte = requetes[0].split('internal const val PASSAGE_VERROUILLE =')[1].split('\n\n')[0]
         self.assertRegex(stricte, r'^\s*"\(\$TITRE_VERROUILLE OR EXISTS ')
-        self.assertIn('AND $POSITION_VERROUILLEE)', stricte)
+        self.assertIn('FROM position p WHERE $DE_CE_TITRE AND $POSITION_VERROUILLEE)', stricte)
+        self.assertIn('FROM $FAVORIS p WHERE $DE_CE_TITRE AND $POSITION_VERROUILLEE)', stricte)
+        # Le doute ferme, et une catégorie purgée protège encore : les deux règles lisent aussi le répertoire.
+        porte = requetes[0].split('internal const val PORTE_UN_VERROU =')[1].split('\n\n')[0]
+        self.assertIn("(x.adulte = 1 OR x.verrous = '') AND $CODE_CHOISI", porte)
+        positions = (donnees / 'BasePositions.kt').read_text(encoding='utf-8')
+        for texte, regle in ((requetes[0], 'TITRE_VERROUILLE'), (positions, 'POSITION_VERROUILLEE')):
+            ecrite = texte.split(f'internal const val {regle} =')[1].split('\n\n')[0]
+            self.assertRegex(ecrite, r'FROM repertoire x " \+\s+"WHERE [^"]*AND \$PORTE_UN_VERROU\)')
         acces = (donnees / 'DonneesCatalogue.kt').read_text(encoding='utf-8')
         self.assertEqual(acces.count('adresseDe('), 2)
         self.assertEqual(acces.count('requetes.sources('), 2)
@@ -103,9 +111,46 @@ class Donnees(unittest.TestCase):
         self.assertEqual(len(recopie), 1)
         self.assertEqual((dossier / 'DonneesPositions.kt').read_text(encoding='utf-8').count('sue('), 0)
         sensibles = [r for r in requetes if r not in recopie and re.search(r'\b[pv]\.(nom|affiche)\b', r)]
-        self.assertEqual(len(sensibles), 2)
+        # Le nom et l'affiche d'une position, puis ceux d'un favori.
+        self.assertEqual(len(sensibles), 4)
         for requete in sensibles:
             self.assertIn('$POSITION_VERROUILLEE AS verrouille', requete)
+
+    def test_la_recherche_ne_sort_aucun_titre_verrouille(self):
+        """Un titre verrouillé n'y paraît pas, même masqué : au fil des lettres, sa ligne livrerait son nom (DC-28)."""
+        principal = RACINE / 'app/src/main/kotlin/app/zapea/tv'
+        requetes = (principal / 'donnees/BaseRepertoire.kt').read_text(encoding='utf-8').split('@Query(')[1:]
+        sortent = [r for r in requetes if re.search(r'SELECT[^;]*\bt\.nom\b', r)]
+        self.assertEqual(len(sortent), 1)
+        # Les verrous d'abord, la limite ensuite : le nombre de réponses ne dit rien non plus.
+        verrou, limite = (sortent[0].index(x) for x in ('AND NOT $TITRE_VERROUILLE', 'LIMIT :nombre'))
+        self.assertLess(verrou, limite)
+        self.assertEqual(sortent[0].count('AND $GARDE_UN_VERROU)'), 2)
+        # Le reste ne sert qu'à tenir le répertoire à jour, et ne quitte pas les données.
+        for outil in ('semblables', 'aCopier'):
+            appels = [f.name for f in principal.rglob('*.kt') if f'.{outil}(' in f.read_text(encoding='utf-8')]
+            self.assertIn(appels, ([], ['DonneesRepertoire.kt']), outil)
+
+    def test_la_preparation_de_la_recherche_passe_par_le_catalogue(self):
+        """Une seule connexion à la fois, arrêtée comme les autres, et rien au journal qui dise ce qui est lu."""
+        principal = RACINE / 'app/src/main/kotlin/app/zapea/tv'
+        indexeur = (principal / 'listes/Indexeur.kt').read_text(encoding='utf-8')
+        for interdit in ('elechargement', 'Connection', 'CompteXtream', '.acces(', 'java.net'):
+            self.assertNotIn(interdit, indexeur)
+        self.assertEqual(indexeur.count('catalogues.repertorier('), 1)
+        dits = re.findall(r'(?<!val )\bnoter\((.*)\)', indexeur)
+        self.assertEqual(set(dits), {'PANNE, e', '"Recherche : ${lu.value.connues} catégories, '
+                                     '${lu.value.titres} titres, $secondes s", null'})
+        catalogues = (principal / 'listes/Catalogues.kt').read_text(encoding='utf-8')
+        lecture = catalogues.split('suspend fun repertorier(')[1].split('private suspend fun ficheM3u(')[0]
+        self.assertIn('demander(ligne.liste, deFond = true)', lecture)
+        self.assertNotRegex(lecture, r'(?<![A-Za-z])noter\(')
+
+    def test_le_repertoire_ne_part_pas_dans_une_sauvegarde(self):
+        for nom in ('app/src/main/kotlin/app/zapea/tv/donnees/DonneesSauvegarde.kt',
+                    'app/src/main/kotlin/app/zapea/tv/donnees/BaseSauvegarde.kt',
+                    'coeur/src/main/kotlin/app/zapea/coeur/sauvegarde/Elements.kt'):
+            self.assertNotIn('repertoire', (RACINE / nom).read_text(encoding='utf-8').lower(), nom)
 
     def test_un_film_se_lit_par_sa_fiche_et_ne_laisse_pas_son_nom(self):
         principal = RACINE / 'app/src/main/kotlin/app/zapea/tv'
@@ -122,7 +167,8 @@ class Donnees(unittest.TestCase):
                   for t in schema['database']['entities'] for c in t['fields']}
         for colonne in (('coffre', 'cle'), ('liste', 'acces'), ('liste', 'guide'), ('chaine', 'adresse'),
                         ('chaine', 'logo'), ('chaine', 'relecture_source'), ('guide', 'adresse'),
-                        ('titre', 'affiche'), ('titre', 'adresse'), ('position', 'affiche')):
+                        ('titre', 'affiche'), ('titre', 'adresse'), ('position', 'affiche'),
+                        ('favori_titre', 'affiche')):
             self.assertEqual(genres[colonne], 'BLOB', colonne)
 
 

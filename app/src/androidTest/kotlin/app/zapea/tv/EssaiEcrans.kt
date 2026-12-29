@@ -43,6 +43,7 @@ import app.zapea.tv.listes.Catalogues
 import app.zapea.tv.listes.Comptes
 import app.zapea.tv.listes.Delais
 import app.zapea.tv.listes.Guides
+import app.zapea.tv.listes.Indexeur
 import app.zapea.tv.listes.Logos
 import app.zapea.tv.listes.MisesAJour
 import app.zapea.tv.listes.Telechargement
@@ -123,6 +124,7 @@ abstract class EssaiEcrans : EssaiListes() {
             Guides(donnees, telechargement, journal::noter, { reseau.value }, portee, { PLACE_LIBRE }) { maintenant }
         val catalogues = Catalogues(donnees, telechargement, journal::noter, { reseau.value }, portee)
         misesAJour = MisesAJour(donnees, importateur, portee, guides, catalogues) { maintenant }
+        val gardien = Gardien(donnees::abonnement, journal::noter)
         services =
             Services(
                 donnees = donnees,
@@ -138,6 +140,8 @@ abstract class EssaiEcrans : EssaiListes() {
                         importateur = importateur,
                         misesAJour = misesAJour,
                         guides = guides,
+                        films = catalogues,
+                        gardien = gardien,
                         enLigne = reseau,
                         portee = portee,
                         noter = journal::noter,
@@ -145,11 +149,13 @@ abstract class EssaiEcrans : EssaiListes() {
                         iterations = 100_000,
                     ),
                 films = catalogues,
+                indexeur =
+                    Indexeur(donnees, catalogues, gardien.occupe, reseau, { PLACE_LIBRE }, portee, journal::noter),
                 affiches = Affiches(donnees),
                 enLigne = reseau,
                 compte = Comptes(donnees, journal::noter)::etat,
                 rythme = rythme,
-                gardien = Gardien(donnees::abonnement, journal::noter),
+                gardien = gardien,
                 lecteur = { vraiLecteur(it) ?: lecteur },
                 horloge = { heureGuide },
                 chrono = { SystemClock.elapsedRealtime() + regardeMs },

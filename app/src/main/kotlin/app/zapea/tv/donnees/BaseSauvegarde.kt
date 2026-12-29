@@ -45,6 +45,54 @@ interface RequetesSauvegarde {
     )
     suspend fun compterMarques(): List<NombreMarques>
 
+    @Query("SELECT COUNT(*) FROM favori_titre f JOIN liste l ON l.id = f.liste WHERE l.generation > 0")
+    suspend fun compterTitres(): Int
+
+    @Query("SELECT COUNT(*) FROM position p JOIN liste l ON l.id = p.liste WHERE l.generation > 0")
+    suspend fun compterCommences(): Int
+
+    /** Avec leurs vrais noms : ils ne vont que dans un fichier chiffré. Du plus ancien au plus récent. */
+    @Query("SELECT * FROM favori_titre WHERE liste = :liste ORDER BY quand, rowid")
+    suspend fun favorisTitres(liste: Long): List<LigneFavoriTitre>
+
+    @Query("SELECT * FROM position WHERE liste = :liste ORDER BY quand, rowid")
+    suspend fun positions(liste: Long): List<LignePosition>
+
+    @Query("SELECT * FROM favori_titre WHERE liste = :liste AND cle = :cle AND empreinte = :empreinte")
+    suspend fun favoriTitre(
+        liste: Long,
+        cle: String,
+        empreinte: String,
+    ): LigneFavoriTitre?
+
+    @Query("SELECT * FROM position WHERE liste = :liste AND cle = :cle AND empreinte = :empreinte")
+    suspend fun position(
+        liste: Long,
+        cle: String,
+        empreinte: String,
+    ): LignePosition?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun garderFavoriTitre(favori: LigneFavoriTitre)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun garderPosition(position: LignePosition)
+
+    /** Écrit deux fois dans le fichier, un titre garde les verrous et la marque adulte des deux lignes. */
+    @Transaction
+    suspend fun ajouterFavorisTitres(favoris: List<LigneFavoriTitre>) =
+        favoris.forEach { neuf ->
+            val avant = favoriTitre(neuf.liste, neuf.cle, neuf.empreinte)
+            garderFavoriTitre(if (avant == null) neuf else neuf.protegeComme(avant.protection))
+        }
+
+    @Transaction
+    suspend fun ajouterPositions(positions: List<LignePosition>) =
+        positions.forEach { neuve ->
+            val avant = position(neuve.liste, neuve.cle, neuve.empreinte)
+            garderPosition(if (avant == null) neuve else neuve.protegeeComme(avant.protection))
+        }
+
     @Query("SELECT * FROM guide WHERE liste IS NULL ORDER BY id")
     suspend fun guidesAjoutes(): List<LigneGuide>
 
@@ -99,4 +147,45 @@ interface RequetesSauvegarde {
         garderCle(empreintes)
         return true
     }
+}
+
+private val LigneFavoriTitre.protection get() = LigneProtection(verrous, adulte)
+private val LignePosition.protection get() = LigneProtection(verrous, adulte)
+
+private fun LigneFavoriTitre.protegeComme(autre: LigneProtection): LigneFavoriTitre {
+    val reunie = protection.avec(autre)
+    return LigneFavoriTitre(
+        liste = liste,
+        cle = cle,
+        empreinte = empreinte,
+        nom = nom,
+        conteneur = conteneur,
+        adulte = reunie.adulte,
+        verrous = reunie.verrous,
+        annee = annee,
+        note = note,
+        affiche = affiche,
+        quand = quand,
+    )
+}
+
+private fun LignePosition.protegeeComme(autre: LigneProtection): LignePosition {
+    val reunie = protection.avec(autre)
+    return LignePosition(
+        liste = liste,
+        cle = cle,
+        empreinte = empreinte,
+        titre = titre,
+        nom = nom,
+        conteneur = conteneur,
+        adulte = reunie.adulte,
+        verrous = reunie.verrous,
+        affiche = affiche,
+        saison = saison,
+        episode = episode,
+        position = position,
+        duree = duree,
+        vu = vu,
+        quand = quand,
+    )
 }

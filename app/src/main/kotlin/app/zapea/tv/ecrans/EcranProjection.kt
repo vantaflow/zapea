@@ -155,17 +155,20 @@ internal fun EcranProjection(
     // Lu à la source : la copie de l'écran peut avoir une image de retard sur ce qui vient d'être lancé.
     Effet(lancee, seance == null) { if (lancee && projecteur.etat.value == null) sortir() }
     Effet(seance?.etat) { services.guides.lecture(occupation(seance?.etat)) }
-    // Un verrou posé pendant la lecture : le projecteur ne le relirait qu'à sa prochaine ouverture. Vidéo déjà fermée,
-    // derrière une autre application par exemple : il n'y a plus rien à faire ici.
-    val fermerSi: (Boolean) -> Unit = { verrouille ->
-        if (verrouille && ici.accord == null && projecteur.etat.value != null) {
+    Effet(marquages) {
+        // Un verrou posé pendant la lecture : le projecteur ne le relirait qu'à sa prochaine ouverture.
+        if (ici.accord == null && donnees.films.actuel(titre)?.verrouille != false) {
             liberer()
             quitter()
         }
     }
-    Effet(marquages) { fermerSi(donnees.films.actuel(titre)?.verrouille != false) }
-    // Une mise à jour a pu le ranger ailleurs. S'il manque un instant pendant qu'elle s'écrit, il continue.
-    Effet(changements) { fermerSi(donnees.films.actuel(titre)?.verrouille == true) }
+    Effet(changements) {
+        // Une mise à jour a pu le ranger ailleurs. Il peut manquer un instant pendant qu'elle s'écrit : il continue.
+        if (ici.accord == null && donnees.films.actuel(titre)?.verrouille == true) {
+            liberer()
+            quitter()
+        }
+    }
     Effet(ici) { suiteConnue = suiteDe(ici, services) }
     val finie = seance?.finie == true
     Effet(finie, ici.video) {

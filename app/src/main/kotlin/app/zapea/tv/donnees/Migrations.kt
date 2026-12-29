@@ -4,8 +4,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Films et séries, d'où venait chaque liste, combien de vidéos elle permet, et enregistrements. Noms et ordre attendus
- * par Room : à comparer avec `app/schemas` avant de publier.
+ * Films et séries, d'où venait chaque liste, combien de vidéos elle permet, enregistrements, recherche dans les films
+ * et favoris. Noms et ordre attendus par Room : à comparer avec `app/schemas` avant de publier.
  */
 private val CREATIONS_2 =
     listOf(
@@ -19,7 +19,7 @@ private val CREATIONS_2 =
             "`liste` INTEGER NOT NULL, `sorte` TEXT NOT NULL, `cle` TEXT NOT NULL, `nom` TEXT NOT NULL, " +
             "`verrou` TEXT NOT NULL, `ordre` INTEGER NOT NULL, `generation` INTEGER NOT NULL, " +
             "`titres` INTEGER NOT NULL, `complete` INTEGER NOT NULL, `importee` INTEGER, `tentative` INTEGER, " +
-            "`echec` TEXT, `ouverte` INTEGER NOT NULL, " +
+            "`echec` TEXT, `ouverte` INTEGER NOT NULL, `indexee` INTEGER, " +
             "FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "CREATE UNIQUE INDEX IF NOT EXISTS `index_categorie_liste_sorte_cle` " +
             "ON `categorie` (`liste`, `sorte`, `cle`)",
@@ -45,6 +45,20 @@ private val CREATIONS_2 =
             "`titre` TEXT, `verrouille` INTEGER NOT NULL, `debut` INTEGER NOT NULL, `fin` INTEGER NOT NULL, " +
             "`cause` TEXT, `dossier` TEXT NOT NULL, `nom` TEXT NOT NULL, `parties` INTEGER NOT NULL, " +
             "`octets` INTEGER NOT NULL, `coutures` TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `repertoire` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`liste` INTEGER NOT NULL, `categorie` INTEGER NOT NULL, `cle` TEXT NOT NULL, " +
+            "`empreinte` TEXT NOT NULL, `nom` TEXT NOT NULL, `adulte` INTEGER NOT NULL, `verrous` TEXT NOT NULL, " +
+            "FOREIGN KEY(`categorie`) REFERENCES `categorie`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_repertoire_categorie` ON `repertoire` (`categorie`)",
+        "CREATE INDEX IF NOT EXISTS `index_repertoire_liste_cle` ON `repertoire` (`liste`, `cle`)",
+        // Room pose lui-même, après la migration, les déclencheurs qui tiennent cet index à jour.
+        "CREATE VIRTUAL TABLE IF NOT EXISTS `repertoire_index` " +
+            "USING FTS4(`nom` TEXT NOT NULL, tokenize=unicode61, content=`repertoire`, prefix=`2`)",
+        "CREATE TABLE IF NOT EXISTS `favori_titre` (`liste` INTEGER NOT NULL, `cle` TEXT NOT NULL, " +
+            "`empreinte` TEXT NOT NULL, `nom` TEXT NOT NULL, `conteneur` TEXT NOT NULL, `adulte` INTEGER NOT NULL, " +
+            "`verrous` TEXT NOT NULL, `annee` TEXT, `note` TEXT, `affiche` BLOB, `quand` INTEGER NOT NULL, " +
+            "PRIMARY KEY(`liste`, `cle`, `empreinte`), " +
+            "FOREIGN KEY(`liste`) REFERENCES `liste`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
     )
 
 /** Ajoute seulement : rien de la version 0.2.0 n'est touché. */

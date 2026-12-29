@@ -3,6 +3,7 @@ package app.zapea.tv
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.essai.titresFabriques
+import app.zapea.coeur.guide.recherche
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.EchecLecture
 import app.zapea.coeur.listes.Genre
@@ -18,6 +19,7 @@ import app.zapea.tv.donnees.ouvrirBase
 import app.zapea.tv.essai.ReponseEssai
 import app.zapea.tv.essai.ServeurEssai
 import app.zapea.tv.listes.BilanFiche
+import app.zapea.tv.listes.BilanIndex
 import app.zapea.tv.listes.Catalogues
 import app.zapea.tv.listes.Delais
 import app.zapea.tv.listes.MisesAJour
@@ -728,6 +730,45 @@ class CatalogueTest : EssaiListes() {
             assertTrue(catalogues.enCours.value.isEmpty())
         }
 
+    /** La lecture pour la recherche rend la connexion à ce que la personne attend : catégorie, fiche ou listes. */
+    @Test
+    fun uneDemandeDeLaPersonnePasseAvantLaPreparation() =
+        runBlocking {
+            val liste = compte()
+            catalogues.rafraichir()
+            val (drames, comedies) = donnees.films.categories(liste, Sorte.FILM)
+            ouvrir(comedies)
+            val titre = donnees.films.page(comedies.id, 0, 1).single()
+            val demandes: List<suspend () -> Unit> =
+                listOf(
+                    { ouvrir(comedies, forcer = true) },
+                    { catalogues.fiche(titre) },
+                    { catalogues.rafraichir(forcer = true) },
+                )
+            appels["get_vod_info&vod_id=11"] = { texte("{\"info\":{}}") }
+            for (demande in demandes) {
+                appels["get_vod_streams&category_id=5"] = { ReponseEssai(corps = Lent()) }
+                vus.clear()
+                val fond = async { catalogues.repertorier(drames) }
+                withTimeout(10_000) { while (vus.isEmpty()) delay(20) }
+                delay(200)
+                withTimeout(8_000) { demande() }
+                assertEquals(BilanIndex.Cedee, withTimeout(2_000) { fond.await() })
+                assertEquals("get_vod_streams&category_id=5", vus.first())
+                assertTrue("$vus", vus.size > 1)
+                // Seule celle que la personne a ouverte est lue.
+                assertEquals(1, donnees.repertoire.avancement(0).connues)
+            }
+
+            // Reprise ensuite, elle va au bout sans entrer au catalogue ni compter comme un essai de la catégorie.
+            appels["get_vod_streams&category_id=5"] = { texte(films(1..3, "5")) }
+            assertTrue(catalogues.repertorier(drames) is BilanIndex.Faite)
+            assertEquals(0, donnees.films.nombre(drames.id))
+            assertEquals(null to null, etat(drames).run { tentative to importee })
+            val trouves = donnees.repertoire.chercher(recherche("film 2")!!)
+            assertEquals(listOf("Film 2"), trouves.films.map { it.nom })
+        }
+
     /** Avant un film : la connexion du catalogue est rendue, et rien ne la reprend derrière lui. */
     @Test
     fun cederFermeToutAvantDeRendreLaMain() =
@@ -745,5 +786,11 @@ class CatalogueTest : EssaiListes() {
             val avant = vus.size
             delay(500)
             assertEquals(avant, vus.size)
+
+            // La lecture pour la recherche aussi.
+            val fond = async { catalogues.repertorier(drames) }
+            withTimeout(10_000) { while (vus.size == avant) delay(20) }
+            withTimeout(5_000) { catalogues.ceder() }
+            assertEquals(BilanIndex.Cedee, withTimeout(1_000) { fond.await() })
         }
 }

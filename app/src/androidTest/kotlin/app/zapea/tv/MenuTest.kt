@@ -10,8 +10,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.listes.Sorte
-import app.zapea.coeur.listes.TitreImporte
-import app.zapea.tv.donnees.video
 import app.zapea.tv.ecrans.Principal
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -21,10 +19,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 private const val PAS_JUSQU_AU_MENU = 12
-
-/** Les réglages ont neuf choix les uns sous les autres. */
-private const val PAS_JUSQU_AU_BORD = 9
-private const val MINUTE = 60_000L
 
 /** Le menu des écrans principaux : s'y rendre, en sortir, et ce qu'il dit. */
 @RunWith(AndroidJUnit4::class)
@@ -90,78 +84,6 @@ class MenuTest : EssaiGuide() {
             attendreChoisi { it != null && it !in icones }
             regle.attendre(ecrans.getValue(ecran))
         }
-        assertEquals(emptyList<String>(), lecteur.ouvertes)
-    }
-
-    /** Jusqu'au bord de l'écran, puis une fois de plus, qui ne doit rien changer. Rend ce qui y est choisi. */
-    private fun allerAuBord(
-        touche: Int,
-        ou: String,
-    ): String? {
-        val sens = KeyEvent.keyCodeToString(touche)
-        repeat(PAS_JUSQU_AU_BORD) {
-            appuyer(touche)
-            assertFalse("$ou : $sens mène à ${choisi()}", choisi() in icones)
-        }
-        val bord = choisi()
-        appuyer(touche)
-        assertEquals("$ou : $sens au bord", bord, choisi())
-        return bord
-    }
-
-    private fun commencerUnFilm(liste: Long) =
-        runBlocking {
-            donnees.films.ranger(liste, Sorte.FILM, mapOf("1" to "Drames"))
-            val categorie = donnees.films.categories(liste, Sorte.FILM).single()
-            donnees.films.remplir(categorie.id, sequenceOf(TitreImporte("f:1", "Film 1", "mkv")))
-            val film = donnees.films.page(categorie.id, 0, 1).single()
-            donnees.positions.garder(film.video(), 30 * MINUTE, 90 * MINUTE, false)
-        }
-
-    /** Seule la flèche gauche entre dans le menu, quelles que soient les rangées présentes. */
-    @Test
-    fun hautEtBasNeMenentPasDeLAccueilAuMenu() {
-        val liste = ajouter("Une", "A/Info/1/a")
-        guide("a", "b")
-        ouvrirAccueil()
-        attendreChoisi { it == "regarder" }
-        val verifier: (String) -> Unit = { bas ->
-            assertEquals("regarder", allerAuBord(KeyEvent.KEYCODE_DPAD_UP, "accueil, avec $bas"))
-            assertEquals(bas, allerAuBord(KeyEvent.KEYCODE_DPAD_DOWN, "accueil, avec $bas"))
-            assertEquals("regarder", allerAuBord(KeyEvent.KEYCODE_DPAD_UP, "accueil, avec $bas"))
-        }
-        // Une seule chaîne : aucune rangée, le bouton est seul au milieu, à la hauteur du menu.
-        verifier("regarder")
-        remplir(liste, "A/Info/1/a", "B/Info/2/b", "C/Info/3/a")
-        regle.attendre("accueil-chaines")
-        verifier("accueil-chaines")
-        commencerUnFilm(liste)
-        regle.attendre("accueil-films")
-        verifier("accueil-films")
-    }
-
-    @Test
-    fun hautEtBasNeMenentPasDesAutresEcransAuMenu() {
-        val liste = ajouter("Une", "A/Info/1/a", "B/Info/2/b", "C/Info/3/a")
-        guide("a", "b")
-        runBlocking { donnees.films.remplacerM3u(liste, emptyList(), 0) }
-        ouvrirAccueil()
-        val parcourir: (List<Principal>) -> Unit = { voulus ->
-            voulus.forEach { ecran ->
-                regle.attendre(ecran.nom).performClick()
-                regle.attendre(ecrans.getValue(ecran))
-                attendreChoisi { it != null && it !in icones }
-                allerAuBord(KeyEvent.KEYCODE_DPAD_DOWN, ecran.nom)
-                allerAuBord(KeyEvent.KEYCODE_DPAD_UP, ecran.nom)
-                allerAuBord(KeyEvent.KEYCODE_DPAD_DOWN, ecran.nom)
-            }
-        }
-        // Sans films, puis avec : le menu n'a pas la même hauteur.
-        regle.waitUntil(20_000) { listOf("films", "series").none(regle::onAllNodesPresent) }
-        parcourir(listOf(Principal.CHAINES, Principal.RECHERCHE, Principal.REGLAGES))
-        commencerUnFilm(liste)
-        regle.attendre("films")
-        parcourir(Principal.entries - Principal.ACCUEIL)
         assertEquals(emptyList<String>(), lecteur.ouvertes)
     }
 

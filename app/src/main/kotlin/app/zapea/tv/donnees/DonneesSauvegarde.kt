@@ -8,6 +8,7 @@ import app.zapea.coeur.listes.Trace
 import app.zapea.coeur.listes.nettoyerNom
 import app.zapea.coeur.sauvegarde.DepuisFichier
 import app.zapea.coeur.sauvegarde.Element
+import app.zapea.coeur.sauvegarde.verrousAEcrire
 import app.zapea.coeur.secrets.Chiffre
 import app.zapea.coeur.secrets.Relecture
 import app.zapea.coeur.secrets.TypeListe
@@ -32,6 +33,10 @@ data class Contenu(
     val verrous: Int = 0,
     val guides: Int = 0,
     val code: Boolean = false,
+    /** Films et séries favoris, comptés à part de ceux des chaînes. */
+    val titres: Int = 0,
+    /** Films et épisodes commencés ou vus. */
+    val commences: Int = 0,
 ) {
     val vide: Boolean get() = this == Contenu(code = code)
 
@@ -70,6 +75,8 @@ class DonneesSauvegarde internal constructor(
             verrous = genres[Genre.VERROU] ?: 0,
             guides = propres.guidesAjoutes().size,
             code = requetes.reglage(CODE_PARENTAL) != null,
+            titres = propres.compterTitres(),
+            commences = propres.compterCommences(),
         )
     }
 
@@ -119,6 +126,10 @@ class DonneesSauvegarde internal constructor(
         requetes.marques(liste.id).forEach {
             ecrire(Element.Choix(Marque(it.genre, Trace(it.cle, it.empreinte))))
         }
+        // Une version plus ancienne ignore ces lignes, et relit tout le reste.
+        propres.favorisTitres(liste.id).forEach { ecrire(it.enElement(chiffre)) }
+        currentCoroutineContext().ensureActive()
+        propres.positions(liste.id).forEach { ecrire(it.enElement(chiffre)) }
     }
 
     /**
@@ -164,7 +175,7 @@ class DonneesSauvegarde internal constructor(
                     listes = preparee.listes,
                     guides = guides,
                     reglages = reglages.map { LigneReglage(it.key, it.value) },
-                    oublies = EMPORTES + CODE_PARENTAL + VUES + VERROUS_A_REVOIR,
+                    oublies = EMPORTES + CODE_PARENTAL + VUES + VERROUS_A_REVOIR + INDEX_DEPUIS,
                     permis = accord != null,
                     nouveauCode = nouveauCode != null,
                 )
@@ -188,6 +199,10 @@ class DonneesSauvegarde internal constructor(
         private var ordre = 0
         private val chaines = mutableListOf<LigneChaine>()
         private val marques = mutableListOf<LigneMarque>()
+        private val favoris = mutableListOf<LigneFavoriTitre>()
+        private val positions = mutableListOf<LignePosition>()
+        private var titres = 0
+        private var commences = 0
 
         suspend fun recevoir(element: Element) {
             when (element) {
@@ -205,6 +220,16 @@ class DonneesSauvegarde internal constructor(
                     marques += LigneMarque(listes.last(), genre, trace.cle, trace.empreinte)
                     genres[genre] = (genres[genre] ?: 0) + 1
                     if (marques.size == PAGE) vider()
+                }
+                is Element.FilmFavori -> {
+                    favoris += element.enLigne(listes.last(), chiffre)
+                    titres++
+                    if (favoris.size == PAGE) vider()
+                }
+                is Element.Position -> {
+                    positions += element.enLigne(listes.last(), chiffre)
+                    commences++
+                    if (positions.size == PAGE) vider()
                 }
                 is Element.Guide -> guides += element.adresse
                 is Element.Fin -> Unit
@@ -240,8 +265,12 @@ class DonneesSauvegarde internal constructor(
             currentCoroutineContext().ensureActive()
             if (chaines.isNotEmpty()) requetes.ajouterChaines(chaines.toList())
             if (marques.isNotEmpty()) requetes.garderMarques(marques.toList())
+            if (favoris.isNotEmpty()) propres.ajouterFavorisTitres(favoris.toList())
+            if (positions.isNotEmpty()) propres.ajouterPositions(positions.toList())
             chaines.clear()
             marques.clear()
+            favoris.clear()
+            positions.clear()
         }
 
         /** Les chaînes d'un fichier portent leurs marques avant d'être montrées : aucune ne paraît sans son verrou. */
@@ -264,6 +293,8 @@ class DonneesSauvegarde internal constructor(
                     verrous = genres[Genre.VERROU] ?: 0,
                     guides = guides.size,
                     code = code != null,
+                    titres = titres,
+                    commences = commences,
                 )
             return Preparee(quand, contenu, listes.toList(), guides.toList(), reglages.toMap(), code, empreintes)
         }
@@ -313,4 +344,78 @@ private fun Element.Chaine.enLigne(
     relecture = relecture?.mode,
     relectureJours = relecture?.jours ?: 0,
     relectureSource = relecture?.source?.let { chiffre.chiffrer(RELECTURE, it) },
+)
+
+/** Une affiche illisible manquera, rien de plus. Des verrous impossibles à écrire partent vides : il restera fermé. */
+private fun LigneFavoriTitre.enElement(chiffre: Chiffre) =
+    Element.FilmFavori(
+        cle = cle,
+        empreinte = empreinte,
+        nom = nom,
+        conteneur = conteneur,
+        adulte = adulte,
+        verrous = verrousAEcrire(clesDe(verrous)),
+        affiche = affiche?.let { chiffre.dechiffrer(AFFICHE, it) },
+        annee = annee,
+        note = note,
+        quand = quand,
+    )
+
+private fun LignePosition.enElement(chiffre: Chiffre) =
+    Element.Position(
+        cle = cle,
+        empreinte = empreinte,
+        titre = titre,
+        nom = nom,
+        conteneur = conteneur,
+        adulte = adulte,
+        verrous = verrousAEcrire(clesDe(verrous)),
+        affiche = affiche?.let { chiffre.dechiffrer(AFFICHE, it) },
+        saison = saison,
+        episode = episode,
+        positionMs = position,
+        dureeMs = duree,
+        vu = vu,
+        quand = quand,
+    )
+
+private fun verrousLus(verrous: List<String>) = if (verrous.isEmpty()) "" else verrousDe(verrous.distinct())
+
+/** Affiche chiffrée avec la clé de cette box ; clé et empreinte restent intactes : elles rattachent le titre. */
+private fun Element.FilmFavori.enLigne(
+    liste: Long,
+    chiffre: Chiffre,
+) = LigneFavoriTitre(
+    liste = liste,
+    cle = cle,
+    empreinte = empreinte,
+    nom = nettoyerNom(nom),
+    conteneur = conteneur,
+    adulte = adulte,
+    verrous = verrousLus(verrous),
+    annee = annee,
+    note = note,
+    affiche = affiche?.let { chiffre.chiffrer(AFFICHE, it) },
+    quand = quand,
+)
+
+private fun Element.Position.enLigne(
+    liste: Long,
+    chiffre: Chiffre,
+) = LignePosition(
+    liste = liste,
+    cle = cle,
+    empreinte = empreinte,
+    titre = titre,
+    nom = nettoyerNom(nom),
+    conteneur = conteneur,
+    adulte = adulte,
+    verrous = verrousLus(verrous),
+    affiche = affiche?.let { chiffre.chiffrer(AFFICHE, it) },
+    saison = saison,
+    episode = episode,
+    position = positionMs,
+    duree = dureeMs,
+    vu = vu,
+    quand = quand,
 )

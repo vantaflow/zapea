@@ -19,6 +19,7 @@ import app.zapea.tv.listes.Comptes
 import app.zapea.tv.listes.Delais
 import app.zapea.tv.listes.Guides
 import app.zapea.tv.listes.Importateur
+import app.zapea.tv.listes.Indexeur
 import app.zapea.tv.listes.Logos
 import app.zapea.tv.listes.MisesAJour
 import app.zapea.tv.listes.Telechargement
@@ -58,6 +59,7 @@ class Zapea : Application() {
                 libre = { filesDir.usableSpace },
             )
         val enLigne = suivreReseau(reseau)
+        val gardien = Gardien(donnees::abonnement, journal::noter)
         val catalogues =
             Catalogues(
                 donnees = donnees,
@@ -81,17 +83,29 @@ class Zapea : Application() {
                     importateur = importateur,
                     misesAJour = misesAJour,
                     guides = guides,
+                    films = catalogues,
+                    gardien = gardien,
                     enLigne = enLigne,
                     portee = portee,
                     noter = journal::noter,
                 ),
             films = catalogues,
+            indexeur =
+                Indexeur(
+                    donnees = donnees,
+                    catalogues = catalogues,
+                    occupe = gardien.occupe,
+                    enLigne = enLigne,
+                    libre = { filesDir.usableSpace },
+                    portee = portee,
+                    noter = journal::noter,
+                ),
             affiches = Affiches(donnees),
             enLigne = enLigne,
             journal = journal::lire,
             compte = Comptes(donnees, journal::noter)::etat,
             rythme = Rythme(),
-            gardien = Gardien(donnees::abonnement, journal::noter),
+            gardien = gardien,
             lecteur = { LecteurMedia3(it, journal::noter) },
             noter = journal::noter,
         )
@@ -102,5 +116,6 @@ class Zapea : Application() {
         programmerMisesAJour(this)
         portee.launch { services.donnees.retirerInachevees() }
         services.guides.demarrer()
+        services.indexeur.demarrer()
     }
 }

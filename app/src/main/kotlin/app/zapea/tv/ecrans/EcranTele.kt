@@ -104,16 +104,9 @@ private val PAR_DESSUS = setOf(Mode.GUIDE, Mode.RECHERCHE)
 /** Rien n'y est posé au milieu de l'écran : le message d'une chaîne sans image peut s'y lire. */
 private val A_L_IMAGE = setOf(Mode.VIDEO, Mode.COMMANDES)
 
-/** Android l'écrit en clair, hors de l'application : d'un groupe verrouillé, seule sa liste est gardée. */
 private val GardePlace =
     listSaver<Place?, Any?>(
-        save = { place ->
-            when {
-                place == null -> emptyList()
-                place.verrouillee -> listOf(place.liste, null, 0)
-                else -> listOf(place.liste, place.groupe, place.rang)
-            }
-        },
+        save = { place -> place?.let { listOf(it.liste, it.groupe, it.rang) }.orEmpty() },
         restore = { if (it.isEmpty()) null else Place(it[0] as Long, it[1] as String?, it[2] as Int) },
     )
 
@@ -230,7 +223,7 @@ internal fun EcranTele(
     }
     Effet(changements) {
         // Une mise à jour a pu ranger la chaîne à l'écran dans un groupe verrouillé.
-        val regardee = vision?.regard?.chaine ?: return@Effet
+        val regardee = zappeur.etat.value?.regard?.chaine ?: return@Effet
         if (!regardee.verrouillee && donnees.actuelle(regardee)?.verrouillee == true) zappeur.verifier()
     }
     Effet(pret && mode == Mode.ACCUEIL, changements, marquages, guides, positions) {

@@ -784,6 +784,9 @@ class Tolerance {
         LigneTitre::class,
         LignePosition::class,
         LigneEnregistrement::class,
+        LigneRepertoire::class,
+        IndexRepertoire::class,
+        LigneFavoriTitre::class,
     ],
     version = 2,
 )
@@ -798,6 +801,8 @@ abstract class Base : RoomDatabase() {
     abstract fun requetesCatalogue(): RequetesCatalogue
 
     abstract fun requetesPositions(): RequetesPositions
+
+    abstract fun requetesRepertoire(): RequetesRepertoire
 
     abstract fun requetesEnregistrements(): RequetesEnregistrements
 }

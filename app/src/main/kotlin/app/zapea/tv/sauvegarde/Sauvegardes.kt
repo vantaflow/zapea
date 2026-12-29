@@ -12,6 +12,8 @@ import app.zapea.tv.donnees.CoffreIndisponible
 import app.zapea.tv.donnees.Contenu
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.Preparee
+import app.zapea.tv.lecture.Gardien
+import app.zapea.tv.listes.Catalogues
 import app.zapea.tv.listes.Guides
 import app.zapea.tv.listes.Importateur
 import app.zapea.tv.listes.MisesAJour
@@ -59,6 +61,8 @@ class Sauvegardes(
     private val importateur: Importateur,
     private val misesAJour: MisesAJour,
     private val guides: Guides,
+    private val films: Catalogues,
+    private val gardien: Gardien,
     private val enLigne: StateFlow<Boolean>,
     private val portee: CoroutineScope,
     private val noter: (String, Throwable?) -> Unit,
@@ -180,6 +184,9 @@ class Sauvegardes(
                     cause("Remplacement", CauseSauvegarde.ENREGISTREMENT) {
                         misesAJour.arreterTout()
                         guides.arreterTout()
+                        // Une position en retard s'écrirait parmi celles qui viennent de revenir.
+                        gardien.arreterLectures()
+                        films.finirEcritures()
                         faite = donnees.sauvegarde.remplacer(prete.preparee, accord, nouveauCode)
                     }
                 if (faite) portee.launch { poursuivre() }

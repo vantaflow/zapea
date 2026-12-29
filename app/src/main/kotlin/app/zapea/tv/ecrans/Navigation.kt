@@ -45,6 +45,7 @@ import app.zapea.tv.listes.Affiches
 import app.zapea.tv.listes.Catalogues
 import app.zapea.tv.listes.Guides
 import app.zapea.tv.listes.Importateur
+import app.zapea.tv.listes.Indexeur
 import app.zapea.tv.listes.Logos
 import app.zapea.tv.listes.MisesAJour
 import app.zapea.tv.saisie.Telephone
@@ -70,6 +71,8 @@ class Services(
     val guides: Guides,
     val sauvegardes: Sauvegardes,
     val films: Catalogues,
+    /** Prépare la recherche dans tout le catalogue. */
+    val indexeur: Indexeur,
     val affiches: Affiches,
     val enLigne: StateFlow<Boolean>,
     /** État du compte d'une liste chez son fournisseur, ou nul s'il ne le dit pas. */

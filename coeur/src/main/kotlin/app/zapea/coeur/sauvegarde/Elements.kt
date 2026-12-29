@@ -60,6 +60,41 @@ sealed class Element {
         val marque: Marque,
     ) : Element()
 
+    /**
+     * Film ou série favori de la dernière liste écrite. [verrous] : ceux de toutes les catégories où il a été vu ;
+     * vide, on ne sait rien et il se fermera dès qu'un code existe. [affiche] est une adresse.
+     */
+    class FilmFavori(
+        val cle: String,
+        val empreinte: String,
+        val nom: String,
+        val conteneur: String,
+        val adulte: Boolean,
+        val verrous: List<String>,
+        val affiche: String?,
+        val annee: String?,
+        val note: String?,
+        val quand: Long,
+    ) : Element()
+
+    /** Où en est un film ou un épisode de la dernière liste écrite. [titre] : clé du film, ou de la série. */
+    class Position(
+        val cle: String,
+        val empreinte: String,
+        val titre: String,
+        val nom: String,
+        val conteneur: String,
+        val adulte: Boolean,
+        val verrous: List<String>,
+        val affiche: String?,
+        val saison: Int?,
+        val episode: Int?,
+        val positionMs: Long,
+        val dureeMs: Long,
+        val vu: Boolean,
+        val quand: Long,
+    ) : Element()
+
     class Guide(
         val adresse: String,
     ) : Element()
@@ -92,6 +127,8 @@ internal fun Element.enChamps(): Map<String, Any?> =
                 "cle" to marque.trace.cle,
                 "empreinte" to marque.trace.empreinte,
             )
+        is Element.FilmFavori -> champsDeFavori(this)
+        is Element.Position -> champsDePosition(this)
         is Element.Guide -> mapOf("g" to "guide", "adresse" to adresse)
         is Element.Fin -> mapOf("g" to "fin", "lignes" to lignes)
     }
@@ -125,6 +162,40 @@ private fun champsDeChaine(chaine: Element.Chaine): Map<String, Any?> =
         "source" to chaine.relecture?.source,
     )
 
+private fun champsDeFavori(favori: Element.FilmFavori): Map<String, Any?> =
+    mapOf(
+        "g" to "film-favori",
+        "cle" to favori.cle,
+        "empreinte" to favori.empreinte,
+        "nom" to favori.nom,
+        "conteneur" to favori.conteneur,
+        "adulte" to favori.adulte,
+        "verrous" to favori.verrous,
+        "affiche" to favori.affiche,
+        "annee" to favori.annee,
+        "note" to favori.note,
+        "quand" to favori.quand,
+    )
+
+private fun champsDePosition(position: Element.Position): Map<String, Any?> =
+    mapOf(
+        "g" to "position",
+        "cle" to position.cle,
+        "empreinte" to position.empreinte,
+        "titre" to position.titre,
+        "nom" to position.nom,
+        "conteneur" to position.conteneur,
+        "adulte" to position.adulte,
+        "verrous" to position.verrous,
+        "affiche" to position.affiche,
+        "saison" to position.saison,
+        "episode" to position.episode,
+        "position" to position.positionMs,
+        "duree" to position.dureeMs,
+        "vu" to position.vu,
+        "quand" to position.quand,
+    )
+
 /** Nul : ligne ou genre de marque inconnu de cette version, à ignorer. Refuse un champ absent ou du mauvais type. */
 internal fun elementDepuis(champs: Map<String, Any?>): Element? {
     val lu = Champs(champs)
@@ -136,6 +207,8 @@ internal fun elementDepuis(champs: Map<String, Any?>): Element? {
         "liste" -> liste(lu)
         "chaine" -> chaine(lu)
         "marque" -> choix(lu)
+        "film-favori" -> favori(lu)
+        "position" -> position(lu)
         "guide" -> Element.Guide(lu.texte("adresse"))
         "fin" -> Element.Fin(lu.entier("lignes"))
         else -> null
@@ -178,6 +251,38 @@ private fun choix(lu: Champs): Element.Choix? {
     val nom = lu.texte("genre")
     return Genre.entries.firstOrNull { it.name == nom }?.let { Element.Choix(Marque(it, trace)) }
 }
+
+private fun favori(lu: Champs) =
+    Element.FilmFavori(
+        cle = lu.texte("cle"),
+        empreinte = lu.texte("empreinte"),
+        nom = lu.texte("nom"),
+        conteneur = lu.texte("conteneur"),
+        adulte = lu.booleen("adulte"),
+        verrous = lu.textes("verrous"),
+        affiche = lu.texteOuNul("affiche"),
+        annee = lu.texteOuNul("annee"),
+        note = lu.texteOuNul("note"),
+        quand = lu.entier("quand"),
+    )
+
+private fun position(lu: Champs) =
+    Element.Position(
+        cle = lu.texte("cle"),
+        empreinte = lu.texte("empreinte"),
+        titre = lu.texte("titre"),
+        nom = lu.texte("nom"),
+        conteneur = lu.texte("conteneur"),
+        adulte = lu.booleen("adulte"),
+        verrous = lu.textes("verrous"),
+        affiche = lu.texteOuNul("affiche"),
+        saison = lu.petitOuNul("saison"),
+        episode = lu.petitOuNul("episode"),
+        positionMs = lu.entier("position"),
+        dureeMs = lu.entier("duree"),
+        vu = lu.booleen("vu"),
+        quand = lu.entier("quand"),
+    )
 
 private fun octets(hexa: String): ByteArray {
     if (hexa.length != 2 * CLE_OCTETS || hexa.any { it !in "0123456789abcdef" }) refuser()

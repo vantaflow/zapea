@@ -11,7 +11,6 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.lecture.Constat
 import app.zapea.coeur.lecture.Panne
-import app.zapea.coeur.listes.Genre
 import app.zapea.tv.donnees.OUI
 import app.zapea.tv.donnees.REPRISE
 import kotlinx.coroutines.runBlocking
@@ -240,28 +239,6 @@ class EcranChainesTest : EssaiTele() {
         revenirApresFermetureParAndroid()
         attendreOuverte("a:B")
         regle.attendre("video")
-    }
-
-    /** Android garde la place en clair, hors de l'application : le nom d'un groupe verrouillé n'en fait pas partie. */
-    @Test
-    fun seulUnGroupeLibreSeRetrouveApresUneFermetureParAndroid() {
-        val liste = ajouter("Ma liste", "A/Info/1", "B/Nuit/2")
-        runBlocking {
-            services.parental.choisir("0042", null)
-            donnees.marquerGroupe(liste, "Nuit", Genre.VERROU, true)
-        }
-        commencer()
-        attendreAnnonce(phrase(R.string.groupe_toutes))
-        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
-        attendreAnnonce("Info (1)")
-        revenirApresFermetureParAndroid()
-        attendreAnnonce("Info (1)")
-
-        regle.waitUntil(20_000) { runCatching { regle.onNodeWithTag("chaines").assertIsFocused() }.isSuccess }
-        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
-        attendreAnnonce("Nuit (1)")
-        revenirApresFermetureParAndroid()
-        attendreAnnonce(phrase(R.string.groupe_toutes))
     }
 
     @Test
