@@ -190,7 +190,7 @@ private fun Icones(
                             FocusDirection.Left ->
                                 if (menu.maintenue) cancelFocusChange() else menu.demandeur(ici).requestFocus()
                             // « Bas » depuis la dernière rangée ne doit pas sauter sur les réglages.
-                            FocusDirection.Up, FocusDirection.Down, FocusDirection.Right -> cancelFocusChange()
+                            FocusDirection.Right -> cancelFocusChange()
                             else -> Unit
                         }
                     }

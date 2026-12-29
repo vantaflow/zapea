@@ -165,7 +165,6 @@ internal fun EcranProjection(
     }
     Effet(marquages) { fermerSi(donnees.films.actuel(titre)?.verrouille != false) }
     // Une mise à jour a pu le ranger ailleurs. S'il manque un instant pendant qu'elle s'écrit, il continue.
-    Effet(changements) { fermerSi(donnees.films.actuel(titre)?.verrouille == true) }
     Effet(ici) { suiteConnue = suiteDe(ici, services) }
     val finie = seance?.finie == true
     Effet(finie, ici.video) {

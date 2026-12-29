@@ -242,7 +242,7 @@ internal fun EcranTele(
         }
     }
     val verrouDerriere = vision != null && accueil.vedette?.chaine?.verrouillee == true
-    val aFermer = verrouDerriere || vision?.resteDerriereLAccueil() == false
+    val aFermer = !verrouDerriere && vision?.resteDerriereLAccueil() == false
     Effet(mode, aFermer) { if (mode == Mode.ACCUEIL && aFermer) zappeur.fermer() }
     Effet(pret, mode, depuisVideo, vision == null) { if (pret) surVideo = vision != null && regardeLaVideo() }
     Effet(chaines.place) { chaines.place?.let { souvenir = it } }

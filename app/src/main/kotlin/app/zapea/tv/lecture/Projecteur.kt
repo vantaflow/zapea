@@ -166,7 +166,6 @@ class Projecteur(
         nouvelle: Seance,
     ) {
         // Demandée juste avant de passer derrière : elle est oubliée, avec le code donné pour elle.
-        if (!devant()) return fermer()
         connue = positionMs
         seance.value = nouvelle
         ouverture =

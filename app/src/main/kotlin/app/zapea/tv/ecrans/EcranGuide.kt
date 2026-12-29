@@ -180,7 +180,7 @@ private fun Contenu(
             modifier = Modifier.fillMaxWidth().weight(1f).focusProperties { up = haut },
             focus = focus,
             logo = { ligne -> logo(ligne, COTE_DE_LIGNE) },
-            maintenant = rememberMaintenant(services.horloge),
+            maintenant = remember { services.horloge() },
             choisir = choisir,
         )
     }
