@@ -50,7 +50,7 @@ class EcranRechercheTest : EssaiTele() {
         appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
         regle.attendre("trouvee-0").assertIsFocused()
         appuyer(KeyEvent.KEYCODE_BACK)
-        regle.attendre("chaines")
+        regle.attendre("accueil")
 
         reseau.value = true
         regle.attendre("chercher").performClick()

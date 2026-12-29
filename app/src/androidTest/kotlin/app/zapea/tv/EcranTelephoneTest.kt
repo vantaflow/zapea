@@ -71,7 +71,7 @@ class EcranTelephoneTest : EssaiEcrans() {
         reponses["/liste.m3u"] = { ReponseEssai(corps = m3uFabriquee(300)) }
         ouvrirLaPage()
         val envoi = envoyer("/liste", "type=M3U&adresse=localhost%3A${http.port}%2Fliste.m3u".toByteArray())
-        regle.attendre("chaines")
+        regle.attendre("accueil")
         assertEquals(200, envoi.get())
         assertEquals(300, listes().single().chaines)
     }
@@ -97,7 +97,7 @@ class EcranTelephoneTest : EssaiEcrans() {
         val fichier = m3uFabriquee(2_000, "http://exemple.invalid/$code").readBytes()
         ouvrirLaPage()
         val envoi = envoyer("/fichier", fichier, "application/octet-stream")
-        regle.attendre("chaines")
+        regle.attendre("accueil")
         assertEquals(200, envoi.get())
         assertEquals(2_000, listes().single().chaines)
         verifierAucuneTrace(contexte, code)

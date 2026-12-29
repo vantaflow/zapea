@@ -25,7 +25,6 @@ class EcranGuideTest : EssaiGuide() {
         guide("a", "b", "c")
         commencer()
         regle.attendre("chaines").assertIsFocused()
-        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
         appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
         // La fiche de la chaîne choisie, dès la liste.
         attendreTexte("fiche-titre", "Émission 2 de a")

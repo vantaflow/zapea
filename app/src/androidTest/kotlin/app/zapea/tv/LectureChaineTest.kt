@@ -80,6 +80,7 @@ class LectureChaineTest : EssaiEcrans() {
             donnees.regler("droits_acceptes", "oui")
         }
         rouvrirEcrans()
+        ouvrirChaines()
         regle.attendre("chaine-choisi").performClick()
     }
 
@@ -137,6 +138,32 @@ class LectureChaineTest : EssaiEcrans() {
         appuyer(KeyEvent.KEYCODE_DPAD_UP)
         attendreImage("/v3.ts")
         assertEquals(listOf("ouvre 1", "ferme 1", "ouvre 2", "ferme 2", "ouvre 3"), connexions.toList())
+    }
+
+    /** La vraie vidéo, sous la liste : ni coupée, ni rouverte, ni arrêtée. */
+    @Test
+    fun laListeSOuvreSansCouperLImage() {
+        val octets = contexte.assets.open("essais/aac.ts").use { it.readBytes() }
+        val chaines = (1..2).joinToString("") { "#EXTINF:-1,C$it\nhttp://localhost:${http.port}/v$it.ts\n" }
+        reponses["/liste"] = { texte("#EXTM3U\n$chaines") }
+        (1..2).forEach { numero ->
+            reponses["/v$numero.ts"] = {
+                demandes += it
+                connexions += "ouvre $numero"
+                ReponseEssai(corps = SansFin(octets, "$numero"))
+            }
+        }
+        commencer(Acces.M3u("http://localhost:${http.port}/liste"))
+        attendreImage("/v1.ts")
+        val avant = constat().positionMs
+        appuyer(KeyEvent.KEYCODE_DPAD_LEFT)
+        regle.attendre("chaine-choisi")
+        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
+        regle.waitUntil(20_000) { constat().positionMs > avant + 500 }
+        assertTrue(constat().imageAffichee)
+        appuyer(KeyEvent.KEYCODE_BACK)
+        regle.attendre("video")
+        assertEquals(listOf("ouvre 1"), connexions.toList())
     }
 
     @Test

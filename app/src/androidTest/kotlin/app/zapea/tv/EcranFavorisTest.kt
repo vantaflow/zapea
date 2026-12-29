@@ -24,10 +24,9 @@ class EcranFavorisTest : EssaiTele() {
         ajouter("Deux", "C/Sport/3")
         commencer()
         regle.attendre("chaines").assertIsFocused()
-        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        appuyer(KeyEvent.KEYCODE_DPAD_LEFT)
         attendreAnnonce(phrase(R.string.groupe_favoris))
         regle.attendre("colonne-vide").assertTextContains(phrase(R.string.favoris_vides))
-        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
         appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
         attendreAnnonce("A")
         appuyerLong(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -70,14 +69,15 @@ class EcranFavorisTest : EssaiTele() {
         regle.attendre("chaine-choisi").performTouchInput { longClick() }
         regle.attendre("action-masquer").performClick()
         attendreAnnonce("B")
-        // Un groupe, avec le bouton « Options ».
-        appuyer(KeyEvent.KEYCODE_DPAD_LEFT)
-        appuyer(KeyEvent.KEYCODE_DPAD_DOWN, fois = 2)
+        // Un groupe, depuis son onglet, avec la touche Menu.
+        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT, fois = 2)
         attendreAnnonce("Sport (1)")
-        regle.attendre("ligne-options").performClick()
+        appuyer(KeyEvent.KEYCODE_DPAD_UP)
+        appuyer(KeyEvent.KEYCODE_MENU)
         regle.attendre("action-masquer").assertIsFocused()
         appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
-        regle.waitUntil(20_000) { !annonce().contains("Sport") }
+        // La liste est revenue, sans lui : absente, elle ne prouverait rien.
+        regle.waitUntil(20_000) { annonce().let { it.isNotEmpty() && "Sport" !in it } }
 
         regle.allerAuxReglages()
         regle.cliquer("masquees")

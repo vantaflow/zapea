@@ -6,6 +6,9 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -151,29 +155,35 @@ private fun PaveCode(
     val lu = stringResource(R.string.code_avancement, saisi.length, CHIFFRES_CODE)
     Column(
         modifier =
-            Modifier.testTag("saisie-code").onPreviewKeyEvent { evenement ->
+            Modifier.width(LARGEUR_PAVE).testTag("saisie-code").onPreviewKeyEvent { evenement ->
                 val chiffre = chiffre(evenement.nativeKeyEvent.keyCode)
                 val premierAppui = evenement.type == KeyEventType.KeyDown && evenement.nativeKeyEvent.repeatCount == 0
                 if (chiffre != null && actif && premierAppui) ajouter(chiffre)
                 chiffre != null
             },
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Texte(titre, taille = 22)
+        TitreDePanneau(titre)
         val points = "●".repeat(saisi.length) + "○".repeat(CHIFFRES_CODE - saisi.length)
-        Texte(points, Modifier.testTag("code-points").semantics { contentDescription = lu }, taille = 28)
-        if (message != null) Texte(message, Modifier.testTag("code-message"))
+        val place = Modifier.fillMaxWidth().testTag("code-points").semantics { contentDescription = lu }
+        Texte(points, place, taille = 28, alignement = TextAlign.Center)
+        if (message != null) NoteDePanneau(message, Modifier.testTag("code-message"))
         if (actif) {
             (1..9).chunked(3).forEach { ligne ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ligne.forEach { c -> Bouton("$c", selection.de("code-$c")) { ajouter(c) } }
-                }
+                Row { ligne.forEach { c -> Touche("$c", "code-$c", selection) { ajouter(c) } } }
+            }
+            Row {
+                Spacer(Modifier.weight(1f))
+                Touche("0", "code-0", selection) { ajouter(0) }
+                Spacer(Modifier.weight(1f))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (actif) Bouton("0", selection.de("code-0")) { ajouter(0) }
-            Bouton(stringResource(R.string.annuler), selection.de("code-annuler"), action = annuler)
-            if (aide != null) Bouton(stringResource(R.string.code_oublie), selection.de("code-oublie"), action = aide)
+        val centre = TextAlign.Center
+        val sortie = selection.de("code-annuler").fillMaxWidth()
+        Bouton(stringResource(R.string.annuler), sortie, alignement = centre, action = annuler)
+        if (aide != null) {
+            val oubli = selection.de("code-oublie").fillMaxWidth()
+            Bouton(stringResource(R.string.code_oublie), oubli, alignement = centre, action = aide)
         }
     }
 }
@@ -181,10 +191,10 @@ private fun PaveCode(
 @Composable
 private fun AideCode(fermer: () -> Unit) {
     val selection = rememberSelection("aide-fermer")
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Texte(stringResource(R.string.code_oublie), taille = 22)
-        Texte(stringResource(R.string.code_aide), Modifier.testTag("code-aide"))
-        Bouton(stringResource(R.string.retour), selection.de("aide-fermer"), action = fermer)
+    Column(Modifier.width(420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        TitreDePanneau(stringResource(R.string.code_oublie))
+        NoteDePanneau(stringResource(R.string.code_aide), Modifier.testTag("code-aide"))
+        Bouton(stringResource(R.string.retour), selection.de("aide-fermer").fillMaxWidth(), action = fermer)
     }
 }
 

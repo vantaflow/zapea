@@ -10,14 +10,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import app.zapea.tv.R
+import app.zapea.tv.donnees.OUI
 import app.zapea.tv.donnees.REPRISE
-import app.zapea.tv.lecture.NON
 import kotlinx.coroutines.launch
 
 /** Tout ce qui se règle, au même endroit. */
 @Composable
-fun EcranReglages(
+internal fun EcranReglages(
     services: Services,
+    menu: EtatMenu,
+    aller: (Principal) -> Unit,
     ouvrir: (Route) -> Unit,
     retour: () -> Unit,
 ) {
@@ -28,30 +30,34 @@ fun EcranReglages(
     val selection = rememberSelection("vos-listes")
     var perdus by remember { mutableIntStateOf(0) }
     Effet(listes, marques) { perdus = services.donnees.nombreVerrousSansChaine() }
-    Page(stringResource(R.string.reglages), selection, retour) {
-        if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
-        Bouton(stringResource(R.string.vos_listes), selection.de("vos-listes")) { ouvrir(Route(Ecran.LISTES)) }
-        if (listes?.isEmpty() == true) {
-            Texte(stringResource(R.string.aucune_liste), Modifier.testTag("aucune-liste"))
-            Bouton(stringResource(R.string.ajouter_liste), selection.de("ajouter")) { ouvrir(Route(Ecran.AJOUTER)) }
-        }
-        listes.orEmpty().forEach { liste ->
-            val etat = stringResource(R.string.liste_etat, liste.nom, liste.enClair(lues[liste.id]))
-            Texte(etat, Modifier.testTag("etat-liste-${liste.id}"), taille = 16)
-        }
-        Bouton(stringResource(R.string.vos_guides), selection.de("guides")) { ouvrir(Route(Ecran.GUIDES)) }
-        Bouton(stringResource(R.string.lecture), selection.de("lecture")) { ouvrir(Route(Ecran.LECTURE)) }
-        Bouton(stringResource(R.string.chaines_masquees), selection.de("masquees")) { ouvrir(Route(Ecran.MASQUEES)) }
-        val parental =
-            if (perdus > 0) {
-                stringResource(R.string.controle_a_revoir, perdus)
-            } else {
-                stringResource(R.string.controle_parental)
+    AvecMenu(Principal.REGLAGES, services, menu, aller, versContenu = { selection.demander() }) {
+        Page(stringResource(R.string.reglages), selection, retour, LesMesures.bords) {
+            if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
+            Bouton(stringResource(R.string.vos_listes), selection.de("vos-listes")) { ouvrir(Route(Ecran.LISTES)) }
+            if (listes?.isEmpty() == true) {
+                Texte(stringResource(R.string.aucune_liste), Modifier.testTag("aucune-liste"))
+                Bouton(stringResource(R.string.ajouter_liste), selection.de("ajouter")) { ouvrir(Route(Ecran.AJOUTER)) }
             }
-        Bouton(parental, selection.de("parental")) { ouvrir(Route(Ecran.PARENTAL)) }
-        Bouton(stringResource(R.string.sauvegarde), selection.de("sauvegarde")) { ouvrir(Route(Ecran.SAUVEGARDE)) }
-        Bouton(stringResource(R.string.langue), selection.de("langue")) { ouvrir(Route(Ecran.LANGUE)) }
-        Bouton(stringResource(R.string.a_propos), selection.de("a-propos")) { ouvrir(Route(Ecran.A_PROPOS)) }
+            listes.orEmpty().forEach { liste ->
+                val etat = stringResource(R.string.liste_etat, liste.nom, liste.enClair(lues[liste.id]))
+                Texte(etat, Modifier.testTag("etat-liste-${liste.id}"), taille = 16)
+            }
+            Bouton(stringResource(R.string.vos_guides), selection.de("guides")) { ouvrir(Route(Ecran.GUIDES)) }
+            Bouton(stringResource(R.string.lecture), selection.de("lecture")) { ouvrir(Route(Ecran.LECTURE)) }
+            Bouton(stringResource(R.string.chaines_masquees), selection.de("masquees")) {
+                ouvrir(Route(Ecran.MASQUEES))
+            }
+            val parental =
+                if (perdus > 0) {
+                    stringResource(R.string.controle_a_revoir, perdus)
+                } else {
+                    stringResource(R.string.controle_parental)
+                }
+            Bouton(parental, selection.de("parental")) { ouvrir(Route(Ecran.PARENTAL)) }
+            Bouton(stringResource(R.string.sauvegarde), selection.de("sauvegarde")) { ouvrir(Route(Ecran.SAUVEGARDE)) }
+            Bouton(stringResource(R.string.langue), selection.de("langue")) { ouvrir(Route(Ecran.LANGUE)) }
+            Bouton(stringResource(R.string.a_propos), selection.de("a-propos")) { ouvrir(Route(Ecran.A_PROPOS)) }
+        }
     }
 }
 
@@ -62,13 +68,13 @@ fun EcranLecture(
 ) {
     val portee = rememberPortee()
     val selection = rememberSelection("reprise")
-    var reprise by remember { mutableStateOf(true) }
-    Effet(Unit) { reprise = services.donnees.reglage(REPRISE) != NON }
+    var reprise by remember { mutableStateOf(false) }
+    Effet(Unit) { reprise = services.donnees.reglage(REPRISE) == OUI }
     Page(stringResource(R.string.lecture), selection, retour) {
         val texte = if (reprise) R.string.reprise_oui else R.string.reprise_non
         Bouton(stringResource(texte), selection.de("reprise")) {
             reprise = !reprise
-            portee.launch { services.donnees.regler(REPRISE, if (reprise) null else NON) }
+            portee.launch { services.donnees.regler(REPRISE, if (reprise) OUI else null) }
         }
     }
 }

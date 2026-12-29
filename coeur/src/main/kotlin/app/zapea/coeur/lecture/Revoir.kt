@@ -8,6 +8,8 @@ private const val HEURE = 60 * MINUTE
 /** Marge demandée après l'heure prévue : beaucoup de programmes finissent en retard. */
 private const val MARGE_FIN = 5 * MINUTE
 private const val PRES_DE_LA_FIN = 2 * MINUTE
+private const val PRES_DU_DIRECT = 2 * MINUTE
+private const val DEJA_COMMENCE = 2 * MINUTE
 private const val REPETITIONS_LENTES = 8
 private val MODES = setOf("xtream", "default", "append", "shift")
 
@@ -16,7 +18,8 @@ const val FORMES_RELECTURE = 2
 
 /**
  * Programme revu. [instant] : moment choisi, qui sert à retrouver le programme ; [depuis] : heure demandée
- * au fournisseur, qui change quand on avance ; [forme] : écriture d'adresse essayée.
+ * au fournisseur, qui change quand on avance ; [forme] : écriture d'adresse essayée ; [commencee] : choisi pendant
+ * qu'il passait encore, pour le voir depuis son début.
  */
 data class Revue(
     val instant: Long,
@@ -25,6 +28,7 @@ data class Revue(
     val titre: String? = null,
     val depuis: Long = debut,
     val forme: Int = 0,
+    val commencee: Boolean = false,
 )
 
 enum class Disponible { OUI, PAS_FINI, TROP_ANCIEN, SANS_RELECTURE }
@@ -43,6 +47,17 @@ fun disponible(
         debut < maintenant - maxOf(1, jours) * JOUR_MS -> Disponible.TROP_ANCIEN
         else -> Disponible.OUI
     }
+
+/** Vrai si le programme qui passe, commencé à [debut], peut se voir depuis son début. */
+fun depuisLeDebut(
+    mode: String?,
+    jours: Int,
+    debut: Long,
+    maintenant: Long,
+): Boolean {
+    val passe = disponible(mode, jours, debut, maintenant, maintenant)
+    return passe == Disponible.OUI && maintenant - debut >= DEJA_COMMENCE
+}
 
 /** Au plus près de [heure], dans ce qui peut déjà se revoir. */
 fun Revue.borner(
@@ -64,6 +79,12 @@ fun Revue.finDemandee(maintenant: Long): Long = minOf(fin + MARGE_FIN, maintenan
 
 /** Un flux qui s'arrête là est arrivé au bout ; plus tôt, il a été coupé. */
 fun Revue.finie(heure: Long): Boolean = heure >= fin - PRES_DE_LA_FIN
+
+/** Il passe encore, et le flux s'arrête à l'heure présente : la suite est le direct. */
+fun Revue.rejointLeDirect(
+    heure: Long,
+    maintenant: Long,
+): Boolean = commencee && heure >= maintenant - PRES_DU_DIRECT
 
 /** Pas d'un appui sur gauche ou droite. Une touche maintenue finit par aller plus vite. */
 fun saut(repetitions: Int): Long = if (repetitions < REPETITIONS_LENTES) MINUTE else 5 * MINUTE

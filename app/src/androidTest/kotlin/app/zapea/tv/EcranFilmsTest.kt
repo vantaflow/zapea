@@ -71,7 +71,7 @@ class EcranFilmsTest : EssaiFilms() {
         regle.souris("fermer")
         attendreGrille("Une série")
         regle.souris("fermer")
-        regle.attendre("chaines")
+        regle.attendre("accueil")
     }
 
     /** Une catégorie seulement traversée n'est pas demandée : le fournisseur ne voit que ce qui est ouvert. */
@@ -158,7 +158,7 @@ class EcranFilmsTest : EssaiFilms() {
         val enCours = services.films.enCours
         regle.waitUntil(20_000) { enCours.value.isNotEmpty() }
         appuyer(KeyEvent.KEYCODE_BACK)
-        regle.attendre("chaines")
+        regle.attendre("accueil")
         regle.waitUntil(5_000) { enCours.value.isEmpty() }
     }
 

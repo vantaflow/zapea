@@ -189,6 +189,7 @@ private fun Cartes(
     }
 }
 
+@Composable
 private fun contour(choisie: Boolean): Color = if (choisie) Accent else Color.Transparent
 
 /** Sans affiche, le titre occupe toute la carte : elle reste lisible. */

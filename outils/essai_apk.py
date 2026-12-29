@@ -69,6 +69,20 @@ def attendre_texte(appareil, motif, attendre, valeur=None):
     raise Echec(f'texte absent de l\'écran : {motif.pattern} {valeur or ""}')
 
 
+def descendre_au_bouton(appareil, motif, attendre):
+    """Attend un bouton ; s'il est sous le bord de l'écran, descend jusqu'à lui comme avec la télécommande."""
+    for essai in range(ESSAIS):
+        try:
+            if any(re.fullmatch(motif, texte) for texte, _bornes in lire_ecran(appareil)):
+                return
+        except (Echec, ET.ParseError):
+            pass  # écran en cours de changement : on relit
+        if essai > 1:
+            appareil('shell', 'input', 'keyevent', 'DPAD_DOWN')
+        attendre(1)
+    raise Echec(f'bouton introuvable, même en descendant : {motif}')
+
+
 def centre(appareil, motif):
     for texte, bornes in lire_ecran(appareil):
         if re.fullmatch(motif, texte):
@@ -90,7 +104,7 @@ def aller_aux_essais(appareil, attendre, premiere_fois):
         appareil('shell', 'input', 'keyevent', 'BACK')
     # Après la mise à jour, l'écran de bienvenue ne doit pas revenir : la base a été gardée.
     for bouton in (REGLAGES, A_PROPOS, ESSAI):
-        attendre_texte(appareil, re.compile(f'({bouton})'), attendre)
+        descendre_au_bouton(appareil, bouton, attendre)
         cliquer(appareil, bouton)
 
 

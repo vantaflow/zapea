@@ -41,7 +41,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import app.zapea.coeur.guide.Cadre
 import app.zapea.coeur.guide.Case
@@ -252,7 +251,7 @@ private fun Etiquette(
         texte,
         modifier = modifier.padding(horizontal = 6.dp),
         color = TexteClair,
-        fontSize = 14.sp,
+        fontSize = enSp(14),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )

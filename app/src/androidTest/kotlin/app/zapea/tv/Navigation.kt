@@ -1,5 +1,8 @@
 package app.zapea.tv
 
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -53,6 +56,19 @@ fun ComposeTestRule.allerAuxListes() {
 }
 
 private fun ComposeTestRule.present(nom: String) = onAllNodesWithTag(nom).fetchSemanticsNodes().isNotEmpty()
+
+/** Ce que l'élément montre, puis ce qu'il dit. */
+fun SemanticsNode.lu(): String {
+    val textes = config.getOrNull(SemanticsProperties.Text)
+    val dits = config.getOrNull(SemanticsProperties.ContentDescription)
+    return (textes.orEmpty().map { it.text } + dits.orEmpty()).joinToString()
+}
+
+/** Pour une attente : nul si l'élément n'est pas là à cet instant, au lieu d'une erreur qui arrêterait l'essai. */
+fun ComposeTestRule.luSiPresent(nom: String): String? {
+    waitForIdle()
+    return onAllNodesWithTag(nom).fetchSemanticsNodes().singleOrNull()?.lu()
+}
 
 fun ComposeTestRule.onAllNodesPresent(nom: String): Boolean {
     waitForIdle()

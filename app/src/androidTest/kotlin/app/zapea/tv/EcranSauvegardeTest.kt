@@ -134,7 +134,7 @@ class EcranSauvegardeTest : EssaiTele() {
         rouvrirEcrans()
         regle.cliquer("compris-restaurer")
         restaurer()
-        regle.attendre("chaines")
+        regle.attendre("accueil")
         val revenue = runBlocking { donnees.listes().single { it.prete } }
         assertEquals(2, revenue.chaines)
         assertEquals(listOf("B"), runBlocking { donnees.favoris(revenue.id) }.map { it.nom })
@@ -173,7 +173,7 @@ class EcranSauvegardeTest : EssaiTele() {
         attendreLu("code-message", phrase(R.string.code_faux, 4))
         assertEquals(listOf("Avant", "Après"), noms())
         taper("0042")
-        regle.attendre("chaines")
+        regle.attendre("accueil")
         assertEquals(listOf("Avant"), noms())
     }
 
@@ -206,7 +206,7 @@ class EcranSauvegardeTest : EssaiTele() {
         regle.attendre("code-1").assertIsFocused()
         taper("1234")
         taper("1234")
-        regle.attendre("chaines")
+        regle.attendre("accueil")
         runBlocking {
             assertEquals(1, donnees.nombreVerrous())
             assertTrue(Parental(donnees).essayer("0042") is Reponse.Faux)
@@ -243,7 +243,7 @@ class EcranSauvegardeTest : EssaiTele() {
         regle.waitUntil(60_000) { regle.onAllNodesPresent("remplacer") }
         assertEquals(200, recu(envoi).first)
         regle.cliquer("remplacer")
-        regle.attendre("chaines")
+        regle.attendre("accueil")
         assertEquals(listOf("Une"), noms())
         verifierAucuneTrace(contexte, MOT)
     }

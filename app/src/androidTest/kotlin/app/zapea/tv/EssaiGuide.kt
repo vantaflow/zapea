@@ -1,7 +1,5 @@
 package app.zapea.tv
 
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import app.zapea.coeur.essai.FluxFabrique
@@ -42,19 +40,16 @@ abstract class EssaiGuide : EssaiTele() {
         regle.attendre("grille")
     }
 
-    protected fun lue(nom: String): String {
-        val noeud = regle.onNodeWithTag(nom).fetchSemanticsNode()
-        val textes = noeud.config.getOrNull(SemanticsProperties.Text)
-        val dits = noeud.config.getOrNull(SemanticsProperties.ContentDescription)
-        return (textes.orEmpty().map { it.text } + dits.orEmpty()).joinToString()
-    }
+    /** L'élément doit être là : absent, l'essai échoue. */
+    protected fun lue(nom: String): String = regle.onNodeWithTag(nom).fetchSemanticsNode().lu()
 
     protected fun attendreTexte(
         nom: String,
         texte: String,
     ) = try {
-        regle.waitUntil(20_000) { regle.onAllNodesPresent(nom) && lue(nom).contains(texte) }
+        regle.waitUntil(20_000) { regle.luSiPresent(nom)?.contains(texte) == true }
     } catch (e: Throwable) {
-        throw AssertionError("attendu « $texte » dans $nom, lu « ${runCatching { lue(nom) }.getOrNull()} »", e)
+        val lu = runCatching { regle.luSiPresent(nom) }.getOrNull()
+        throw AssertionError("attendu « $texte » dans $nom, lu « $lu »", e)
     }
 }

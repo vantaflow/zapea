@@ -171,8 +171,9 @@ fun Titre.video(episode: Episode? = null): Video =
         }
     }
 
-/** Début de la clé d'une série d'un compte. Celle d'une liste M3U commence par « sm: ». */
+/** Début de la clé d'une série, d'un compte ou d'une liste M3U. */
 internal const val SERIE_COMPTE = "s:"
+internal const val SERIE_M3U = "sm:"
 
 /** Adresses encore chiffrées d'un titre, avec son verrou tel qu'il est maintenant. */
 class LigneSources(
@@ -532,6 +533,18 @@ interface RequetesCatalogue {
             "WHERE l.generation > 0 AND l.active = 1 AND k.sorte = :sorte AND k.ordre >= 0 ORDER BY k.liste, k.ordre",
     )
     suspend fun montrees(sorte: Sorte): List<Categorie>
+
+    /**
+     * Faux seulement si l'on sait qu'aucune liste active n'a de film ni de série : catalogues lus, et aucune catégorie.
+     * Sans liste, on n'en sait rien.
+     */
+    @Query(
+        "SELECT NOT EXISTS (SELECT 1 FROM liste WHERE generation > 0 AND active = 1) OR EXISTS " +
+            "(SELECT 1 FROM liste l WHERE l.generation > 0 AND l.active = 1 AND (EXISTS " +
+            "(SELECT 1 FROM categorie k WHERE k.liste = l.id AND k.ordre >= 0) OR " +
+            "(SELECT COUNT(*) FROM catalogue c WHERE c.liste = l.id AND c.importee IS NOT NULL) < 2))",
+    )
+    suspend fun possibles(): Boolean
 
     @Query(
         "SELECT c.echec FROM catalogue c JOIN liste l ON l.id = c.liste WHERE l.generation > 0 AND l.active = 1 " +

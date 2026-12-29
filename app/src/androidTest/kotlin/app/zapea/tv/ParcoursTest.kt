@@ -12,8 +12,8 @@ class ParcoursTest : EssaiGuide() {
     private val pages =
         listOf("vos-listes", "guides", "lecture", "masquees", "parental", "sauvegarde", "langue", "a-propos")
 
-    /** Boutons du haut de l'accueil, et l'écran que chacun ouvre. */
-    private val hauts =
+    /** Autres icônes du menu, et l'écran que chacune ouvre. */
+    private val icones =
         listOf("guide" to "ecran-guide", "chercher" to "ecran-recherche", "films" to "ecran-films")
 
     /** Android y interdit les captures : des identifiants s'y voient. */
@@ -54,14 +54,14 @@ class ParcoursTest : EssaiGuide() {
         appuyer(KeyEvent.KEYCODE_BACK)
         regle.attendre("ouvrir-reglages").assertIsFocused()
 
-        hauts.forEach { (bouton, ecran) ->
-            aller(bouton)
+        icones.forEach { (icone, ecran) ->
+            aller(icone)
             valider()
             regle.attendre(ecran)
             regle.controlerLesNoms(ecran)
             appuyer(KeyEvent.KEYCODE_BACK)
-            regle.attendre("chaines")
-            regle.attendre(bouton).assertIsFocused()
+            regle.attendre("accueil")
+            regle.attendre(icone).assertIsFocused()
         }
     }
 
@@ -76,20 +76,21 @@ class ParcoursTest : EssaiGuide() {
             regle.attendre(page)
         }
         regle.souris("retour")
-        regle.attendre("chaines")
+        regle.attendre("accueil")
 
-        hauts.forEach { (bouton, ecran) ->
-            regle.souris(bouton)
+        icones.forEach { (icone, ecran) ->
+            regle.souris(icone)
             regle.attendre(ecran)
             regle.souris("fermer")
-            regle.attendre("chaines")
+            regle.attendre("accueil")
         }
 
+        regle.souris("ouvrir-chaines")
         regle.souris("chaine-choisi")
         attendreVideo()
-        listOf("reglages" to "son-et-image", "numero" to "chiffre-1").forEach { (bouton, ecran) ->
+        listOf(listOf("reglages") to "son-et-image", listOf("plus", "numero") to "chiffre-1").forEach { (noms, ecran) ->
             regle.souris("video")
-            regle.souris(bouton)
+            noms.forEach { regle.souris(it) }
             regle.attendre(ecran)
             regle.controlerLesNoms(ecran)
             regle.souris("fermer")
@@ -97,6 +98,7 @@ class ParcoursTest : EssaiGuide() {
         }
         // Deux chaînes portent le numéro 2 : le choix se quitte aussi sans choisir.
         regle.souris("video")
+        regle.souris("plus")
         regle.souris("numero")
         regle.souris("chiffre-2")
         regle.souris("valider")

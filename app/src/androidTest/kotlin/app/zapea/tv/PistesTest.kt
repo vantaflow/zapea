@@ -51,6 +51,7 @@ class PistesTest : EssaiEcrans() {
             donnees.regler("droits_acceptes", "oui")
         }
         rouvrirEcrans()
+        ouvrirChaines()
         regle.attendre("chaine-choisi").performClick()
         regle.waitUntil(20_000) { constat().imageAffichee }
         commander("reglages")

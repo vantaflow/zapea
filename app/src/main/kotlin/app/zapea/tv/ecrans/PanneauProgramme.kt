@@ -1,12 +1,11 @@
 package app.zapea.tv.ecrans
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -54,25 +53,26 @@ internal fun PanneauProgramme(
     val revoir = disponible == Disponible.OUI
     val selection = rememberSelection(if (revoir) "programme-revoir" else "programme-regarder")
     BackHandler(onBack = fermer)
-    val cadre = Modifier.background(Fond).padding(24.dp)
-    Box(cadre.testTag("programme").retenirLaSelection()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (vise.titre != null) Texte(vise.titre, taille = 22, lignes = 2)
+    Panneau(Modifier.testTag("programme").retenirLaSelection()) {
+        Column(Modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val large = Modifier.fillMaxWidth()
+            if (vise.titre != null) TitreDePanneau(vise.titre)
             if (revoir) {
                 val texte = if (vise.regard.chaine.verrouillee) R.string.revoir_moment else R.string.revoir_debut
-                Bouton(stringResource(texte), selection.de("programme-revoir")) { regarder(vise.revoir()) }
+                Bouton(stringResource(texte), selection.de("programme-revoir").then(large)) { regarder(vise.revoir()) }
             } else if (vise.fin <= maintenant) {
                 val texte =
                     if (disponible == Disponible.TROP_ANCIEN) R.string.revoir_trop_ancien else R.string.revoir_absent
-                Texte(stringResource(texte), Modifier.testTag("programme-message"))
+                NoteDePanneau(stringResource(texte), Modifier.testTag("programme-message"))
             }
-            Bouton(stringResource(R.string.guide_regarder), selection.de("programme-regarder")) {
+            Bouton(stringResource(R.string.guide_regarder), selection.de("programme-regarder").then(large)) {
                 regarder(vise.regard)
             }
             if (revenir != null) {
-                Bouton(stringResource(R.string.guide_revenir), selection.de("programme-maintenant"), action = revenir)
+                val place = selection.de("programme-maintenant").then(large)
+                Bouton(stringResource(R.string.guide_revenir), place, action = revenir)
             }
-            Bouton(stringResource(R.string.fermer), selection.de("programme-fermer"), action = fermer)
+            Bouton(stringResource(R.string.fermer), selection.de("programme-fermer").then(large), action = fermer)
         }
     }
 }

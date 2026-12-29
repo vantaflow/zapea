@@ -2,22 +2,94 @@ package app.zapea.tv.ecrans
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.zapea.coeur.lecture.CauseArret
 import app.zapea.tv.R
 import app.zapea.tv.lecture.EtatLecture
+import app.zapea.tv.lecture.Vision
+import app.zapea.tv.listes.Logos
+
+/** Part de l'écran où finit le message ; les boutons commencent dessous, quelle que soit sa longueur. */
+private const val FIN_DU_MESSAGE = 0.58f
+
+/** Lueur derrière le logo : légère, pour que le message se lise partout. */
+internal const val LUEUR = 0.55f
+
+/**
+ * Cache l'image de la chaîne précédente jusqu'à l'arrivée de la nouvelle, et dit ce qui se passe. Une radio y reste.
+ * Verrouillée, la chaîne n'y montre qu'un cadenas. [muet] : un panneau est posé au milieu, seul le fond reste.
+ */
+@Composable
+internal fun Voile(
+    vision: Vision?,
+    logos: Logos,
+    muet: Boolean = false,
+) {
+    val couleurs = LesCouleurs
+    val chaine = vision?.regard?.chaine
+    val teinte = couleurs.teinte(chaine?.nom.orEmpty())
+    Box(Modifier.fillMaxSize().testTag("voile")) {
+        Spacer(
+            Modifier.fillMaxSize().calque().drawWithCache {
+                val centre = Offset(size.width / 2, size.height * 0.4f)
+                val couleursDuHalo = listOf(teinte.copy(alpha = LUEUR), teinte.copy(alpha = 0f))
+                val halo = Brush.radialGradient(couleursDuHalo, centre, size.maxDimension * 0.45f)
+                onDrawBehind {
+                    drawRect(couleurs.fond)
+                    if (chaine != null) drawRect(halo)
+                }
+            },
+        )
+        if (vision != null && chaine != null && !muet) {
+            Column(
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(FIN_DU_MESSAGE).padding(horizontal = 48.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Bottom,
+            ) {
+                Tuile(chaine.nom, rememberLogo(chaine, logos, grand = true), 96.dp)
+                val nom = Modifier.padding(top = 18.dp)
+                Texte(chaine.numerote(), nom, taille = 28, lignes = 2, gras = true, alignement = TextAlign.Center)
+                if (vision.etat !is EtatLecture.Image) {
+                    Texte(
+                        messageLecture(vision.etat),
+                        Modifier
+                            .padding(top = 8.dp)
+                            .testTag("message-lecture")
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        couleur = couleurs.texteDoux,
+                        alignement = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
 
 /** Deux actions sous le message. Haut, bas et les touches de chaîne continuent de zapper. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EcranPanne(
     commandes: Commandes,
@@ -25,18 +97,25 @@ internal fun EcranPanne(
     direct: (() -> Unit)? = null,
 ) {
     val selection = rememberSelection("reessayer")
-    Box(
-        Modifier.fillMaxSize().onPreviewKeyEvent { evenement ->
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp).onPreviewKeyEvent { evenement ->
             val action = commandes.zapping(evenement.nativeKeyEvent.keyCode)
             if (evenement.type == KeyEventType.KeyDown) action?.invoke()
             action != null
         },
     ) {
-        Row(
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        Spacer(Modifier.weight(FIN_DU_MESSAGE))
+        FlowRow(
+            modifier = Modifier.weight(1f - FIN_DU_MESSAGE).fillMaxWidth().padding(top = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Bouton(stringResource(R.string.reessayer), selection.de("reessayer"), action = reessayer)
+            Bouton(
+                stringResource(R.string.reessayer),
+                selection.de("reessayer"),
+                principal = true,
+                action = reessayer,
+            )
             if (direct != null) {
                 Bouton(stringResource(R.string.revenir_direct), selection.de("revue-direct"), action = direct)
             }

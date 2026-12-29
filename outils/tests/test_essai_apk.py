@@ -15,11 +15,14 @@ class FauxAppareil:
     """Joue la box : garde le témoin entre deux versions, sauf si on demande une panne."""
 
     def __init__(self, perd_temoin=False, souris=True, fleches=True, entree=True, refuse_maj=False,
-                 oublie_droits=False):
+                 oublie_droits=False, sous_le_bord=0):
         self.perd_temoin, self.souris, self.fleches = perd_temoin, souris, fleches
         self.entree, self.refuse_maj = entree, refuse_maj
         self.version, self.temoin, self.choix, self.bas = 0, 'ABC234', None, 0
+        self.descendu = 0
         self.oublie_droits, self.ecran = oublie_droits, 'bienvenue'
+        # Appuis sur la flèche avant que « À propos » se voie, dans les réglages.
+        self.sous_le_bord = sous_le_bord
 
     def __call__(self, *args):
         if args[0] == 'install':
@@ -34,7 +37,10 @@ class FauxAppareil:
         if 'resolve-activity' in commande:
             return 'app.zapea.tv/.MainActivity' if self.entree else 'No activity found'
         if 'DPAD_DOWN' in commande and self.fleches:
-            self.bas += 1
+            if self.ecran == 'essais':
+                self.bas += 1
+            else:
+                self.descendu += 1
         if 'DPAD_CENTER' in commande:
             if self.ecran == 'bienvenue':
                 self.ecran = 'ajouter'
@@ -47,12 +53,14 @@ class FauxAppareil:
         if 'mouse tap' in commande and self.souris:
             suites = {'chaines': 'reglages', 'reglages': 'a-propos', 'a-propos': 'essais'}
             if self.ecran in suites:
-                self.ecran = suites[self.ecran]
+                self.ecran, self.descendu = suites[self.ecran], 0
             else:
                 self.choix = (int(args[-1]) - 20) // 100
         autres = {'bienvenue': 'J’ai compris, ajouter une liste', 'ajouter': 'Compte Xtream',
                   'chaines': 'Réglages', 'reglages': 'À propos', 'a-propos': 'Écran d’essai',
                   'autre-essai': 'Essai du guide'}
+        if 'cat' in args and self.ecran == 'reglages' and self.descendu < self.sous_le_bord:
+            return f'<hierarchy>{noeud("Vos listes")}</hierarchy>'
         if 'cat' in args and self.ecran in autres:
             return f'<hierarchy>{noeud(autres[self.ecran])}</hierarchy>'
         if 'cat' in args:
@@ -72,6 +80,11 @@ def lancer(**panne):
 class Essai(unittest.TestCase):
     def test_parcours_complet(self):
         self.assertEqual(lancer(), 'ABC234')
+
+    def test_un_bouton_sous_le_bord_se_trouve_en_descendant(self):
+        self.assertEqual(lancer(sous_le_bord=6), 'ABC234')
+        with self.assertRaises(e.Echec):
+            lancer(sous_le_bord=99)
 
     def test_pannes_detectees(self):
         for panne in ({'perd_temoin': True}, {'souris': False}, {'fleches': False}, {'entree': False}, {'refuse_maj': True},

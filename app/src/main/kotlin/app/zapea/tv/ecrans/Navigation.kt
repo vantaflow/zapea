@@ -21,15 +21,18 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.zapea.coeur.lecture.Rythme
 import app.zapea.coeur.listes.EtatCompte
+import app.zapea.coeur.listes.Sorte
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.TypeListe
 import app.zapea.tv.R
 import app.zapea.tv.donnees.Accord
+import app.zapea.tv.donnees.Commence
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.DonneesGuide
 import app.zapea.tv.donnees.LANGUE
@@ -82,6 +85,7 @@ class Services(
 }
 
 enum class Ecran {
+    /** Accueil, chaînes, guide, recherche et vidéo. Nom gardé : Android a pu retenir une pile qui le contient. */
     CHAINES,
     LISTES,
     LISTE,
@@ -168,7 +172,9 @@ fun AppZapea(
         avis = false
     }
     AvecLangue(langue) {
-        CompositionLocalProvider(LocalPanne provides panne) {
+        val largeur = LocalConfiguration.current.screenWidthDp
+        val apparence = remember(largeur) { Apparence(mesures = mesuresPour(largeur)) }
+        CompositionLocalProvider(LocalPanne provides panne, LocalApparence provides apparence) {
             Box(Modifier.fillMaxSize().background(Fond)) {
                 when (droits) {
                     null -> Unit
@@ -202,12 +208,52 @@ private fun Pile(
     var aCorriger by remember { mutableStateOf<Acces?>(null) }
     // Une seule reprise par ouverture : revenir d'un autre écran ne relance rien.
     var aReprendre by rememberSaveable { mutableStateOf(pile.size == 1) }
+    // Accueil, chaînes, guide ou recherche : ce qui revient quand on quitte un autre écran.
+    var lieu by rememberSaveable { mutableStateOf(Principal.ACCUEIL) }
+    var retrouver by remember { mutableStateOf<Retrouver?>(null) }
+    var sorte by remember { mutableStateOf(Sorte.FILM) }
+    var vise by remember { mutableStateOf<Commence?>(null) }
+    val menu = remember { EtatMenu(services.donnees.films) }
     val route = pile.last()
     val retour: () -> Unit = {
         if (pile.size > 1) garde.removeState(pile.removeAt(pile.lastIndex).enTexte())
     }
     val racine: () -> Unit = { while (pile.size > 1) retour() }
+    // Un ajout ou une restauration finie : l'accueil s'ouvre comme au lancement.
+    val fini: () -> Unit = {
+        retrouver = null
+        racine()
+    }
     val ouvrir: (Route) -> Unit = { if (it != pile.last()) pile += it }
+    // De ces deux-là, Retour ramène à l'accueil, sur l'icône de l'écran quitté.
+    val quitterVers: (Principal, Ecran) -> Unit = { principal, ecran ->
+        racine()
+        lieu = Principal.ACCUEIL
+        retrouver = Retrouver.DansLeMenu(principal)
+        ouvrir(Route(ecran))
+    }
+    val aller: (Principal) -> Unit = { voulu ->
+        vise = null
+        when (voulu) {
+            Principal.FILMS, Principal.SERIES -> {
+                sorte = if (voulu == Principal.FILMS) Sorte.FILM else Sorte.SERIE
+                quitterVers(voulu, Ecran.FILMS)
+            }
+            Principal.REGLAGES -> quitterVers(voulu, Ecran.REGLAGES)
+            else -> {
+                racine()
+                lieu = voulu
+                retrouver = null
+            }
+        }
+    }
+    val versFilm: (Commence) -> Unit = {
+        sorte = if (it.serie) Sorte.SERIE else Sorte.FILM
+        vise = it
+        lieu = Principal.ACCUEIL
+        retrouver = Retrouver.UnFilm(it)
+        ouvrir(Route(Ecran.FILMS))
+    }
     BackHandler(enabled = pile.size > 1, onBack = retour)
     // Un seul code pour tout un ajout, d'un écran à l'autre ; il ne vaut plus une fois l'ajout quitté.
     var ajoutPermis by remember { mutableStateOf<Accord?>(null) }
@@ -221,7 +267,21 @@ private fun Pile(
     }
     garde.SaveableStateProvider(route.enTexte()) {
         when (route.ecran) {
-            Ecran.CHAINES -> EcranTele(services, aReprendre, repris = { aReprendre = false }, ouvrir = ouvrir)
+            Ecran.CHAINES ->
+                EcranTele(
+                    services = services,
+                    menu = menu,
+                    lieu = lieu,
+                    retrouver = retrouver,
+                    reprendre = aReprendre,
+                    repris = { aReprendre = false },
+                    aller = aller,
+                    ouvrir = {
+                        retrouver = null
+                        ouvrir(it)
+                    },
+                    film = versFilm,
+                )
             Ecran.LISTES -> EcranListes(services, ouvrir, retour)
             Ecran.LISTE -> EcranListe(route.liste, services, ouvrir, retour)
             Ecran.AJOUTER -> avecCode { EcranAjouter(ouvrir, retour) }
@@ -235,7 +295,7 @@ private fun Pile(
                             ouvrir(Route(Ecran.SAISIE, type = it.type))
                         },
                         retour = retour,
-                        fini = racine,
+                        fini = fini,
                     )
                 }
             Ecran.SAISIE ->
@@ -254,7 +314,7 @@ private fun Pile(
                             ouvrir(Route(Ecran.TELEPHONE))
                         },
                         retour = retour,
-                        fini = racine,
+                        fini = fini,
                     )
                 }
             Ecran.DROITS -> EcranDroits(retour)
@@ -262,17 +322,23 @@ private fun Pile(
             Ecran.MASQUEES -> EcranMasquees(services, retour)
             Ecran.PARENTAL -> EcranParental(services, retour)
             Ecran.GUIDES -> EcranGuides(services, retour)
-            Ecran.REGLAGES -> EcranReglages(services, ouvrir, retour)
+            Ecran.REGLAGES -> EcranReglages(services, menu, aller, ouvrir, retour)
             Ecran.LECTURE -> EcranLecture(services, retour)
             Ecran.LANGUE -> EcranLangue(langue, parler, retour)
             Ecran.A_PROPOS -> EcranAPropos(ouvrir, retour)
             Ecran.LICENCES -> EcranLicences(retour)
             Ecran.JOURNAL -> EcranJournal(services, retour)
-            Ecran.FILMS -> EcranFilms(services, ouvrir, retour)
+            Ecran.FILMS -> {
+                // Films et séries partagent cet écran, qui change seul d'onglet : seul le retour doit le savoir.
+                val ailleurs: (Principal) -> Unit = {
+                    if (it in FILMS_ET_SERIES) retrouver = Retrouver.DansLeMenu(it) else aller(it)
+                }
+                EcranFilms(services, menu, sorte, vise, ailleurs, ouvrir, retour)
+            }
             Ecran.SAUVEGARDE ->
                 EcranSauvegarde(services, retour) {
                     restaure()
-                    racine()
+                    fini()
                 }
         }
     }

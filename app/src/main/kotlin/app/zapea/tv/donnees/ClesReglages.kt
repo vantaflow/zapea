@@ -6,7 +6,10 @@ package app.zapea.tv.donnees
  */
 const val LANGUE = "langue"
 const val DELAI_LISTES = "delai_listes"
+
+/** Rouvrir la dernière chaîne au lancement : [OUI], ou rien. */
 const val REPRISE = "reprise"
+const val OUI = "oui"
 
 /** Dernières chaînes vues : propre à cette télé, et sans objet une fois les listes remplacées. */
 const val VUES = "vues"

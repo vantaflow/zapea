@@ -11,6 +11,8 @@ import app.zapea.coeur.listes.InfosListe
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
 import app.zapea.tv.donnees.Chaine
+import app.zapea.tv.donnees.OUI
+import app.zapea.tv.donnees.REPRISE
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -77,11 +79,13 @@ class FormatImageTest : EssaiEcrans() {
         val liste =
             runBlocking {
                 donnees.regler("droits_acceptes", "oui")
+                donnees.regler(REPRISE, OUI)
                 val nouvelle = donnees.ajouterListe("Liste", Acces.Fichier)
                 importer(nouvelle, chaine("A", "a:1"), chaine("B", "a:2"))
                 nouvelle
             }
         rouvrirEcrans()
+        ouvrirChaines()
         regle.attendre("chaine-choisi").performClick()
         commander("reglages")
         regle.attendre("image-ajuste").assertIsFocused()

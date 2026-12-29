@@ -22,6 +22,7 @@ import app.zapea.coeur.lecture.causeArret
 import app.zapea.coeur.lecture.disponible
 import app.zapea.coeur.lecture.finDemandee
 import app.zapea.coeur.lecture.finie
+import app.zapea.coeur.lecture.rejointLeDirect
 import app.zapea.coeur.lecture.vers
 import app.zapea.coeur.listes.EtatCompte
 import app.zapea.coeur.listes.Moment
@@ -29,7 +30,6 @@ import app.zapea.tv.donnees.Accord
 import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.donnees.Donnees
 import app.zapea.tv.donnees.Passage
-import app.zapea.tv.donnees.REPRISE
 import app.zapea.tv.donnees.VUES
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -53,7 +53,6 @@ import kotlinx.coroutines.withContext
 private const val PAUSE_MS = 200L
 private const val SAUT_MS = 500L
 private const val XTREAM = "xtream"
-const val NON = "non"
 
 /** Chaîne regardée et endroit où l'on zappe : favoris, groupe, ou toute la liste si [groupe] est nul. */
 data class Regard(
@@ -66,6 +65,12 @@ data class Regard(
     val aSituer: Boolean = false,
 ) {
     fun enVue() = Vue(chaine.liste, groupe, chaine.trace, favoris)
+}
+
+/** [chaine] : celle de cette vue, telle qu'elle est maintenant. On zappe au même endroit, s'il existe encore. */
+internal fun Vue.regard(chaine: Chaine): Regard {
+    if (favoris && chaine.favorite) return Regard(chaine, null, true)
+    return Regard(chaine, chaine.groupe.takeIf { favoris || groupe != null })
 }
 
 sealed interface EtatLecture {
@@ -179,9 +184,8 @@ class Zappeur(
 
     fun derniereVue() = demander { courant -> vues().avantDe(courant?.enVue())?.let { retrouver(it) } }
 
-    /** Rouvre la dernière chaîne vue. Faux si l'option est coupée ou si la chaîne n'existe plus. */
+    /** Rouvre la dernière chaîne vue. Faux si elle n'existe plus. */
     suspend fun reprendre(): Boolean {
-        if (donnees.reglage(REPRISE) == NON) return false
         val regard = vues().derniere?.let { retrouver(it) } ?: return false
         withContext(Dispatchers.Main.immediate) { verrou.withLock { viser(regard) } }
         return true
@@ -403,9 +407,15 @@ class Zappeur(
             if (attendreReseau()) essais = Essais()
             val arret = ouvrir(demande) ?: return
             if (arret.stable) essais = Essais()
+            val enRevue = demande.revue != null
             demande = vision.value?.regard?.let { reprise(it, arret) } ?: return
             // Coupée pendant une pause : rien ne sert de rouvrir avant la reprise.
             pause.first { !it }
+            if (enRevue && demande.revue == null) {
+                // Le direct est rejoint : ce n'est pas une panne.
+                essais = Essais()
+                continue
+            }
             if (!enLigne.value) continue
             // Une page à la place d'une vidéo : l'autre écriture de l'adresse marche peut-être, une seule fois.
             val autre = demande.revue != null && arret.panne == Panne.FORMAT && !arret.commencee
@@ -430,6 +440,11 @@ class Zappeur(
     ): Regard? {
         val revue = regard.revue ?: return regard
         val heure = revue.depuis + arret.positionMs
+        if (arret.commencee && revue.rejointLeDirect(heure, horloge())) {
+            val direct = regard.copy(revue = null)
+            vision.value = vision.value?.copy(regard = direct, etat = EtatLecture.Chargement)
+            return direct
+        }
         if (arret.commencee && revue.finie(heure)) {
             changer(EtatLecture.Echec(CauseArret.FINIE))
             return null
@@ -543,7 +558,7 @@ class Zappeur(
     ): CauseArret? =
         when (disponible(chaine.relecture, chaine.relectureJours, revue.depuis, revue.fin, horloge())) {
             Disponible.OUI -> null
-            Disponible.PAS_FINI -> CauseArret.PAS_FINI
+            Disponible.PAS_FINI -> CauseArret.PAS_FINI.takeUnless { revue.commencee }
             Disponible.TROP_ANCIEN -> CauseArret.TROP_ANCIEN
             Disponible.SANS_RELECTURE -> CauseArret.SANS_RELECTURE
         }
@@ -615,7 +630,6 @@ class Zappeur(
 
     private suspend fun retrouver(vue: Vue): Regard? {
         val chaine = donnees.retrouver(vue.liste, vue.trace) ?: return null
-        if (vue.favoris && chaine.favorite) return Regard(chaine, null, true)
-        return Regard(chaine, chaine.groupe.takeIf { vue.favoris || vue.groupe != null })
+        return vue.regard(chaine)
     }
 }

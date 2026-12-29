@@ -1,18 +1,13 @@
 package app.zapea.tv.ecrans
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -25,6 +20,7 @@ import app.zapea.coeur.lecture.saut
 import app.zapea.tv.R
 import app.zapea.tv.lecture.Vision
 import app.zapea.tv.lecture.Zappeur
+import app.zapea.tv.listes.Logos
 import kotlinx.coroutines.delay
 import java.util.TimeZone
 
@@ -47,15 +43,16 @@ class CommandesRevue(
     )
 }
 
-/** Titre, heure, barre de temps et, si [selection] est donnée, les boutons. */
+/** Le même bandeau, avec la barre de temps du programme revu. [selection] nulle : sans boutons. */
 @Composable
-internal fun BandeauRevue(
+internal fun BoxScope.BandeauRevue(
     vision: Vision,
     revue: Revue,
     commandes: CommandesRevue,
     autres: Commandes,
+    logos: Logos,
     selection: Selection?,
-    modifier: Modifier = Modifier,
+    souris: Boolean,
 ) {
     val heure by rememberLu(revue.depuis, revue) {
         while (true) {
@@ -63,65 +60,54 @@ internal fun BandeauRevue(
             delay(RAFRAICHIR_MS)
         }
     }
-    val fuseau = TimeZone.getDefault()
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .background(FondVoile)
-                .padding(horizontal = 48.dp, vertical = 20.dp)
-                .testTag("bandeau-revue"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Texte(vision.regard.chaine.titre(), taille = 20)
-        Texte(revue.titre ?: stringResource(R.string.revoir_marque), Modifier.testTag("revue-titre"), taille = 26)
-        val etat = if (vision.enPause) R.string.revue_en_pause else R.string.revue_heure
-        val texte = stringResource(etat, repere(heure, fuseau), repere(revue.debut, fuseau), repere(revue.fin, fuseau))
-        Texte(texte, Modifier.testTag("revue-heure"))
-        BarreDeTemps(revue, heure, commandes.allerA)
-        if (selection != null) BoutonsRevue(vision.enPause, commandes, autres, selection)
+    val chaine = vision.regard.chaine
+    val marque = stringResource(R.string.revoir_marque)
+    // Sans titre, celui-ci n'est pas connu ou se cache derrière le verrou : on dit seulement qu'un moment se revoit.
+    val dessus = if (revue.titre == null) chaine.numerote() else "${chaine.numerote()} · $marque"
+    val textes = TexteBandeau(dessus, revue.titre ?: marque, "revue-titre")
+    val actions =
+        listOf(
+            ActionRonde("revue-reculer", Icone.RECULER, R.string.reculer) { commandes.sauter(-saut(0)) },
+            if (vision.enPause) {
+                ActionRonde("revue-pause", Icone.LECTURE, R.string.reprendre, action = commandes.pause)
+            } else {
+                ActionRonde("revue-pause", Icone.PAUSE, R.string.pause, action = commandes.pause)
+            },
+            ActionRonde("revue-avancer", Icone.AVANCER, R.string.avancer) { commandes.sauter(saut(0)) },
+            ActionRonde("revue-direct", Icone.DIRECT, R.string.revenir_direct, action = commandes.direct),
+            ActionRonde("reglages", Icone.SON, R.string.son_et_image, action = autres.sonEtImage),
+        )
+    val plus = { autres.plus(false) }
+    CadreBandeau("bandeau-revue", chaine, logos, textes, actions, selection, souris, plus) {
+        val fuseau = TimeZone.getDefault()
+        val lue = repere(heure, fuseau)
+        Texte(repere(revue.debut, fuseau), taille = 14, lignes = 1)
+        BarreDeTemps(revue, heure, Modifier.weight(1f), commandes.allerA)
+        Texte(repere(revue.fin, fuseau), taille = 14, lignes = 1)
+        val ici = if (vision.enPause) stringResource(R.string.revue_en_pause, lue) else lue
+        Texte(ici, Modifier.testTag("revue-heure"), 14, lignes = 1, couleur = LesCouleurs.accent, gras = true)
     }
 }
 
-@Composable
-private fun BoutonsRevue(
-    enPause: Boolean,
-    commandes: CommandesRevue,
-    autres: Commandes,
-    selection: Selection,
-) {
-    Boutons {
-        val pause = if (enPause) R.string.reprendre else R.string.pause
-        Bouton(stringResource(pause), selection.de("revue-pause"), action = commandes.pause)
-        Bouton(stringResource(R.string.reculer), selection.de("revue-reculer")) { commandes.sauter(-saut(0)) }
-        Bouton(stringResource(R.string.avancer), selection.de("revue-avancer")) { commandes.sauter(saut(0)) }
-        Bouton(stringResource(R.string.revenir_direct), selection.de("revue-direct"), action = commandes.direct)
-        Bouton(stringResource(R.string.son_et_image), selection.de("reglages"), action = autres.sonEtImage)
-        Bouton(stringResource(R.string.chaines_titre), selection.de("liste"), action = autres.liste)
-        Bouton(stringResource(R.string.guide_titre), selection.de("guide"), action = autres.guide)
-    }
-}
-
-/** Un clic va directement à l'endroit visé. */
+/** Un clic va directement à l'endroit visé : plus haute que ce qu'elle montre, pour une souris. */
 @Composable
 private fun BarreDeTemps(
     revue: Revue,
     heure: Long,
+    modifier: Modifier,
     allerA: (Long) -> Unit,
 ) {
     val duree = maxOf(1, revue.fin - revue.debut)
-    val part = ((heure - revue.debut).toFloat() / duree).coerceIn(0f, 1f)
     val nom = stringResource(R.string.barre_de_temps)
     Box(
-        Modifier
-            .fillMaxWidth()
-            .height(16.dp)
-            .clip(Forme)
-            .background(FondBouton)
-            .semantics { contentDescription = nom }
-            .testTag("barre")
-            .pointerInput(revue.debut, revue.fin) {
-                detectTapGestures { allerA(revue.debut + (duree * (it.x / size.width)).toLong()) }
-            },
-    ) { Box(Modifier.fillMaxHeight().fillMaxWidth(part).background(Accent)) }
+        modifier =
+            modifier
+                .height(16.dp)
+                .semantics { contentDescription = nom }
+                .testTag("barre")
+                .pointerInput(revue.debut, revue.fin) {
+                    detectTapGestures { allerA(revue.debut + (duree * (it.x / size.width)).toLong()) }
+                },
+        contentAlignment = Alignment.Center,
+    ) { Barre((heure - revue.debut).toFloat() / duree, hauteur = 5.dp) }
 }

@@ -5,8 +5,8 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[2]
 SCHEMAS = RACINE / 'app/schemas/app.zapea.tv.donnees.Base'
-# Écrans, sélection, place dans la liste, bouton de sortie. Un ajout se relit avant d'être inscrit ici.
-ATTENDUS = {'EcranEssai.kt': 2, 'Navigation.kt': 2, 'EcranTele.kt': 4, 'Composants.kt': 1, 'EcranFilms.kt': 1}
+# Écrans, écran principal montré, sélection, place dans la liste. Un ajout se relit avant d'être inscrit ici.
+ATTENDUS = {'EcranEssai.kt': 2, 'Navigation.kt': 3, 'EcranTele.kt': 2, 'Composants.kt': 1, 'EcranFilms.kt': 1}
 INTERDITS = ('fallbackToDestructiveMigration', 'android.util.Log', 'println(', 'printStackTrace')
 
 
@@ -17,7 +17,7 @@ class Donnees(unittest.TestCase):
                 texte = f.read_text(encoding='utf-8')
                 self.assertEqual([i for i in INTERDITS if i in texte], [], f)
 
-    def test_android_ne_garde_que_dix_valeurs_sans_secret(self):
+    def test_android_ne_garde_que_neuf_valeurs_sans_secret(self):
         """Ce qui est « saveable » sort de l'application : jamais un mot de passe, un code ou une adresse."""
         gardes = {}
         for f in (RACINE / 'app/src/main').rglob('*.kt'):

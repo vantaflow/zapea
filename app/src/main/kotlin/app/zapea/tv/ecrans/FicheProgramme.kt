@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -19,18 +20,24 @@ private const val REPOS_MS = 150L
 private const val RELIRE_MIN_MS = 1_000L
 private const val RELIRE_MAX_MS = 600_000L
 
-/** Fiche à jour : relue à la fin du programme, et quand le guide, les listes ou les verrous changent. */
+/**
+ * Fiche à jour : relue à la fin du programme, et quand le guide, les listes ou les verrous changent. Elle repasse alors
+ * par le vide, pour ne rien laisser d'une autre chaîne ; sauf si [garder], donné, est resté le même.
+ */
 @Composable
 internal fun rememberFiche(
     cle: Any?,
     services: Services,
+    garder: Any? = null,
     lire: suspend (Long) -> Fiche?,
 ): Fiche? {
+    val gardee = remember { arrayOfNulls<Any>(1) }
     val marques by services.donnees.marquages.observer()
     val listes by services.donnees.changements.observer()
     val guides by services.programmes.changements.observer()
     val fiche by rememberLu<Fiche?>(null, cle, marques, listes, guides) {
-        value = null
+        if (garder == null || garder != gardee[0]) value = null
+        gardee[0] = garder
         // Pendant un défilement rapide, rien n'est lu.
         delay(REPOS_MS)
         while (true) {
@@ -75,7 +82,7 @@ internal fun FicheProgramme(
 }
 
 @Composable
-private fun Programme.horaire(): String {
+internal fun Programme.horaire(): String {
     val fuseau = TimeZone.getDefault()
     return stringResource(R.string.guide_horaire, repere(debut, fuseau), repere(fin, fuseau))
 }

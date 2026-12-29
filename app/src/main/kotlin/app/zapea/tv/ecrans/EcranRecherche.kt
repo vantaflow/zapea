@@ -38,6 +38,8 @@ private enum class EtatResultats { TROP_COURT, EN_COURS, RIEN, PRETS, ERREUR }
 @Composable
 internal fun EcranRecherche(
     services: Services,
+    menu: EtatMenu,
+    aller: (Principal) -> Unit,
     enLigne: Boolean,
     regarder: (Regard) -> Unit,
     fermer: () -> Unit,
@@ -81,44 +83,52 @@ internal fun EcranRecherche(
             etat = EtatResultats.ERREUR
         }
     }
-    Column(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(FondVoile)
-                .padding(horizontal = 48.dp, vertical = 27.dp)
-                .testTag("ecran-recherche"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    AvecMenu(
+        ici = Principal.RECHERCHE,
+        services = services,
+        menu = menu,
+        aller = aller,
+        versContenu = { selection.demander() },
+        fond = Modifier.background(FondVoile),
     ) {
-        val suivant = if (chaines.isNotEmpty()) "trouvee-0" else "recherche"
-        Champ(ReglageChamp("recherche", R.string.recherche, suivant), texte, selection) { texte = it }
-        Message(etat, texte)
-        if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
-        Bouton(stringResource(R.string.retour), selection.de("fermer"), action = fermer)
-        if (etat == EtatResultats.ERREUR) {
-            Bouton(stringResource(R.string.reessayer), selection.de("recherche-reessayer")) { relance++ }
-        }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Colonne(R.string.chaines_titre, chaines.isNotEmpty()) {
-                chaines.forEachIndexed { i, chaine ->
-                    Bouton(chaine.titre(), selection.de("trouvee-$i")) { regarder(chaine.enRegard()) }
-                }
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(LesMesures.bords)
+                    .testTag("ecran-recherche"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val suivant = if (chaines.isNotEmpty()) "trouvee-0" else "recherche"
+            Champ(ReglageChamp("recherche", R.string.recherche, suivant), texte, selection) { texte = it }
+            Message(etat, texte)
+            if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
+            Bouton(stringResource(R.string.retour), selection.de("fermer"), action = fermer)
+            if (etat == EtatResultats.ERREUR) {
+                Bouton(stringResource(R.string.reessayer), selection.de("recherche-reessayer")) { relance++ }
             }
-            val lus = programmes
-            Colonne(R.string.recherche_programmes, lus != null && lus.lus.isNotEmpty()) {
-                if (lus?.partiel == true) {
-                    Texte(stringResource(R.string.recherche_partielle), Modifier.testTag("partiel"))
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Colonne(R.string.chaines_titre, chaines.isNotEmpty()) {
+                    chaines.forEachIndexed { i, chaine ->
+                        Bouton(chaine.titre(), selection.de("trouvee-$i")) { regarder(chaine.enRegard()) }
+                    }
                 }
-                lus?.lus.orEmpty().forEachIndexed { i, trouve ->
-                    Bouton(trouve.enClair(), selection.de("programme-$i")) {
-                        val regard = trouve.chaine.enRegard()
-                        val programme = trouve.programme
-                        val enCours = programme == null || services.horloge() in programme.debut until programme.fin
-                        if (enCours) {
-                            regarder(regard)
-                        } else {
-                            choisi = i
-                            vise = programme?.let { ProgrammeVise(regard, it.debut, it.fin, it.titre) }
+                val lus = programmes
+                Colonne(R.string.recherche_programmes, lus != null && lus.lus.isNotEmpty()) {
+                    if (lus?.partiel == true) {
+                        Texte(stringResource(R.string.recherche_partielle), Modifier.testTag("partiel"))
+                    }
+                    lus?.lus.orEmpty().forEachIndexed { i, trouve ->
+                        Bouton(trouve.enClair(), selection.de("programme-$i")) {
+                            val regard = trouve.chaine.enRegard()
+                            val programme = trouve.programme
+                            val enCours = programme == null || services.horloge() in programme.debut until programme.fin
+                            if (enCours) {
+                                regarder(regard)
+                            } else {
+                                choisi = i
+                                vise = programme?.let { ProgrammeVise(regard, it.debut, it.fin, it.titre) }
+                            }
                         }
                     }
                 }

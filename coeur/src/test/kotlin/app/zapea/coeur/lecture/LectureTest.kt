@@ -30,6 +30,20 @@ class LectureTest {
     }
 
     @Test
+    fun `une mise a jour garde la ligne choisie sans faire sauter la fenetre`() {
+        val avant = Fenetre(100, 7).viser(50)
+        assertEquals(44..50, avant.visibles)
+        assertEquals(avant, avant.suivre(100, 50))
+        // Deux lignes de moins au-dessus : la fenêtre ne bouge que d'autant.
+        assertEquals(48 to 44, avant.suivre(98, 48).let { it.choisie to it.premiere })
+        assertEquals(20 to 20, avant.suivre(100, 20).let { it.choisie to it.premiere })
+        // Plus courte : la dernière ligne reste en bas, sans vide dessous.
+        assertEquals(3..9, avant.suivre(10, 99).visibles)
+        assertEquals(0..2, avant.suivre(3, 2).visibles)
+        assertTrue(avant.suivre(0, 5).visibles.isEmpty())
+    }
+
+    @Test
     fun `une colonne vide ou courte ne plante pas`() {
         val vide = Fenetre(0, 9)
         assertTrue(vide.visibles.isEmpty())
@@ -56,6 +70,29 @@ class LectureTest {
             assertEquals(it, Vues.depuis(it.enTexte()))
         }
         listOf(null, "", "abc", "1\n-", "x\n-\na\nb").forEach { assertEquals(Vues(), Vues.depuis(it)) }
+    }
+
+    @Test
+    fun `vingt et une chaines vues se gardent, la plus recente d'abord`() {
+        val vues = (1..30).fold(Vues()) { lues, numero -> lues.voir(vue("$numero")) }
+        assertEquals((30 downTo 10).map { vue("$it") }, vues.toutes)
+        assertEquals(vues, Vues.depuis(vues.enTexte()))
+        // Revue plus tard, une chaîne change de place au lieu de paraître deux fois.
+        val apres = vues.voir(vue("12", "Info"))
+        assertEquals(listOf(vue("12", "Info"), vue("30"), vue("29")), apres.toutes.take(3))
+        assertEquals(21, apres.toutes.size)
+        assertEquals(1, apres.toutes.count { it.memeChaine(vue("12")) })
+        assertEquals(vue("30"), apres.avantDe(vue("12")))
+    }
+
+    @Test
+    fun `le texte d'une ancienne version se lit, et le nouveau commence pareil`() {
+        val ancien = "1\n+Info\nm:|a\nea\n1\n-\nm:|b\neb"
+        val lues = Vues.depuis(ancien)
+        assertEquals(listOf(vue("a", "Info"), vue("b")), lues.toutes)
+        // Une ancienne version ne lit que les deux premières : elle les trouve au même endroit.
+        val texte = lues.voir(vue("c")).enTexte()
+        assertTrue(texte.startsWith("1\n-\nm:|c\nec\n1\n+Info\nm:|a\nea"))
     }
 
     @Test

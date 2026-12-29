@@ -82,6 +82,9 @@ class DonneesCatalogue internal constructor(
     /** Catégories des listes actives. */
     suspend fun montrees(sorte: Sorte): List<Categorie> = requetes.montrees(sorte)
 
+    /** Vrai s'il faut proposer films et séries : une liste active en a, ou l'on ne sait pas encore. */
+    suspend fun possibles(): Boolean = requetes.possibles()
+
     /** Pourquoi la liste des catégories n'est pas à jour, ou nul. */
     suspend fun cause(sorte: Sorte): CauseEchec? = requetes.cause(sorte)
 
@@ -99,6 +102,12 @@ class DonneesCatalogue internal constructor(
         titre: Titre,
         accord: Accord? = null,
     ): Titre? = requetes.actuel(titre.liste, titre.cle, titre.empreinte, accord != null)
+
+    /** Le film, ou la série de l'épisode, qui a été commencé ; nul si sa catégorie n'est plus gardée. */
+    suspend fun titreDe(commence: Commence): Titre? {
+        val empreinte = if (commence.titre == commence.cle) commence.empreinte else ""
+        return requetes.actuel(commence.liste, commence.titre, empreinte, false)
+    }
 
     /**
      * Seule porte vers l'adresse d'un film ou d'un épisode : le verrou est relu à chaque fois, et rien ne sort sans
@@ -407,7 +416,7 @@ private class Bornes {
     }
 }
 
-private fun cleSerie(nom: String) = "sm:" + simplifier(nom)
+private fun cleSerie(nom: String) = SERIE_M3U + simplifier(nom)
 
 /** Clé de la marque qui verrouille une catégorie d'un compte. */
 private fun verrouDe(

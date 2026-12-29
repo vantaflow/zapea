@@ -9,6 +9,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.listes.Genre
 import app.zapea.coeur.secrets.Acces
+import app.zapea.tv.donnees.OUI
+import app.zapea.tv.donnees.REPRISE
 import app.zapea.tv.donnees.Reponse
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -52,7 +54,7 @@ class EcranParentalTest : EssaiTele() {
         val liste = ajouter("Une", "A/Info/1", "B/Info/2")
         commencer()
         regle.attendre("chaines").assertIsFocused()
-        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        attendreAnnonce("A")
         appuyerLong(KeyEvent.KEYCODE_DPAD_CENTER)
         regle.attendre("action-verrou").performClick()
         regle.attendre("code-1").assertIsFocused()
@@ -83,6 +85,7 @@ class EcranParentalTest : EssaiTele() {
 
     @Test
     fun uneChaineVerrouilleeSePasseOuSOuvreAvecLeCode() {
+        runBlocking { donnees.regler(REPRISE, OUI) }
         protegee()
         regle.attendre("chaine-choisi").performClick()
         attendreOuverte("a:A")

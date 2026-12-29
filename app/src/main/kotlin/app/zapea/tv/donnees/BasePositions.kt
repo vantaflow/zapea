@@ -60,6 +60,8 @@ data class Commence(
     val duree: Long,
     val verrouille: Boolean,
 ) {
+    /** Vrai pour un épisode : son nom, son verrou et son affiche sont ceux de sa série. */
+    val serie: Boolean get() = titre.startsWith(SERIE_COMPTE) || titre.startsWith(SERIE_M3U)
     val video: Video
         get() =
             if (titre.startsWith(SERIE_COMPTE)) {

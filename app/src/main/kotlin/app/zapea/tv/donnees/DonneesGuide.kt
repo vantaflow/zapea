@@ -263,6 +263,16 @@ class DonneesGuide internal constructor(
             lignes.filter { it.guide == lignes.first().guide }.map { Programme(it.debut, it.fin, it.titre) }
         }
 
+    /** Ce qui passe à [instant] sur chaque chaîne ; absent : rien de communiqué, ou chaîne verrouillée. */
+    suspend fun enCours(
+        chaines: List<Long>,
+        instant: Long,
+    ): Map<Long, Programme> {
+        val passent = programmes(chaines, instant, instant + 1)
+        // Programmes qui se chevauchent : le dernier commencé, comme dans la fiche.
+        return passent.mapValues { (_, lus) -> lus.maxBy { it.debut } }
+    }
+
     /** Programmes dont le titre contient les mots cherchés, les plus proches de [maintenant] d'abord. */
     suspend fun chercher(
         recherche: Recherche,

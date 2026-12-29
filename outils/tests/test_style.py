@@ -10,6 +10,11 @@ CHAINE = re.compile(rf'(?:\w+{ARGUMENTS}(?:\?|!!)?\.){{4,}}\w')
 # Compose y laisse la suite d'un travail reprendre sur le fil d'où vient la donnée.
 INTERDITS = r'\b(?:LaunchedEffect|rememberCoroutineScope|collectAsState|produceState)\b'
 
+# Couleurs, tailles de texte et formes : un thème doit pouvoir les changer toutes d'un seul endroit (D-46).
+APPARENCE = r'\bColor\(0x|\.sp\b|\bRoundedCornerShape\('
+# Douze font vingt-quatre pixels en 1080p : en dessous, un texte ne se lit pas du canapé (NFR-9).
+TAILLE_MIN = 12
+
 
 class Style(unittest.TestCase):
     """Les règles de ktlint les plus souvent oubliées, vérifiées sans attendre la construction en ligne."""
@@ -44,6 +49,20 @@ class Style(unittest.TestCase):
         for f in (RACINE / 'app/src/main/kotlin').rglob('*.kt'):
             if f.name != 'FilPrincipal.kt':
                 self.assertNotRegex(f.read_text(encoding='utf-8'), INTERDITS, f)
+
+    def test_couleurs_tailles_et_formes_viennent_d_un_seul_fichier(self):
+        for f in (RACINE / 'app/src/main/kotlin').rglob('*.kt'):
+            if f.name != 'Apparence.kt':
+                self.assertNotRegex(f.read_text(encoding='utf-8'), APPARENCE, f)
+
+    def test_aucun_texte_sous_vingt_quatre_pixels(self):
+        tailles = []
+        for f in (RACINE / 'app/src/main/kotlin/app/zapea/tv').rglob('*.kt'):
+            if f.parent.name in ('ecrans', 'essai'):
+                lues = re.findall(r'\btaille(?:: Int)? = (\d+)|\benSp\((\d+)', f.read_text(encoding='utf-8'))
+                tailles += [(int(a or b), f.name) for a, b in lues]
+        self.assertGreater(len(tailles), 60)
+        self.assertEqual([t for t in tailles if t[0] < TAILLE_MIN], [])
 
 
 if __name__ == '__main__':

@@ -2,7 +2,7 @@ package app.zapea.tv
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import app.zapea.coeur.listes.InfosListe
 import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
@@ -42,14 +42,22 @@ abstract class EssaiTele : EssaiEcrans() {
         runBlocking { donnees.importer(liste, lues) { InfosListe() } }
     }
 
+    /** Droits déjà acceptés : l'accueil, puis la liste des chaînes. */
     protected fun commencer() {
-        runBlocking { donnees.regler("droits_acceptes", "oui") }
-        rouvrirEcrans()
+        ouvrirAccueil()
+        ouvrirChaines()
     }
 
+    protected fun ouvrirAccueil() {
+        runBlocking { donnees.regler("droits_acceptes", "oui") }
+        rouvrirEcrans()
+        regle.attendre("accueil")
+    }
+
+    /** Vide si la liste n'est pas là à cet instant : dans une attente, une erreur arrêterait l'essai. */
     protected fun annonce(): String {
-        val noeud = regle.onNodeWithTag("chaines").fetchSemanticsNode()
-        val textes = noeud.config.getOrNull(SemanticsProperties.ContentDescription)
+        val noeud = regle.onAllNodesWithTag("chaines").fetchSemanticsNodes().singleOrNull()
+        val textes = noeud?.config?.getOrNull(SemanticsProperties.ContentDescription)
         return textes.orEmpty().joinToString()
     }
 

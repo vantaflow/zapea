@@ -221,12 +221,25 @@ abstract class EssaiEcrans : EssaiListes() {
         regle.waitForIdle()
     }
 
+    /** Depuis n'importe quel écran du menu. */
+    protected fun ouvrirChaines() {
+        regle.attendre("ouvrir-chaines").performClick()
+        regle.waitForIdle()
+    }
+
+    /** Boutons rangés dans « Plus », que la souris ouvre par un sixième rond. */
+    private val dansPlus = setOf("suivante", "precedente", "derniere", "numero", "chercher", "options")
+
     /** Un bouton du bandeau. Il s'efface seul, parfois entre la recherche du bouton et le clic : on le rappelle. */
     protected fun commander(bouton: String) {
         var raison: AssertionError? = null
         repeat(3) {
             try {
-                regle.attendre("video").performClick()
+                // « Plus » resté ouvert à la tentative d'avant : la vidéo n'est plus là pour être cliquée.
+                if (!regle.onAllNodesPresent("panneau-plus")) {
+                    regle.attendre("video").performClick()
+                    if (bouton in dansPlus) regle.attendre("plus").performClick()
+                }
                 val noeud = regle.attendre(bouton)
                 // Déjà visible, il n'y a rien à faire défiler.
                 if (!noeud.isDisplayed()) noeud.performScrollTo()

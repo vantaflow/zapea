@@ -47,6 +47,7 @@ class PannesTest : EssaiEcrans() {
             avant()
         }
         rouvrirEcrans()
+        ouvrirChaines()
         regle.attendre("chaine-choisi").performClick()
     }
 

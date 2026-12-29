@@ -38,6 +38,8 @@ private const val DEMI_HEURE = 1_800_000L
 @Composable
 internal fun EcranGuide(
     services: Services,
+    menu: EtatMenu,
+    aller: (Principal) -> Unit,
     etendue: Etendue,
     depart: Chaine?,
     enLigne: Boolean,
@@ -81,38 +83,43 @@ internal fun EcranGuide(
         source.charger(position, cadre)
         etat = EtatGuide(cadre, source, position)
     }
-    Column(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(FondVoile)
-                .padding(horizontal = 48.dp, vertical = 27.dp)
-                .testTag("ecran-guide"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val choisir: (Position, Case) -> Unit = { position, case ->
+        val chaine = (etat?.source as? SourceGuideBase)?.chaine(position.ligne)
+        val enCours = services.horloge() in case.debut until case.fin
+        val regard = chaine?.let { Regard(it, etendue.groupe, etendue.liste == null) }
+        if (regard != null && enCours) {
+            regarder(regard)
+        } else if (regard != null) {
+            val programme = case.programme
+            val debut = programme?.debut ?: case.debut
+            vise = ProgrammeVise(regard, debut, programme?.fin ?: case.fin, programme?.titre)
+        }
+    }
+    val boutons = rememberSelection("guide-maintenant")
+    AvecMenu(
+        ici = Principal.GUIDE,
+        services = services,
+        menu = menu,
+        aller = aller,
+        versContenu = { if ((etat?.source?.nombre ?: 0) > 0) focus.demander() else boutons.demander() },
+        fond = Modifier.background(FondVoile),
     ) {
-        val maintenant = { etat?.revenirAMaintenant(services.horloge()) }
-        EnTete(services, enLigne, ouvrir, fermer, { maintenant() }) { ecart -> etat?.changerJour(ecart) }
-        val courant = etat
-        if (courant != null && courant.source.nombre > 0) {
-            Contenu(
-                services = services,
-                etat = courant,
-                focus = focus,
-                modifier = Modifier.weight(1f),
-            ) { position, case ->
-                val chaine = (courant.source as SourceGuideBase).chaine(position.ligne)
-                val enCours = services.horloge() in case.debut until case.fin
-                val regard = chaine?.let { Regard(it, etendue.groupe, etendue.liste == null) }
-                if (regard != null && enCours) {
-                    regarder(regard)
-                } else if (regard != null) {
-                    val programme = case.programme
-                    val debut = programme?.debut ?: case.debut
-                    vise = ProgrammeVise(regard, debut, programme?.fin ?: case.fin, programme?.titre)
-                }
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(LesMesures.bords)
+                    .testTag("ecran-guide"),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val maintenant = { etat?.revenirAMaintenant(services.horloge()) }
+            EnTete(services, boutons, enLigne, ouvrir, fermer, { maintenant() }) { ecart -> etat?.changerJour(ecart) }
+            val courant = etat
+            if (courant != null && courant.source.nombre > 0) {
+                Contenu(services, courant, focus, Modifier.weight(1f), choisir)
+            } else if (courant != null) {
+                Texte(stringResource(R.string.aucune_chaine), Modifier.testTag("guide-sans-chaine"))
             }
-        } else if (courant != null) {
-            Texte(stringResource(R.string.aucune_chaine), Modifier.testTag("guide-sans-chaine"))
         }
     }
     vise?.let { choisi ->
@@ -154,19 +161,19 @@ private fun Contenu(
 @Composable
 private fun EnTete(
     services: Services,
+    selection: Selection,
     enLigne: Boolean,
     ouvrir: (Route) -> Unit,
     fermer: () -> Unit,
     maintenant: () -> Unit,
     changerJour: (Int) -> Unit,
 ) {
-    val selection = rememberSelection("guide-maintenant")
     val charges by services.programmes.changements.observer()
     val enCours by services.guides.enCours.observer()
     var suivis by remember { mutableStateOf<List<GuideSuivi>?>(null) }
     Effet(charges) { suivis = services.programmes.suivis() }
     Boutons {
-        Texte(stringResource(R.string.guide_titre), taille = 24)
+        Texte(stringResource(R.string.guide_titre), taille = 24, gras = true)
         Bouton(stringResource(R.string.guide_maintenant), selection.de("guide-maintenant"), action = maintenant)
         Bouton(stringResource(R.string.jour_avant), selection.de("jour-avant")) { changerJour(-1) }
         Bouton(stringResource(R.string.jour_apres), selection.de("jour-apres")) { changerJour(1) }

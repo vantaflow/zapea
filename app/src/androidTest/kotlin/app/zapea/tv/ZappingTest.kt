@@ -13,10 +13,8 @@ import app.zapea.coeur.secrets.Acces
 import app.zapea.coeur.secrets.ChaineImportee
 import app.zapea.tv.donnees.Chaine
 import app.zapea.tv.donnees.Parental
-import app.zapea.tv.donnees.REPRISE
 import app.zapea.tv.lecture.EtatLecture
 import app.zapea.tv.lecture.Gardien
-import app.zapea.tv.lecture.NON
 import app.zapea.tv.lecture.Regard
 import app.zapea.tv.lecture.Zappeur
 import kotlinx.coroutines.CoroutineScope
@@ -192,10 +190,7 @@ class ZappingTest : EssaiBase() {
             attendre("B2")
             delay(300)
 
-            donnees.regler(REPRISE, NON)
             nouveauZappeur()
-            assertFalse(zappeur.reprendre())
-            donnees.regler(REPRISE, null)
             donnees.activer(liste, false)
             assertFalse(zappeur.reprendre())
             donnees.activer(liste, true)

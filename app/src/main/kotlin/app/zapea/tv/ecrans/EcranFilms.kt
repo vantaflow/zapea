@@ -39,6 +39,7 @@ import androidx.lifecycle.LifecycleOwner
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.Sorte
 import app.zapea.tv.R
+import app.zapea.tv.donnees.Commence
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -54,10 +55,18 @@ private val GardeFilms =
         },
     )
 
-/** Films et séries : catégories, affiches et fiches. Rien n'y est demandé au fournisseur sans être ouvert. */
+/**
+ * Films et séries : catégories, affiches et fiches. Rien n'y est demandé au fournisseur sans être ouvert. [sorte] :
+ * onglet ouvert d'abord ; [aller] apprend aussi quand il change. [vise] : film commencé choisi sur l'accueil ; sa fiche
+ * s'ouvre, et la quitter y ramène.
+ */
 @Composable
-fun EcranFilms(
+internal fun EcranFilms(
     services: Services,
+    menu: EtatMenu,
+    sorte: Sorte,
+    vise: Commence?,
+    aller: (Principal) -> Unit,
     ouvrir: (Route) -> Unit,
     retour: () -> Unit,
 ) {
@@ -65,7 +74,8 @@ fun EcranFilms(
     val films = donnees.films
     val portee = rememberPortee()
     var place by rememberSaveable(stateSaver = GardeFilms) { mutableStateOf(null) }
-    val etat = remember { EtatFilms(films, place) }
+    // Au retour d'Android, l'onglet gardé avec la place l'emporte.
+    val etat = remember { EtatFilms(films, place).also { if (place == null) it.changerSorte(sorte) } }
     val porte = remember { PorteFilms(films) }
     var enRoute by remember { mutableStateOf(true) }
     var relance by remember { mutableIntStateOf(0) }
@@ -74,6 +84,9 @@ fun EcranFilms(
     var sansRien by remember { mutableStateOf(false) }
     var protection by remember { mutableStateOf<Int?>(null) }
     var aRevoir by remember { mutableStateOf(false) }
+    // Rien n'est montré avant de savoir si la fiche demandée s'ouvre.
+    var cherche by remember { mutableStateOf(vise != null) }
+    var absent by remember { mutableStateOf(false) }
     // Appui long encore maintenu : il a ouvert les actions, il ne doit pas en choisir une.
     var avaler by remember { mutableStateOf(false) }
     val listes = listes(services)?.filter { it.active }
@@ -85,7 +98,13 @@ fun EcranFilms(
     val identifiants = listes?.map { it.id }
 
     DisposableEffect(Unit) { onDispose { services.films.arreter() } }
-    val revenir = porte::revenir
+    Effet(Unit) {
+        if (vise == null) return@Effet
+        val titre = films.titreDe(vise)
+        absent = titre == null || !porte.ouvrir(titre, vise.verrouille)
+        cherche = false
+    }
+    val revenir: () -> Unit = { if (vise == null || absent) porte.revenir() else retour() }
     val presence =
         rememberPresence {
             // Une saisie, ou ce que le code a ouvert, ne reste pas sans surveillance ; une connexion non plus.
@@ -131,7 +150,7 @@ fun EcranFilms(
 
     val visee = porte.visee?.let { voulue -> etat.categories?.firstOrNull { it.id == voulue.id } }
     // Retirée par le fournisseur pendant la saisie : le code ne doit pas servir à une autre.
-    Effet(porte.visee, visee == null) { if (porte.visee != null && visee == null) revenir() }
+    Effet(porte.visee, visee == null) { if (porte.visee != null && visee == null) porte.revenir() }
     BackHandler(enabled = !surGrille, onBack = revenir)
     Box(
         Modifier.fillMaxSize().testTag("ecran-films").onPreviewKeyEvent { evenement ->
@@ -151,14 +170,21 @@ fun EcranFilms(
                     portee.launch { porte.autoriser(titre, donne) }
                 }
             porte.mode == ModeFilms.ACTIONS ->
-                visee?.let { PanneauCategorie(it, protection, services, revenir) }
-            listes != null ->
+                visee?.let { PanneauCategorie(it, protection, services, porte::revenir) }
+            listes != null && !cherche ->
                 Accueil(
                     etat = etat,
                     services = services,
+                    menu = menu,
+                    aller = aller,
                     plusieursListes = listes.size > 1,
                     message = messageDe(etat, lues, enRoute, cause, sansRien, listes.isEmpty()),
-                    avis = listOfNotNull(R.string.verrous_a_revoir.takeIf { aRevoir }, protection),
+                    avis =
+                        listOfNotNull(
+                            R.string.film_absent.takeIf { absent },
+                            R.string.verrous_a_revoir.takeIf { aRevoir },
+                            protection,
+                        ),
                     enLigne = enLigne,
                     reessayer = { deCategorie ->
                         val choisie = etat.categorie
@@ -277,6 +303,8 @@ internal fun texteEchecFilms(raison: CauseEchec): Int =
 private fun Accueil(
     etat: EtatFilms,
     services: Services,
+    menu: EtatMenu,
+    aller: (Principal) -> Unit,
     plusieursListes: Boolean,
     message: MessageFilms?,
     avis: List<Int>,
@@ -299,38 +327,55 @@ private fun Accueil(
             else -> selection.viser("fermer")
         }
     }
-    Column(
-        modifier = Modifier.fillMaxSize().background(Fond).padding(horizontal = 48.dp, vertical = 27.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val montrer: (Principal) -> Unit = {
+        etat.changerSorte(if (it == Principal.FILMS) Sorte.FILM else Sorte.SERIE)
+        demandes++
+        aller(it)
+    }
+    AvecMenu(
+        ici = if (etat.sorte == Sorte.FILM) Principal.FILMS else Principal.SERIES,
+        services = services,
+        menu = menu,
+        aller = { if (it in FILMS_ET_SERIES) montrer(it) else aller(it) },
+        versContenu = { if (avecGrille) focus.demander() else selection.demander() },
+        fond = Modifier.background(Fond),
     ) {
-        Boutons {
-            Onglet(R.string.films, etat.sorte == Sorte.FILM, selection.de("sorte-films")) {
-                etat.changerSorte(Sorte.FILM)
-                demandes++
-            }
-            Onglet(R.string.series, etat.sorte == Sorte.SERIE, selection.de("sorte-series")) {
-                etat.changerSorte(Sorte.SERIE)
-                demandes++
-            }
-            Bouton(stringResource(R.string.fermer), selection.de("fermer"), action = fermer)
-            if (message?.reessayer != null) {
-                Bouton(stringResource(R.string.reessayer), selection.de("films-reessayer")) {
-                    // Le bouton va disparaître : la sélection part avant lui.
-                    demandes++
-                    reessayer(message.reessayer)
+        Column(
+            modifier = Modifier.fillMaxSize().padding(LesMesures.bords),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Boutons {
+                Onglet(R.string.films, etat.sorte == Sorte.FILM, selection.de("sorte-films")) {
+                    montrer(Principal.FILMS)
                 }
+                Onglet(R.string.series, etat.sorte == Sorte.SERIE, selection.de("sorte-series")) {
+                    montrer(Principal.SERIES)
+                }
+                Bouton(stringResource(R.string.fermer), selection.de("fermer"), action = fermer)
+                if (message?.reessayer != null) {
+                    Bouton(stringResource(R.string.reessayer), selection.de("films-reessayer")) {
+                        // Le bouton va disparaître : la sélection part avant lui.
+                        demandes++
+                        reessayer(message.reessayer)
+                    }
+                }
+                if (sansListe) Bouton(stringResource(R.string.ajouter_liste), selection.de("ajouter"), action = ajouter)
+                if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
             }
-            if (sansListe) Bouton(stringResource(R.string.ajouter_liste), selection.de("ajouter"), action = ajouter)
-            if (!enLigne) Texte(stringResource(R.string.hors_ligne), Modifier.testTag("hors-ligne"))
-        }
-        if (message != null) Texte(message.enClair(), Modifier.testTag(message.nom))
-        avis.forEach { texte ->
-            val nom = if (texte == R.string.verrous_a_revoir) "verrous-a-revoir" else "protection"
-            Texte(stringResource(texte), Modifier.testTag(nom), taille = 16, lignes = 2)
-        }
-        if (avecGrille) {
-            val reste = Modifier.weight(1f).fillMaxWidth()
-            GrilleFilms(etat, plusieursListes, services.affiches, focus, actions, reste)
+            if (message != null) Texte(message.enClair(), Modifier.testTag(message.nom))
+            avis.forEach { texte ->
+                val nom =
+                    when (texte) {
+                        R.string.film_absent -> "film-absent"
+                        R.string.verrous_a_revoir -> "verrous-a-revoir"
+                        else -> "protection"
+                    }
+                Texte(stringResource(texte), Modifier.testTag(nom), taille = 16, lignes = 2)
+            }
+            if (avecGrille) {
+                val reste = Modifier.weight(1f).fillMaxWidth()
+                GrilleFilms(etat, plusieursListes, services.affiches, focus, actions, reste)
+            }
         }
     }
 }

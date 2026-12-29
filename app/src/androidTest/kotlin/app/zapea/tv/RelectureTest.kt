@@ -140,6 +140,29 @@ class RelectureTest : EssaiBase() {
         }
 
     @Test
+    fun leProgrammeEnCoursSeRevoitPuisRejointLeDirect() =
+        essai {
+            val debut = heure(0)
+            val revue = Revue(debut, debut, debut + HEURE, "En cours", commencee = true)
+            zappeur.regarder(Regard(chaine, null, revue = revue))
+            attendreImage()
+            assertTrue(lecteur.ouvertes.single().contains(demandee(debut)))
+
+            // Coupé en route, il reprend au même endroit.
+            lecteur.emettre(Constat(imageAffichee = true, positionMs = 10 * MINUTE, terminee = true))
+            attendreOuvertures(2)
+            assertTrue(lecteur.ouvertes.last().contains(demandee(debut + 10 * MINUTE)))
+            assertEquals("En cours", revue()!!.titre)
+
+            // Arrivé à l'heure présente, une demi-heure après le début : la suite est le direct.
+            lecteur.emettre(Constat(imageAffichee = true, positionMs = 19 * MINUTE, terminee = true))
+            attendreOuvertures(3)
+            assertEquals("http://x.invalid/A", lecteur.ouvertes.last())
+            assertNull(revue())
+            assertFalse(lecteur.doublee)
+        }
+
+    @Test
     fun cinqAppuisFontUneSeuleDemandeALaBonneHeure() =
         essai {
             revoir(-3)

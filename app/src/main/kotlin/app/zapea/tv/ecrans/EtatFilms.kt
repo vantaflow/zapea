@@ -219,13 +219,19 @@ internal class PorteFilms(
         mode = ModeFilms.ACTIONS
     }
 
-    /** Le verrou est relu maintenant : celui de l'écran peut dater. Faux si le titre n'existe plus. */
-    suspend fun ouvrir(voulu: Titre): Boolean {
+    /**
+     * Le verrou est relu maintenant : celui de l'écran peut dater. Faux si le titre n'existe plus. [verrouille] :
+     * l'écran d'où l'on vient le cachait déjà, par une règle plus stricte ; le code est demandé aussi.
+     */
+    suspend fun ouvrir(
+        voulu: Titre,
+        verrouille: Boolean = false,
+    ): Boolean {
         val actuel = films.actuel(voulu) ?: return false
         if (mode != ModeFilms.GRILLE) return true
         titre = actuel
         accord = null
-        mode = if (actuel.verrouille) ModeFilms.CODE else ModeFilms.FICHE
+        mode = if (actuel.verrouille || verrouille) ModeFilms.CODE else ModeFilms.FICHE
         return true
     }
 

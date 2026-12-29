@@ -40,7 +40,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.zapea.tv.R
 
 /** Toujours huit points : la longueur d'un mot de passe ne se voit pas. */
@@ -114,7 +113,7 @@ private fun Saisie(
                     sort
                 },
         singleLine = true,
-        textStyle = TextStyle(color = TexteClair, fontSize = 18.sp),
+        textStyle = TextStyle(color = TexteClair, fontSize = enSp(18)),
         cursorBrush = SolidColor(Accent),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions =
@@ -128,10 +127,10 @@ private fun Saisie(
         decorationBox = { champ ->
             Box(
                 Modifier
-                    .clip(Forme)
+                    .clip(FormeBouton)
                     .background(FondBouton)
-                    .border(3.dp, Accent, Forme)
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    .border(3.dp, LesCouleurs.contour, FormeBouton)
+                    .padding(horizontal = 23.dp, vertical = 12.dp),
             ) { champ() }
         },
     )

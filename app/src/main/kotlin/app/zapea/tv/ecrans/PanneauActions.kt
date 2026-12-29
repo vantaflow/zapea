@@ -1,10 +1,9 @@
 package app.zapea.tv.ecrans
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +35,8 @@ sealed interface Cible {
 
 private enum class Etape { MENU, CHOISIR, DEMANDER }
 
+private val LARGEUR = 300.dp
+
 /** Favori, masquer, verrouiller. [fini] reçoit la marque changée, ou nul. */
 @Composable
 internal fun PanneauActions(
@@ -61,7 +62,7 @@ internal fun PanneauActions(
             etape = Etape.MENU
         }
     }
-    Box(Modifier.background(FondVoile).padding(24.dp)) {
+    Panneau {
         when (etape) {
             Etape.MENU ->
                 parSonGroupe?.let { groupe ->
@@ -122,32 +123,33 @@ private fun Menu(
     val chaine = (cible as? Cible.UneChaine)?.chaine
     val verrouille = chaine?.verrouillee ?: (cible as Cible.UnGroupe).verrouille
     val selection = rememberSelection(if (chaine != null) "action-favori" else "action-masquer")
-    Column(Modifier.testTag("actions"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.testTag("actions").width(LARGEUR), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val nomGroupe = (cible as? Cible.UnGroupe)?.nom.orEmpty()
-        Texte(chaine?.titre() ?: nomGroupe.ifEmpty { stringResource(R.string.groupe_sans_nom) }, taille = 22)
-        if (perdue) Texte(stringResource(R.string.arret_absente), Modifier.testTag("action-perdue"))
+        TitreDePanneau(chaine?.numerote() ?: nomGroupe.ifEmpty { stringResource(R.string.groupe_sans_nom) })
+        if (perdue) NoteDePanneau(stringResource(R.string.arret_absente), Modifier.testTag("action-perdue"))
         if (chaine != null) {
             val texte = if (chaine.favorite) R.string.favori_retirer else R.string.favori_ajouter
-            Bouton(stringResource(texte), selection.de("action-favori")) {
+            Bouton(stringResource(texte), selection.de("action-favori").fillMaxWidth()) {
                 portee.launch {
                     donnees.marquer(chaine, Genre.FAVORI, !chaine.favorite)
                     fini(Genre.FAVORI)
                 }
             }
         }
-        Bouton(stringResource(R.string.masquer), selection.de("action-masquer")) {
+        Bouton(stringResource(R.string.masquer), selection.de("action-masquer").fillMaxWidth()) {
             portee.launch {
                 donnees.poser(cible, Genre.MASQUE)
                 fini(Genre.MASQUE)
             }
         }
         if (parSonGroupe) {
-            Texte(stringResource(R.string.verrou_du_groupe), Modifier.testTag("verrou-du-groupe"))
+            NoteDePanneau(stringResource(R.string.verrou_du_groupe), Modifier.testTag("verrou-du-groupe"))
         } else {
             val texte = if (verrouille) R.string.deverrouiller else R.string.verrouiller
-            Bouton(stringResource(texte), selection.de("action-verrou")) { verrou(!verrouille) }
+            Bouton(stringResource(texte), selection.de("action-verrou").fillMaxWidth()) { verrou(!verrouille) }
         }
-        Bouton(stringResource(R.string.guide_voir), selection.de("action-guide"), action = voirGuide)
-        Bouton(stringResource(R.string.annuler), selection.de("action-annuler")) { fini(null) }
+        val large = Modifier.fillMaxWidth()
+        Bouton(stringResource(R.string.guide_voir), selection.de("action-guide").then(large), action = voirGuide)
+        Bouton(stringResource(R.string.annuler), selection.de("action-annuler").then(large)) { fini(null) }
     }
 }

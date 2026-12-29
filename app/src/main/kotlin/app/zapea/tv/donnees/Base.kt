@@ -255,6 +255,12 @@ interface Requetes {
     @Query("SELECT * FROM liste WHERE id = :id")
     suspend fun liste(id: Long): LigneListe?
 
+    @Query("SELECT id FROM liste WHERE generation > 0 AND active = 1 ORDER BY id")
+    suspend fun listesMontrees(): List<Long>
+
+    @Query("SELECT COUNT(*) FROM liste WHERE generation > 0")
+    suspend fun nombreListes(): Int
+
     @Query("UPDATE liste SET type = :type, acces = :acces, maison = NULL, connexions = NULL WHERE id = :id")
     suspend fun changerAcces(
         id: Long,
@@ -638,6 +644,20 @@ interface Requetes {
         cle: String,
         empreinte: String,
     ): Chaine?
+
+    /**
+     * Tout ce qui ressemble à ces chaînes, en un seul parcours de la liste. Le nom d'une chaîne verrouillée est déjà
+     * vide. Le choix se fait ensuite comme dans [retrouver], qui parcourt la liste à chaque appel.
+     */
+    @Query(
+        "$VISIBLES AND l.active = 1 AND (c.cle IN (:cles) OR (c.empreinte != '' AND c.empreinte IN (:empreintes))) " +
+            "ORDER BY c.ordre LIMIT 1000",
+    )
+    suspend fun parTraces(
+        liste: Long,
+        cles: List<String>,
+        empreintes: List<String>,
+    ): List<Chaine>
 
     /** Chaînes dont le nom contient chaque mot ; un mot vide ne compte pas. La sous-requête ne lit que l'index. */
     @Query(

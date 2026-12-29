@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.zapea.coeur.lecture.Constat
 import app.zapea.coeur.lecture.Panne
+import app.zapea.tv.donnees.OUI
+import app.zapea.tv.donnees.REPRISE
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,9 +27,10 @@ class EcranChainesTest : EssaiTele() {
         ajouter("Ma liste", "A/Info/1", "X/Sport/2", "B/Info/3")
         commencer()
         regle.attendre("chaines").assertIsFocused()
-        appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
-        attendreAnnonce("Info (2)")
+        // La première chaîne est déjà choisie ; droite passe au groupe suivant.
+        attendreAnnonce("A, ")
         appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
+        attendreAnnonce("Info (2)")
         appuyer(KeyEvent.KEYCODE_DPAD_DOWN)
         attendreAnnonce("B")
         appuyer(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -58,22 +61,22 @@ class EcranChainesTest : EssaiTele() {
     }
 
     @Test
-    fun dixMilleChainesNAffichentQueNeufLignes() {
+    fun dixMilleChainesNAffichentQueSeptLignes() {
         ajouter("Grande", *Array(10_000) { "C$it/G/$it" })
         commencer()
         regle.attendre("chaines")
-        appuyer(KeyEvent.KEYCODE_DPAD_RIGHT)
         appuyer(KeyEvent.KEYCODE_PAGE_DOWN, fois = 30)
-        attendreAnnonce("C270")
-        assertEquals(8, regle.onAllNodesWithTag("chaine").fetchSemanticsNodes().size)
+        attendreAnnonce("C210")
+        assertEquals(6, regle.onAllNodesWithTag("chaine").fetchSemanticsNodes().size)
         regle.onNodeWithTag("chaine-choisi").assertIsDisplayed()
 
         // La place est retrouvée au retour d'un autre écran.
         regle.attendre("ouvrir-reglages").performClick()
         regle.attendre("a-propos")
         appuyer(KeyEvent.KEYCODE_BACK)
+        ouvrirChaines()
         regle.attendre("chaines")
-        attendreAnnonce("C270")
+        attendreAnnonce("C210")
     }
 
     @Test
@@ -127,6 +130,7 @@ class EcranChainesTest : EssaiTele() {
     @Test
     fun laDerniereChaineRevientALOuverture() {
         ajouter("Ma liste", "A/Info/1", "B/Info/2")
+        runBlocking { donnees.regler(REPRISE, OUI) }
         commencer()
         regle.attendre("chaine-choisi").performClick()
         attendreOuverte("a:A")

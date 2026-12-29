@@ -18,6 +18,16 @@ data class Fenetre(
         return copy(choisie = visee, premiere = premiere.coerceIn(maxOf(0, visee - lignes + 1), visee))
     }
 
+    /** Après une mise à jour : [ligne] choisie parmi [total], sans que ce qui l'entoure bouge plus que nécessaire. */
+    fun suivre(
+        total: Int,
+        ligne: Int,
+    ): Fenetre {
+        val visee = ligne.coerceIn(0, maxOf(0, total - 1))
+        val debut = premiere.coerceIn(maxOf(0, visee - lignes + 1), visee)
+        return Fenetre(total, lignes, visee, minOf(debut, maxOf(0, total - lignes)))
+    }
+
     /** Place [ligne] au milieu, pour une ouverture. */
     fun centrer(ligne: Int): Fenetre {
         val visee = ligne.coerceIn(0, maxOf(0, nombre - 1))

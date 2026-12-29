@@ -2,17 +2,16 @@ package app.zapea.tv.ecrans
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,29 +44,18 @@ internal fun BoxScope.SonEtImage(
     val textes = vision.pistes.filter { it.type == TypePiste.TEXTE }
     val sonChoisi = sons.indexOfFirst { it.choisie }.takeIf { it >= 0 && sons.size > 1 }
     val selection = rememberSelection(sonChoisi?.let { "son-$it" } ?: vision.format.nom())
-    Column(
-        modifier =
-            Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .widthIn(min = 320.dp, max = 480.dp)
-                .background(FondVoile)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 32.dp, vertical = 27.dp)
-                .testTag("son-et-image"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Texte(stringResource(R.string.son), taille = 22)
+    Panneau(aDroite(LesMesures).width(320.dp).testTag("son-et-image"), rememberScrollState()) {
+        TitreDePanneau(stringResource(R.string.son))
         if (sons.size > 1) {
             sons.forEachIndexed { rang, piste ->
                 BoutonPiste(piste, rang, selection, "son-$rang") { choisir(TypePiste.SON, rang) }
             }
         } else {
-            Texte(stringResource(R.string.son_unique), Modifier.testTag("son-unique"))
+            NoteDePanneau(stringResource(R.string.son_unique), Modifier.testTag("son-unique"))
         }
-        Texte(stringResource(R.string.sous_titres), taille = 22)
+        TitreDePanneau(stringResource(R.string.sous_titres), Modifier.padding(top = 10.dp))
         if (textes.isEmpty()) {
-            Texte(stringResource(R.string.sous_titres_absents), Modifier.testTag("sous-titres-absents"))
+            NoteDePanneau(stringResource(R.string.sous_titres_absents), Modifier.testTag("sous-titres-absents"))
         } else {
             BoutonChoix(stringResource(R.string.aucun), textes.none { it.choisie }, selection.de("texte-aucun")) {
                 choisir(TypePiste.TEXTE, null)
@@ -76,12 +64,13 @@ internal fun BoxScope.SonEtImage(
                 BoutonPiste(piste, rang, selection, "texte-$rang") { choisir(TypePiste.TEXTE, rang) }
             }
         }
-        Texte(stringResource(R.string.image), taille = 22)
+        TitreDePanneau(stringResource(R.string.image), Modifier.padding(top = 10.dp))
         FormatImage.entries.forEach { format ->
             val texte = stringResource(format.texte())
             BoutonChoix(texte, format == vision.format, selection.de(format.nom())) { changerFormat(format) }
         }
-        Bouton(stringResource(R.string.retour), selection.de("fermer"), action = fermer)
+        Spacer(Modifier.height(10.dp))
+        Bouton(stringResource(R.string.retour), selection.de("fermer").fillMaxWidth(), action = fermer)
     }
 }
 
@@ -107,7 +96,7 @@ private fun BoutonPiste(
     if (piste.lisible) {
         BoutonChoix(titre, piste.choisie, selection.de(nom), choisir)
     } else {
-        Texte(stringResource(R.string.piste_non_lue, titre))
+        NoteDePanneau(stringResource(R.string.piste_non_lue, titre))
     }
 }
 
@@ -117,7 +106,7 @@ private fun BoutonChoix(
     actif: Boolean,
     modifier: Modifier,
     choisir: () -> Unit,
-) = Bouton(if (actif) stringResource(R.string.choix_actif, texte) else texte, modifier, action = choisir)
+) = Bouton(if (actif) stringResource(R.string.choix_actif, texte) else texte, modifier.fillMaxWidth(), action = choisir)
 
 /** Donne à la vidéo sa place, sans jamais recréer sa surface. En zoom, elle dépasse de l'écran. */
 internal fun Modifier.dansLeCadre(
@@ -134,11 +123,15 @@ internal fun Modifier.dansLeCadre(
         }
     }
 
-/** Les sous-titres dessinés par la chaîne gardent leur place dans l'image entière, même en zoom. */
+/**
+ * Les sous-titres dessinés par la chaîne gardent leur place dans l'image entière, même en zoom. [sousBandeau] : le
+ * bandeau est là, le texte passe au-dessus au lieu de se mêler au sien.
+ */
 @Composable
 internal fun BoxScope.SousTitres(
     lus: List<SousTitre>,
     ratio: Float,
+    sousBandeau: Boolean = false,
 ) {
     BoxWithConstraints(Modifier.dansLeCadre(FormatImage.AJUSTE, ratio)) {
         lus.filter { it.image != null }.forEach { lu ->
@@ -152,7 +145,8 @@ internal fun BoxScope.SousTitres(
     }
     val texte = lus.mapNotNull { it.texte }.filter { it.isNotBlank() }.joinToString("\n")
     if (texte.isNotEmpty()) {
-        val place = Modifier.align(Alignment.BottomCenter).padding(horizontal = 48.dp, vertical = 40.dp)
+        val bas = if (sousBandeau) 150.dp else 40.dp
+        val place = Modifier.align(Alignment.BottomCenter).padding(start = 48.dp, end = 48.dp, bottom = bas)
         Texte(texte, place.background(FondVoile).padding(8.dp).testTag("sous-titre"), taille = 26)
     }
 }

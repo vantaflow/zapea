@@ -5,6 +5,7 @@ import app.zapea.coeur.guide.Recherche
 import app.zapea.coeur.guide.cleGuide
 import app.zapea.coeur.guide.simplifier
 import app.zapea.coeur.lecture.FormatImage
+import app.zapea.coeur.lecture.Vue
 import app.zapea.coeur.listes.Abonnement
 import app.zapea.coeur.listes.CauseEchec
 import app.zapea.coeur.listes.CompteXtream
@@ -210,6 +211,12 @@ class Donnees(
             lignes.map { it.enListe(aRessaisir = chiffre?.acces(it) == null) }
         }
 
+    /** Listes actives qui ont des chaînes, sans lire leurs identifiants : l'accueil n'attend pas le coffre. */
+    suspend fun listesMontrees(): List<Long> = requetes.listesMontrees()
+
+    /** Désactivées comprises. */
+    suspend fun nombreListes(): Int = requetes.nombreListes()
+
     suspend fun acces(liste: Long): Acces? =
         withContext(Dispatchers.IO) {
             val ligne = requetes.liste(liste)?.takeIf { it.generation >= 0 }
@@ -375,6 +382,18 @@ class Donnees(
         liste: Long,
         trace: Trace,
     ): Chaine? = requetes.retrouver(liste, trace.cle, trace.empreinte)
+
+    /** Ces chaînes telles qu'elles sont maintenant, nulles si elles n'existent plus. Chaque liste est lue une fois. */
+    suspend fun retrouver(vues: List<Vue>): Map<Vue, Chaine?> {
+        val trouvees = mutableMapOf<Vue, Chaine?>()
+        for ((liste, siennes) in vues.groupBy { it.liste }) {
+            val traces = siennes.map { it.trace }
+            val empreintes = traces.map { it.empreinte }.filter { it.isNotEmpty() }
+            val lues = requetes.parTraces(liste, traces.map { it.cle }, empreintes)
+            siennes.associateWithTo(trouvees) { lues.laMeilleure(it.trace) }
+        }
+        return trouvees
+    }
 
     /** Une chaîne verrouillée est trouvée, mais sans son nom ni son numéro : elle passe en dernier. */
     suspend fun chercher(recherche: Recherche): List<Chaine> {
@@ -713,6 +732,17 @@ private fun memeCatalogue(
         avant is Acces.Xtream && apres is Acces.Xtream -> CompteXtream(avant).memeCompte(CompteXtream(apres))
         else -> type != TypeListe.XTREAM && apres !is Acces.Xtream
     }
+
+/** Même ordre que [Requetes.retrouver] : clé et adresse, clé seule, adresse seule, puis le rang. */
+private fun List<Chaine>.laMeilleure(trace: Trace): Chaine? {
+    val adresse = trace.empreinte.ifEmpty { null }
+    val semblables = filter { it.cle == trace.cle || it.empreinte == adresse }
+    val ordre =
+        compareByDescending<Chaine> { it.trace == trace }
+            .thenByDescending { it.cle == trace.cle }
+            .thenBy { it.ordre }
+    return semblables.minWithOrNull(ordre)
+}
 
 private fun LigneListe.enListe(aRessaisir: Boolean) =
     Liste(
