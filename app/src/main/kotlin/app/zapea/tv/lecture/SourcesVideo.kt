@@ -75,13 +75,59 @@ internal class SourcesVideo(
         ouvertes.forEach { it.disconnect() }
     }
 
-    fun suivre(connexion: HttpURLConnection) {
+    /**
+     * Seule façon d'ouvrir une connexion : chaque redirection est contrôlée comme la première adresse. [plage] :
+     * morceau demandé. [ouverte] reçoit chaque connexion dès sa création, donc même celle qui échoue ensuite : à
+     * l'appelant de couper la dernière, puis de la faire [oublier].
+     */
+    fun connecter(
+        adresse: String,
+        entetes: Map<String, String> = emptyMap(),
+        plage: String? = null,
+        ouverte: (HttpURLConnection) -> Unit = {},
+    ): HttpURLConnection {
+        var url = URL(adresse)
+        repeat(REDIRECTIONS_MAX + 1) {
+            controler()
+            verifier(url)
+            val lien = url.openConnection() as HttpURLConnection
+            ouverte(lien)
+            suivre(lien)
+            preparer(lien, entetes, plage)
+            val code = lien.responseCode
+            controler()
+            if (code !in REDIRECTIONS) return lien
+            val vers = lien.getHeaderField("Location") ?: throw IOException("redirection vide")
+            lien.disconnect()
+            oublier(lien)
+            url = URL(url, vers)
+        }
+        throw IOException("trop de redirections")
+    }
+
+    private fun preparer(
+        lien: HttpURLConnection,
+        entetes: Map<String, String>,
+        plage: String?,
+    ) {
+        lien.instanceFollowRedirects = false
+        lien.connectTimeout = DELAI_MS
+        lien.readTimeout = DELAI_MS
+        lien.useCaches = false
+        entetes.forEach { (nom, valeur) -> lien.setRequestProperty(nom, valeur) }
+        // Sans cela, Android donnerait le modèle exact de la box.
+        lien.setRequestProperty("User-Agent", "Zapea/${BuildConfig.VERSION_NAME}")
+        lien.setRequestProperty("Accept-Encoding", "identity")
+        if (plage != null) lien.setRequestProperty("Range", plage)
+    }
+
+    private fun suivre(connexion: HttpURLConnection) {
         ouvertes += connexion
         controler()
     }
 
     /** Fermée pendant qu'une connexion s'ouvrait : elle ne doit pas servir. */
-    fun controler() {
+    private fun controler() {
         if (fermee) throw InterruptedIOException()
     }
 
@@ -101,7 +147,7 @@ internal class SourcesVideo(
         if (annonce > SAUT_MAX || (annonce < 0 && fichier)) sansSauts = true
     }
 
-    fun verifier(url: URL) {
+    private fun verifier(url: URL) {
         // « \\ » est compris de deux façons selon les Android : le contrôle ne vaudrait rien.
         val douteuse = url.host.isEmpty() || '\\' in url.toString()
         if (url.protocol !in PROTOCOLES || douteuse) throw IOException("adresse refusée")
@@ -121,8 +167,8 @@ private class SourceVideo(
 
     override fun open(demande: DataSpec): Long {
         transferInitializing(demande)
-        val lien = suivre(demande)
-        connexion = lien
+        val lien =
+            sources.connecter(demande.uri.toString(), demande.httpRequestHeaders, plage(demande)) { connexion = it }
         val code = lien.responseCode
         if (code !in 200..299) {
             val vide = ByteArray(0)
@@ -163,43 +209,12 @@ private class SourceVideo(
             else -> reste
         }
 
-    private fun suivre(demande: DataSpec): HttpURLConnection {
-        var url = URL(demande.uri.toString())
-        repeat(REDIRECTIONS_MAX + 1) {
-            sources.controler()
-            sources.verifier(url)
-            val lien = url.openConnection() as HttpURLConnection
-            connexion = lien
-            sources.suivre(lien)
-            preparer(lien, demande)
-            val code = lien.responseCode
-            sources.controler()
-            if (code !in REDIRECTIONS) return lien
-            val vers = lien.getHeaderField("Location") ?: throw IOException("redirection vide")
-            lien.disconnect()
-            sources.oublier(lien)
-            url = URL(url, vers)
-        }
-        throw IOException("trop de redirections")
-    }
-
-    private fun preparer(
-        lien: HttpURLConnection,
-        demande: DataSpec,
-    ) {
-        lien.instanceFollowRedirects = false
-        lien.connectTimeout = DELAI_MS
-        lien.readTimeout = DELAI_MS
-        lien.useCaches = false
-        demande.httpRequestHeaders.forEach { (nom, valeur) -> lien.setRequestProperty(nom, valeur) }
-        // Sans cela, Android donnerait le modèle exact de la box.
-        lien.setRequestProperty("User-Agent", "Zapea/${BuildConfig.VERSION_NAME}")
-        lien.setRequestProperty("Accept-Encoding", "identity")
+    private fun plage(demande: DataSpec): String? {
         val longueur = demande.length
-        if (demande.position != 0L || longueur != C.LENGTH_UNSET.toLong() || sources.sonder) {
-            val fin = if (longueur == C.LENGTH_UNSET.toLong()) "" else "${demande.position + longueur - 1}"
-            lien.setRequestProperty("Range", "bytes=${demande.position}-$fin")
-        }
+        val entiere = demande.position == 0L && longueur == C.LENGTH_UNSET.toLong()
+        if (entiere && !sources.sonder) return null
+        val fin = if (longueur == C.LENGTH_UNSET.toLong()) "" else "${demande.position + longueur - 1}"
+        return "bytes=${demande.position}-$fin"
     }
 
     private fun sauter(
